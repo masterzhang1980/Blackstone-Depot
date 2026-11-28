@@ -9,7 +9,17 @@ CREATE TABLE IF NOT EXISTS invitations (token TEXT PRIMARY KEY, email TEXT NOT N
 CREATE TABLE IF NOT EXISTS auth_events (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS listener_accounts (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', avatar TEXT NOT NULL DEFAULT 'stone', created_at INTEGER NOT NULL, consent_version TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS listener_sessions (token TEXT PRIMARY KEY, account_id TEXT NOT NULL, expires INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS listener_session_account ON listener_sessions(account_id);`;
+CREATE INDEX IF NOT EXISTS listener_session_account ON listener_sessions(account_id);
+CREATE TABLE IF NOT EXISTS listener_email_status (account_id TEXT PRIMARY KEY, verified_at INTEGER, verification_required INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS listener_email_tokens (token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL, purpose TEXT NOT NULL, expires INTEGER NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS listener_email_token_account ON listener_email_tokens(account_id,purpose);
+CREATE INDEX IF NOT EXISTS listener_email_token_expiry ON listener_email_tokens(expires);`;
+
+// Additive migration: never change listener_accounts or backfill email ownership.
+export const listenerEmailMysqlSchema = [
+  'CREATE TABLE IF NOT EXISTS listener_email_status (account_id CHAR(36) PRIMARY KEY, verified_at BIGINT NULL, verification_required TINYINT NOT NULL DEFAULT 0) ENGINE=InnoDB',
+  'CREATE TABLE IF NOT EXISTS listener_email_tokens (token_hash CHAR(64) PRIMARY KEY, account_id CHAR(36) NOT NULL, purpose VARCHAR(16) NOT NULL, expires BIGINT NOT NULL, created_at BIGINT NOT NULL, INDEX listener_email_token_account(account_id,purpose), INDEX listener_email_token_expiry(expires)) ENGINE=InnoDB',
+];
 
 export const mysqlSchema = [
   'CREATE TABLE IF NOT EXISTS storage_guard (id INT PRIMARY KEY) ENGINE=InnoDB',
@@ -21,6 +31,7 @@ export const mysqlSchema = [
   'CREATE TABLE IF NOT EXISTS auth_events (id BIGINT PRIMARY KEY AUTO_INCREMENT, at VARCHAR(32) NOT NULL, actor VARCHAR(254) NOT NULL, action VARCHAR(100) NOT NULL, target TEXT NOT NULL) ENGINE=InnoDB',
   "CREATE TABLE IF NOT EXISTS listener_accounts (id CHAR(36) PRIMARY KEY, email VARCHAR(254) NOT NULL UNIQUE, display_name VARCHAR(64) NOT NULL, salt VARCHAR(64) NOT NULL, hash VARCHAR(128) NOT NULL, bio TEXT NOT NULL, avatar VARCHAR(16) NOT NULL DEFAULT 'stone', created_at BIGINT NOT NULL, consent_version VARCHAR(32) NOT NULL) ENGINE=InnoDB",
   'CREATE TABLE IF NOT EXISTS listener_sessions (token CHAR(64) PRIMARY KEY, account_id CHAR(36) NOT NULL, expires BIGINT NOT NULL, INDEX listener_session_account(account_id)) ENGINE=InnoDB',
+  ...listenerEmailMysqlSchema,
 ];
 
 // A transaction owns one connection across awaits. SQLite operations also queue

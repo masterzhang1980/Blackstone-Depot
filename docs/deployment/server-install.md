@@ -75,6 +75,8 @@
 
 ## 听众邮箱验证与密码找回 · 2026-11-28
 
+> 下列为 2026-11-28 的历史方案。2026-11-29 的 v1.04 已改用腾讯云 SES，变量、旧账号兼容和启用顺序以 [listener-email.md](listener-email.md) 为准；不要依照本节的 Resend 变量配置当前版本。
+
 - 本地实现：注册验证、未验证账号拒绝登录、重发验证邮件、忘记密码；令牌摘要入库、限时且一次有效，重设密码会注销现有会话。网页与 Capacitor App 共用服务端 API。
 - 邮件提供方当前实现为 Resend。启用前，需在 Resend 验证发件域名并按其控制台要求添加 DNS 记录；将 API key 和已验证发件地址设置为 RESEND_API_KEY、EMAIL_FROM，写入 VPS 私有环境文件 /etc/blackstone/service.env。不得写进代码、网页、应用包或部署归档，也不要用会回显密钥的终端命令。
 - 配置时须保留环境文件中所有已有变量，只追加这两个变量；确认文件权限仍为 600 后重启 blackstone-radio.service。部署前后检查 systemctl is-active blackstone-radio、https://blkstone.net/healthz，并在真实邮箱上验证注册、验证、重发、忘记密码和重新登录。

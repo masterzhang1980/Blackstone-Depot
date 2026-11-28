@@ -1,0 +1,33 @@
+重置黑石电台密码
+
+你好，
+
+我们收到了一次重置黑石电台账号密码的请求。若是你本人操作，请打开下面的链接，输入并再次确认新密码：
+
+https://blkstone.net/#account?reset={{token}}
+
+链接自生成起 30 分钟内有效，仅可成功使用一次。若已过期或失效，请重新申请重置密码邮件。
+
+打开链接本身不会更改密码。成功重置后，此账号将在所有设备上退出登录，请使用新密码重新登录。
+
+如果这不是你本人的请求，请忽略此邮件；未提交重置时，你的密码不会改变。请勿转发此链接，也不要通过邮件提供密码。
+
+黑石电台 · Blackstone Radio
+
+---
+
+Reset your Blackstone Radio password
+
+Hello,
+
+We received a request to reset your Blackstone Radio account password. If you made this request, open the link below and enter and confirm your new password:
+
+https://blkstone.net/#account?reset={{token}}
+
+This link expires 30 minutes after it is generated and can be used successfully only once. If it has expired or is no longer valid, request a new password reset email.
+
+Opening the link alone does not change your password. After a successful reset, this account will be logged out on all devices. Please log in again with your new password.
+
+If you did not make this request, ignore this email. Your password will remain unchanged unless a reset is submitted. Do not forward this link or send your password by email.
+
+Blackstone Radio

@@ -6,16 +6,17 @@ import { pathToFileURL } from 'node:url';
 import { openStorage } from './vps-storage.mjs';
 import { createAuth } from './vps-auth.mjs';
 import { createListenerAuth } from './listener-auth.mjs';
+import { createListenerEmail } from './listener-email.mjs';
 import { createNativePlayback } from './native-playback.mjs';
 import { onRequest } from '../functions/_middleware.js';
 import { json, securityHeaders } from './content.js';
 
-export function createApplication({ publicRoot, storageRoot, origin, ownerEmails, sessionSecret, mysql }) {
+export function createApplication({ publicRoot, storageRoot, origin, ownerEmails, sessionSecret, mysql, listenerMailer = createListenerEmail({ origin }) }) {
   if (new URL(origin).origin !== origin || !origin.startsWith('https://') || !ownerEmails || sessionSecret?.length < 32) throw new Error('Missing production configuration');
   const base = fs.realpathSync(publicRoot), { db, bucket } = openStorage(storageRoot, mysql);
   const env = { RADIO_AUDIO: bucket, ADMIN_EMAILS: ownerEmails, RADIO_SESSION_SECRET: sessionSecret, AUTH_MODE: 'password', STORE_CHECKOUT_HOSTS: process.env.STORE_CHECKOUT_HOSTS || 'buy.stripe.com' };
   const auth = createAuth(db, env, origin);
-  const listeners = createListenerAuth(db, origin);
+  const listeners = createListenerAuth(db, origin, listenerMailer);
   const nativePlayback = createNativePlayback({ env, origin });
   const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
   function staticResponse(url) {

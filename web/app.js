@@ -1,5 +1,17 @@
 (()=>{
  'use strict';
+ // Email-link secrets live only in this closure, never in markup or persisted state.
+ let emailLink=null;
+ function captureEmailLink(){
+  const [page,query='']=location.hash.slice(1).split('?'),params=new URLSearchParams(query);
+  if(page!=='account'||(!params.has('verify')&&!params.has('reset')))return false;
+  const kind=params.has('reset')?'reset':'verify',values=params.getAll(kind);
+  const valid=values.length===1&&!(params.has('verify')&&params.has('reset'))&&/^[0-9a-f]{64}$/.test(values[0]);
+  emailLink={kind,token:valid?values[0]:'',invalid:!valid};
+  history.replaceState(history.state,'',location.pathname+location.search+'#account');
+  return true;
+ }
+ captureEmailLink();
  const catalog=window.BlackstoneCatalog;
  const episodeNotes=window.BlackstoneEpisodeNotes||{},miniPreview=new URLSearchParams(location.search).get('preview')==='mini';
  const availableChannels=catalog.channels;
@@ -47,7 +59,7 @@
  const ui=text=>english()?locale.translate(text):text;
  const profileAvatars=[{"id": "stone", "label": "黑石", "file": "brand-tile-v4.png"}, {"id": "night", "label": "夜色", "file": "blackstone-covers/library-favorites.png"}, {"id": "echo", "label": "回声", "file": "blackstone-covers/library-history.png"}, {"id": "dusk", "label": "微光", "file": "blackstone-covers/library-notes.png"}];
  const savedUser=storage.get('user',null);
- const state={simpleMode:false,selectedMessage:null,communityChannel:'blackstone',topicId:null,forumComposer:false,forumSort:'hot',topicDrafts:{},imageBusy:false,seekOpen:false,accountMenu:false,authMode:'register',authFeedback:'',profileDraft:null,profileFeedback:'',profileError:false,profileBusy:false,profileWelcome:false,deleteConfirm:false,sleepDeadline:0,sleepExpired:false,appearance:'graphite',accountPanel:'overview',mobileArchive:null,episodeId:null,publishStep:'entry',publishMode:'invite',page:'home',channel:0,collection:'current',expanded:false,entered:false,user:savedUser&&savedUser.accountType==='listener'&&typeof savedUser.id==='string'?{...savedUser,name:savedUser.id,displayName:savedUser.displayName||'',bio:savedUser.bio||'',avatar:profileAvatars.some(a=>a.id===savedUser.avatar)?savedUser.avatar:'stone'}:null,unlocked:false,returnTo:'account',localURL:'',localName:'',sourceChannel:null,publishFile:null,publishValues:{title:'',description:'',channel:'jazz'},result:null,reply:null,notesExpanded:false,composer:false,noteDrafts:{},replyDrafts:{}};
+ const state={simpleMode:false,selectedMessage:null,communityChannel:'blackstone',topicId:null,forumComposer:false,forumSort:'hot',topicDrafts:{},imageBusy:false,seekOpen:false,accountMenu:false,authMode:'register',authFeedback:'',authBusy:false,authEmail:'',authDisplayName:'',authConsent:false,emailConfig:null,emailConfigFailed:false,emailCooldowns:{},pendingWelcomeEmail:'',authOverride:false,profileDraft:null,profileFeedback:'',profileError:false,profileBusy:false,profileWelcome:false,deleteConfirm:false,sleepDeadline:0,sleepExpired:false,appearance:'graphite',accountPanel:'overview',mobileArchive:null,episodeId:null,publishStep:'entry',publishMode:'invite',page:'home',channel:0,collection:'current',expanded:false,entered:false,user:savedUser&&savedUser.accountType==='listener'&&typeof savedUser.id==='string'?{...savedUser,name:savedUser.id,displayName:savedUser.displayName||'',bio:savedUser.bio||'',avatar:profileAvatars.some(a=>a.id===savedUser.avatar)?savedUser.avatar:'stone'}:null,unlocked:false,returnTo:'account',localURL:'',localName:'',sourceChannel:null,publishFile:null,publishValues:{title:'',description:'',channel:'jazz'},result:null,reply:null,notesExpanded:false,composer:false,noteDrafts:{},replyDrafts:{}};
  state.sleepDeadline=Math.max(0,Number(storage.get('sleep-deadline',0))||0);state.appearance=['graphite','sky','amber'].includes(storage.get('appearance','graphite'))?storage.get('appearance','graphite'):'graphite';
  const savedPosts=storage.get('posts',[]),savedDrafts=storage.get('drafts',[]);
  let posts=communityModel.normalize(savedPosts);
@@ -118,7 +130,7 @@
  }
  function profileEditor(){
   const draft=profileDraft();
-  return `<section class="profile-editor" aria-label="资料与头像">${state.profileWelcome?'<p class="notice">注册成功，先完善个人资料吧。你也可以稍后在个人中心修改。</p>':''}<div class="account-profile-info"><img class="account-avatar" src="${avatarSource(draft.avatar)}" alt="当前头像"><h2>${verbatim(listenerName())}</h2><p translate="no">${escape(state.user.email||'')}</p></div><form id="profile-form" class="form-stack" aria-busy="${state.profileBusy}"><fieldset class="profile-avatar-options" ${state.profileBusy?'disabled':''}><legend>选择头像</legend>${profileAvatars.map(a=>`<button type="button" class="profile-avatar-choice" data-action="avatar-set" data-avatar="${a.id}" aria-label="${a.label}头像" aria-pressed="${draft.avatar===a.id}"><img src="assets/${a.file}" alt=""></button>`).join('')}</fieldset><label class="field">显示昵称<input name="displayName" maxlength="16" autocomplete="nickname" required value="${escape(draft.displayName)}" ${state.profileBusy?'disabled':''}></label><label class="field">个人简介<input name="bio" maxlength="60" placeholder="留一句关于你的话" value="${escape(draft.bio)}" ${state.profileBusy?'disabled':''}><small class="hint">昵称最多16字，简介最多60字。</small></label><p id="profile-feedback" class="profile-feedback ${state.profileError?'error':''}" role="status" aria-live="polite">${escape(ui(state.profileFeedback))}</p><div class="button-row"><button class="primary-button" type="submit" ${state.profileBusy?'disabled':''}>${state.profileBusy?'保存中…':'保存资料'}</button><button class="quiet-button" type="button" data-action="account-overview" ${state.profileBusy?'disabled':''}>返回个人中心</button></div></form><p class="hint">资料保存到账号，登录后可在不同设备查看。</p></section>`;
+  return `<section class="profile-editor" aria-label="资料与头像">${state.profileWelcome?'<p class="notice">注册成功，先完善个人资料吧。你也可以稍后在个人中心修改。</p>':''}<div class="account-profile-info"><img class="account-avatar" src="${avatarSource(draft.avatar)}" alt="当前头像"><h2>${verbatim(listenerName())}</h2><p translate="no">${escape(state.user.email||'')}</p></div>${emailStatus()}<form id="profile-form" class="form-stack" aria-busy="${state.profileBusy}"><fieldset class="profile-avatar-options" ${state.profileBusy?'disabled':''}><legend>选择头像</legend>${profileAvatars.map(a=>`<button type="button" class="profile-avatar-choice" data-action="avatar-set" data-avatar="${a.id}" aria-label="${a.label}头像" aria-pressed="${draft.avatar===a.id}"><img src="assets/${a.file}" alt=""></button>`).join('')}</fieldset><label class="field">显示昵称<input name="displayName" maxlength="16" autocomplete="nickname" required value="${escape(draft.displayName)}" ${state.profileBusy?'disabled':''}></label><label class="field">个人简介<input name="bio" maxlength="60" placeholder="留一句关于你的话" value="${escape(draft.bio)}" ${state.profileBusy?'disabled':''}><small class="hint">昵称最多16字，简介最多60字。</small></label><p id="profile-feedback" class="profile-feedback ${state.profileError?'error':''}" role="status" aria-live="polite">${escape(ui(state.profileFeedback))}</p><div class="button-row"><button class="primary-button" type="submit" ${state.profileBusy?'disabled':''}>${state.profileBusy?'保存中…':'保存资料'}</button><button class="quiet-button" type="button" data-action="account-overview" ${state.profileBusy?'disabled':''}>返回个人中心</button></div></form><p class="hint">资料保存到账号，登录后可在不同设备查看。</p></section>`;
  }
  async function saveProfile(form){
   if(!state.user||state.profileBusy||!form.reportValidity())return;
@@ -260,14 +272,83 @@
  }
 
  function account(){
+  if(emailLink||state.authOverride)return pageShell('ACCOUNT',emailLink?.kind==='reset'?'重设密码':emailLink?'验证邮箱':'登录 / 注册','',authView());
   if(miniPreview)return mobileAccount();
   if(!state.user)return pageShell('ACCOUNT','欢迎来到黑石。','黑石电台免登录，其他频道登录后收听。',authView());
   if(state.accountPanel==='profile')return pageShell('YOUR CORNER','资料与头像','',profileEditor());
   return pageShell('YOUR CORNER','个人中心','',`<section class="account-card desktop-account-card"><img class="account-avatar" src="${avatarSource()}" alt="当前头像"><div><h2>${verbatim(listenerName())}</h2><p>${verbatim(state.user.bio||'至少还有音乐。')}</p><p class="hint" translate="no">${escape(state.user.email)}</p></div><button type="button" class="line-button" data-action="account-panel" data-panel="profile">编辑个人资料</button></section><div class="account-menu"><a href="#community">我的社区 <span>↗</span></a><a href="#messages">消息通知 <span>${unreadMessages()||'↗'}</span></a><a href="#store">黑石商店 <span>↗</span></a><a href="#legal">法律与隐私 <span>↗</span></a></div><button class="quiet-button" type="button" data-action="logout">退出登录</button>${prototypeControls()}`);
  }
 
- function authView(){const mode=state.authMode==='login'?'login':'register';return `<p class="notice">${english()?'Register with email to use the same listener account on the website and App. Email verification is not enabled yet.':'使用邮箱创建听众账号，网页与 App 共用。邮箱验证暂未开通。'}</p><form id="listener-auth-form" class="form-stack" novalidate><label class="field">${english()?'Email':'邮箱'}<input name="email" type="email" autocomplete="email" maxlength="254" required placeholder="${english()?'name@example.com':'请输入邮箱'}"></label>${mode==='register'?`<label class="field">${english()?'Display name':'昵称'}<input name="displayName" maxlength="16" autocomplete="nickname" required></label>`:''}<label class="field">${english()?'Password':'密码'}<input name="password" type="password" autocomplete="${mode==='register'?'new-password':'current-password'}" minlength="${mode==='register'?12:1}" maxlength="128" required></label>${mode==='register'?`<p class="hint">${english()?'Use at least 12 characters. Email verification is not available yet.':'密码至少 12 位。邮箱验证尚未开通。'}</p><label class="check-field"><input name="consent" type="checkbox" required><span>我已阅读<a href="#legal">隐私说明</a>，同意创建听众账号</span></label>`:''}<p class="auth-feedback" role="status">${escape(authMessage(state.authFeedback))}</p><button class="primary-button" type="submit">${mode==='register'?(english()?'Create account':'注册'):english()?'Log in':'登录'}</button><button class="quiet-button" type="button" data-action="listener-auth-mode" data-mode="${mode==='register'?'login':'register'}">${mode==='register'?(english()?'Already registered? Log in':'已有账号？登录'):english()?'New here? Create an account':'还没有账号？注册'}</button></form><p class="hint">微信与短信登录暂不可用；听众账号不等于后台管理员账号。</p>`;}
- function authMessage(code){return ({INVALID_EMAIL:'请输入有效邮箱地址。',INVALID_PASSWORD:'密码需要 12–128 个字符。',CONSENT_REQUIRED:'请先确认已阅读隐私说明。',ACCOUNT_EXISTS:'此邮箱已注册，请切换到登录。',INVALID_CREDENTIALS:'邮箱或密码不正确。',RATE_LIMITED:'尝试次数过多，请 15 分钟后再试。',SERVICE_UNAVAILABLE:'账号服务暂不可用，请稍后重试。',INVALID_PROFILE:'请检查资料：昵称1–16字，简介最多60字，不能包含换行或控制字符。'})[code]||code||'';}
+ const authErrors={INVALID_EMAIL:'请输入有效邮箱地址。',INVALID_PASSWORD:'密码需要 12–128 个字符。',CONSENT_REQUIRED:'请先确认已阅读隐私说明。',ACCOUNT_EXISTS:'此邮箱已注册，请切换到登录。',INVALID_CREDENTIALS:'邮箱或密码不正确。',RATE_LIMITED:'尝试次数过多，请 15 分钟后再试。',SERVICE_UNAVAILABLE:'账号服务暂不可用，请稍后重试。',INVALID_PROFILE:'请检查资料：昵称1–16字，简介最多60字，不能包含换行或控制字符。',EMAIL_NOT_VERIFIED:'请先验证邮箱，再使用邮箱和密码登录。',EMAIL_SERVICE_UNAVAILABLE:'邮件服务暂不可用，请稍后重试。',TOKEN_INVALID_OR_EXPIRED:'链接无效或已过期，请申请一封新邮件。',PASSWORD_MISMATCH:'两次输入的密码不一致。'};
+ function authMessage(code){return ui(authErrors[code]||code||'');}
+ const authFeedback=()=>`<p class="auth-feedback" role="status" aria-live="polite">${escape(authMessage(state.authFeedback))}</p>`;
+ const emailField=()=>`<label class="field">邮箱<input name="email" type="email" autocomplete="email" maxlength="254" required value="${escape(state.authEmail)}" ${state.authBusy?'disabled':''}></label>`;
+ const emailCooling=kind=>(state.emailCooldowns[kind]||0)>Date.now();
+ function emailAction(kind,label){return `<button type="button" class="line-button" data-action="listener-email-send" data-kind="${kind}" ${state.authBusy||emailCooling(kind)?'disabled':''}>${label}</button>`;}
+ function emailStatus(){
+  if(!state.user||state.emailConfig!==true)return '';
+  return `<div class="listener-email-status"><p>${state.user.emailVerified?'邮箱已验证':'邮箱尚未验证'}</p>${state.user.emailVerified?'':emailAction('resend-verification','发送验证邮件')}${authFeedback()}</div>`;
+ }
+ function authView(){
+  const busy=state.authBusy?'disabled':'',back=`<button type="button" class="quiet-button" data-action="listener-auth-mode" data-mode="login" ${busy}>返回登录</button>`;
+  if(emailLink){
+   if(emailLink.invalid)return `<section class="listener-email-flow"><p class="notice">链接无效或已过期，请申请一封新邮件。</p>${authFeedback()}<button type="button" class="primary-button" data-action="listener-auth-mode" data-mode="${emailLink.kind==='reset'?'forgot':'awaiting'}" ${busy}>申请新邮件</button>${back}</section>`;
+   if(emailLink.kind==='verify')return `<section class="listener-email-flow" aria-busy="${state.authBusy}"><p class="notice">确认验证此邮件地址。验证后，请使用邮箱和密码登录。</p>${authFeedback()}<button type="button" class="primary-button" data-action="listener-verify" ${busy}>${state.authBusy?'处理中…':'确认验证邮箱'}</button>${back}</section>`;
+   return `<form id="listener-reset-form" class="form-stack listener-email-flow" aria-busy="${state.authBusy}" novalidate><p class="notice">设置新密码后，请重新登录。</p><label class="field">新密码<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required ${busy}></label><label class="field">再次输入新密码<input name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required ${busy}></label><p class="hint">密码需要 12–128 个字符。</p>${authFeedback()}<button type="submit" class="primary-button" ${busy}>${state.authBusy?'处理中…':'保存新密码'}</button>${back}</form>`;
+  }
+  const mode=state.authMode;
+  if(mode==='forgot'||mode==='awaiting'){
+   const kind=mode==='forgot'?'forgot-password':'resend-verification';
+   return `<form id="listener-email-form" class="form-stack listener-email-flow" data-kind="${kind}" aria-busy="${state.authBusy}" novalidate><p class="notice">${mode==='forgot'?'输入注册邮箱，申请重设密码邮件。':'请查看邮箱中的验证邮件，验证后使用邮箱和密码登录。'}</p>${emailField()}${authFeedback()}<button type="submit" class="primary-button" data-email-cooldown="${kind}" ${state.authBusy||emailCooling(kind)?'disabled':''}>${state.authBusy?'处理中…':mode==='forgot'?'发送重设密码邮件':'重新发送验证邮件'}</button><p class="hint">发送后请稍候，也请检查垃圾邮件。</p>${back}</form>`;
+  }
+  const registering=mode!=='login',enabled=state.emailConfig===true;
+  return `<p class="notice">${enabled?'使用邮箱创建听众账号，验证邮箱后使用密码登录。':'使用邮箱创建听众账号，网页与 App 共用。邮箱验证暂未开通。'}</p>${state.emailConfigFailed?'<p class="hint">暂时无法确认邮件服务状态，请稍后重试。</p>':''}<form id="listener-auth-form" class="form-stack" aria-busy="${state.authBusy}" novalidate>${emailField()}${registering?`<label class="field">昵称<input name="displayName" maxlength="16" autocomplete="nickname" required value="${escape(state.authDisplayName)}" ${busy}></label>`:''}<label class="field">密码<input name="password" type="password" autocomplete="${registering?'new-password':'current-password'}" minlength="${registering?12:1}" maxlength="128" required ${busy}></label>${registering?`<p class="hint">${enabled?'密码需要 12–128 个字符。':'密码至少 12 位。邮箱验证尚未开通。'}</p><label class="check-field"><input name="consent" type="checkbox" required ${state.authConsent?'checked':''} ${busy}><span>我已阅读<a href="#legal">隐私说明</a>，同意创建听众账号</span></label>`:''}${authFeedback()}<button class="primary-button" type="submit" ${busy}>${state.authBusy?'处理中…':registering?'注册':'登录'}</button><button class="quiet-button" type="button" data-action="listener-auth-mode" data-mode="${registering?'login':'register'}" ${busy}>${registering?'已有账号？登录':'还没有账号？注册'}</button>${registering?'':`<button type="button" class="quiet-button" data-action="listener-auth-mode" data-mode="forgot" ${busy}>忘记密码？</button>`}</form><p class="hint">微信与短信登录暂不可用；听众账号不等于后台管理员账号。</p>`;
+ }
+ function emailCooldown(kind,milliseconds){
+  state.emailCooldowns[kind]=Date.now()+milliseconds;
+  setTimeout(()=>{if(!state.authBusy&&!emailCooling(kind))root.querySelectorAll(`[data-email-cooldown="${kind}"], [data-action="listener-email-send"][data-kind="${kind}"]`).forEach(button=>button.disabled=false);},milliseconds+50);
+ }
+ async function sendListenerEmail(kind,email){
+  if(state.authBusy||emailCooling(kind))return;
+  state.authBusy=true;state.authFeedback='';render();
+  try{
+   await listenerApi('/api/listener/'+kind,'POST',{email});
+   state.authFeedback=kind==='forgot-password'?'如果此邮箱可用于找回密码，你会收到重设密码邮件。':'如果此邮箱需要验证，你会收到验证邮件。';
+   emailCooldown(kind,60000);
+  }catch(error){state.authFeedback=authErrors[error.message]?error.message:'SERVICE_UNAVAILABLE';if(error.message==='RATE_LIMITED')emailCooldown(kind,15*60000);}
+  finally{state.authBusy=false;render();}
+ }
+ async function completeEmailLink(password){
+  if(state.authBusy||!emailLink?.token)return;
+  const link=emailLink;
+  state.authBusy=true;state.authFeedback='';render();
+  try{
+   await listenerApi('/api/listener/'+(link.kind==='verify'?'verify-email':'reset-password'),'POST',link.kind==='verify'?{token:link.token}:{token:link.token,password});
+   if(emailLink!==link)return;
+   emailLink=null;state.authOverride=true;state.authMode='login';state.accountPanel='profile';
+   state.authFeedback=link.kind==='verify'?'邮箱验证成功，请使用邮箱和密码登录。':'密码已重设，请使用新密码登录。';
+   // Verification never creates a session. A reset invalidates the cached session too.
+   if(link.kind==='reset'){state.user=null;storage.set('user',null);}
+  }catch(error){if(emailLink===link){state.authFeedback=authErrors[error.message]?error.message:'SERVICE_UNAVAILABLE';if(error.message==='TOKEN_INVALID_OR_EXPIRED'){link.token='';link.invalid=true;}}}
+  finally{if(emailLink!==link)link.token='';state.authBusy=false;render();}
+ }
+ async function submitListenerAuth(form){
+  if(state.authBusy||!form.reportValidity())return;
+  const registering=state.authMode==='register',data={email:form.elements.email.value.trim(),password:form.elements.password.value};
+  state.authEmail=data.email;
+  if(registering){data.displayName=form.elements.displayName.value.trim();data.consent=form.elements.consent.checked;state.authDisplayName=data.displayName;state.authConsent=data.consent;}
+  state.authBusy=true;state.authFeedback='';render();
+  try{
+   const result=await listenerApi('/api/listener/'+(registering?'register':'login'),'POST',data);
+   if(result.emailVerificationRequired){state.emailConfig=true;state.authMode='awaiting';state.authOverride=true;state.accountPanel='profile';state.pendingWelcomeEmail=data.email.toLowerCase();emailCooldown('resend-verification',60000);return;}
+   if(!result.user)throw new Error('SERVICE_UNAVAILABLE');
+   acceptListener(result.user);state.profileDraft=null;state.profileFeedback='';state.profileError=false;
+   state.profileWelcome=registering||state.pendingWelcomeEmail===result.user.email.toLowerCase();
+   state.pendingWelcomeEmail='';state.authOverride=false;state.accountPanel=state.profileWelcome?'profile':'overview';
+   const next=state.profileWelcome?'account':state.returnTo;state.returnTo='account';if(next!=='account')location.hash=next;
+  }catch(error){state.authFeedback=authErrors[error.message]?error.message:'SERVICE_UNAVAILABLE';if(error.message==='EMAIL_NOT_VERIFIED'){state.authMode='awaiting';state.authOverride=true;state.accountPanel='profile';state.emailConfig=true;}}
+  finally{state.authBusy=false;render();}
+ }
 
  function prototypeControls(includeAudio=true){return `<details class="prototype-controls"><summary>原型体验设置</summary><a class="quiet-button" href="#stats">查看本次体验数据 ↗</a><a class="quiet-button" href="#community-admin">社区编辑预览 ↗</a>${includeAudio?`<section class="audio-settings"><h3>本机音频试听</h3><p>选择有权使用的本机音频测试播放；不上传，不代表同步广播。</p><button class="line-button" type="button" data-action="local-audio">选择音频文件</button>${state.localName?`<p>${verbatim(state.localName)}</p><button class="quiet-button" type="button" data-action="clear-audio">结束本机试听</button>`:''}</section>`:''}</details>`;}
  function desktopPublish(){if(!state.user)return pageShell('CREATOR / 发布电台','先为自己取个名字。','节目会显示创作者的账户名称。发布仅对受邀账户开放，名额逐步开放。','<button type="button" class="primary-button" data-action="creator-account">进入登录 / 注册 ↗</button>');
@@ -355,6 +436,7 @@
  function setChannel(n,active){closeSeekControls();if(!catalog.channels[n])return;state.mobileArchive=null;const changed=state.channel!==n;if(changed){savePlayback();detachAudio();}state.channel=n;state.reply=null;state.notesExpanded=false;state.composer=false;state.collection='current';state.expanded=false;metrics.views[n]++;if(active&&changed)metrics.switches++;}
 
  function route(){
+  if(captureEmailLink()){state.authFeedback='';state.accountPanel='profile';}
   const previousPage=state.page;rememberForm();const raw=location.hash.slice(1)||'home',[page,query='']=raw.split('?');const params=new URLSearchParams(query);
   let next=['home','radio','book','account','publish','store','legal','stats','about','messages','community','community-admin'].includes(page)?page:'home';
   if(!miniPreview&&next==='home')next='radio';
@@ -435,7 +517,9 @@
    case 'account-menu':state.accountMenu=!state.accountMenu;render();break;
    case 'account-menu-close':state.accountMenu=false;render();break;
    case 'channel-login':state.accountPanel='profile';state.returnTo='radio?channel='+current().id;location.hash='account';break;
-   case 'listener-auth-mode':state.authMode=target.dataset.mode==='login'?'login':'register';state.authFeedback='';render();break;
+   case 'listener-auth-mode':if(state.authBusy)break;emailLink=null;state.authMode=['login','register','forgot','awaiting'].includes(target.dataset.mode)?target.dataset.mode:'login';state.authOverride=true;state.accountPanel='profile';state.authFeedback='';render();break;
+   case 'listener-verify':completeEmailLink();break;
+   case 'listener-email-send':if(target.dataset.kind==='resend-verification'&&state.user)sendListenerEmail('resend-verification',state.user.email);break;
    case 'sleep-set':{const minutes=Number(target.dataset.minutes);if(![15,30,60,90].includes(minutes))break;state.sleepDeadline=Date.now()+minutes*60000;state.sleepExpired=false;storage.set('sleep-deadline',state.sleepDeadline);native?.sleep(state.sleepDeadline).catch(()=>announce('定时暂时无法设置，请重试。'));render();break;}
    case 'sleep-cancel':state.sleepDeadline=0;state.sleepExpired=false;storage.set('sleep-deadline',0);native?.sleep(0).catch(()=>{});render();break;
    case 'avatar-set':if(!state.user||state.profileBusy||!profileAvatars.some(a=>a.id===target.dataset.avatar))break;profileDraft().avatar=target.dataset.avatar;state.profileFeedback='';render();root.querySelector('[data-avatar="'+target.dataset.avatar+'"]')?.focus();break;
@@ -474,15 +558,17 @@
  root.addEventListener('submit',event=>{
   const form=event.target;event.preventDefault();
   if(form.id==='profile-form'){saveProfile(form);return;}
-  if(form.id==='listener-auth-form'){
-   if(!form.reportValidity()||form.dataset.busy)return;
-   const registering=state.authMode!=='login',data={email:form.elements.email.value.trim(),password:form.elements.password.value};
-   if(registering){data.displayName=form.elements.displayName.value.trim();data.consent=form.elements.consent.checked;}
-   form.dataset.busy='true';form.querySelectorAll('button').forEach(button=>button.disabled=true);form.elements.password.value='';
-   listenerApi('/api/listener/'+(registering?'register':'login'),'POST',data).then(({user})=>{
-    acceptListener(user);state.profileDraft=null;state.profileFeedback='';state.profileError=false;state.profileWelcome=registering;state.accountPanel=registering?'profile':'overview';state.authFeedback='';
-    const next=registering?'account':state.returnTo;state.returnTo='account';if(next==='account')render();else location.hash=next;
-   }).catch(error=>{state.authFeedback=error.message;render();});return;
+  if(form.id==='listener-auth-form'){submitListenerAuth(form);return;}
+  if(form.id==='listener-email-form'){
+   if(state.authBusy||!form.reportValidity())return;
+   state.authEmail=form.elements.email.value.trim();sendListenerEmail(form.dataset.kind,state.authEmail);return;
+  }
+  if(form.id==='listener-reset-form'){
+   if(state.authBusy||!form.reportValidity())return;
+   const password=form.elements.password.value;
+   if(password.length<12||password.length>128){state.authFeedback='INVALID_PASSWORD';form.querySelector('.auth-feedback').textContent=authMessage(state.authFeedback);return;}
+   if(password!==form.elements.confirmPassword.value){state.authFeedback='PASSWORD_MISMATCH';form.querySelector('.auth-feedback').textContent=authMessage(state.authFeedback);return;}
+   completeEmailLink(password);return;
   }
   if(form.id==='creator-application-form'){
    if(!state.user){authRequired('publish');return;}
@@ -534,7 +620,7 @@
    const updated=posts.map(p=>p===post?{...p,replies:[...p.replies,{author:state.user.name,authorName:listenerName(),text:text.slice(0,300)}].slice(-200)}:p);if(!storage.set('posts',updated)){announce('存储空间不足，回复未保存。');return;}posts=updated;state.replyDrafts[post.id]='';state.reply=null;render();
   }
  });
- root.addEventListener('input',event=>{const t=event.target;if(t.closest('#topic-form')&&['title','text','when','venue','lineup','ticket'].includes(t.name))forumDraft()[t.name]=t.value;const reply=t.closest('.reply-form');if(reply)state.replyDrafts[reply.dataset.post]=t.value;});
+ root.addEventListener('input',event=>{if(['listener-auth-form','listener-email-form'].includes(event.target.form?.id)&&!state.authBusy){const field=event.target.name;if(field==='email')state.authEmail=event.target.value;if(field==='displayName')state.authDisplayName=event.target.value;if(field==='consent')state.authConsent=event.target.checked;}const t=event.target;if(t.closest('#topic-form')&&['title','text','when','venue','lineup','ticket'].includes(t.name))forumDraft()[t.name]=t.value;const reply=t.closest('.reply-form');if(reply)state.replyDrafts[reply.dataset.post]=t.value;});
  document.addEventListener('click',event=>{if(!event.target.closest('.episode-menu,.personal-menu'))root.querySelectorAll('.episode-menu,.personal-menu').forEach(d=>d.open=false);});
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&state.accountMenu){state.accountMenu=false;render();return;}if(event.key==='Escape')root.querySelectorAll('.episode-menu,.personal-menu').forEach(d=>{if(d.open){d.open=false;d.querySelector('summary').focus();}});});
  root.addEventListener('change',event=>{
@@ -613,7 +699,10 @@
  }
  if(!native)audio.volume=.6;
  const startApp=async()=>{
-  try{const {user}=await listenerApi('/api/listener/session');if(user){acceptListener(user);}}catch(error){if(error.message==='LOGIN_REQUIRED'){state.user=null;storage.set('user',null);}}
+  await Promise.all([
+   (async()=>{try{const config=await listenerApi('/api/listener/config');if(typeof config.emailVerificationEnabled!=='boolean')throw new Error();state.emailConfig=config.emailVerificationEnabled;}catch{state.emailConfigFailed=true;}})(),
+   (async()=>{try{const {user}=await listenerApi('/api/listener/session');if(user)acceptListener(user);}catch(error){if(error.message==='LOGIN_REQUIRED'){state.user=null;storage.set('user',null);}}})()
+  ]);
   route();tickPlayback();setInterval(tickPlayback,1000);
  };
  if(protectedPlayback&&window.BlackstoneContent)loadManagedContent().finally(startApp);

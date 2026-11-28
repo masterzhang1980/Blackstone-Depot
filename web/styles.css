@@ -687,3 +687,11 @@ html[lang=en] .station-key{letter-spacing:0}
 .desktop-account-card p{font-size:13px;line-height:1.8}
 .desktop-account-card .line-button{flex-shrink:0}
 @media(max-width:600px){.desktop-account-card{flex-wrap:wrap;gap:16px}.desktop-account-card>div{min-width:160px}.desktop-account-card .line-button{width:100%}}
+
+/* v1.04 listener email verification and recovery */
+.listener-email-flow{max-width:520px;width:100%;min-width:0}
+.listener-email-flow .field input{box-sizing:border-box;width:100%;min-width:0}
+.listener-email-status{margin:16px 0;padding:12px 0;border-block:1px solid var(--line, #333)}
+.listener-email-status p,.auth-feedback{overflow-wrap:anywhere}
+.listener-email-flow button:disabled,.listener-email-status button:disabled,#listener-auth-form button:disabled{opacity:.55;cursor:wait}
+.auth-feedback:empty{display:none}

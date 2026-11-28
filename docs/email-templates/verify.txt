@@ -1,0 +1,33 @@
+验证黑石电台邮箱
+
+你好，
+
+请打开下面的链接，并在页面点击“确认验证邮箱”，确认此邮箱属于你：
+
+https://blkstone.net/#account?verify={{token}}
+
+链接自生成起 24 小时内有效，仅可成功使用一次。若已过期或失效，请重新申请验证邮件。
+
+打开链接不会自动验证或登录。验证成功后，请使用邮箱和密码登录黑石电台。
+
+如果这不是你本人的请求，请忽略此邮件，不要点击确认。请勿转发此链接，也不要通过邮件提供密码。
+
+黑石电台 · Blackstone Radio
+
+---
+
+Verify your Blackstone Radio email
+
+Hello,
+
+Open the link below and select “Confirm email verification” on the page to confirm that this email address belongs to you:
+
+https://blkstone.net/#account?verify={{token}}
+
+This link expires 24 hours after it is generated and can be used successfully only once. If it has expired or is no longer valid, request a new verification email.
+
+Opening the link does not automatically verify your email or log you in. After verification, log in to Blackstone Radio with your email and password.
+
+If you did not make this request, ignore this email and do not confirm verification. Do not forward this link or send your password by email.
+
+Blackstone Radio
