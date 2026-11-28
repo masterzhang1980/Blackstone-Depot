@@ -35,3 +35,9 @@ TENCENT_SES_RESET_CODE_TEMPLATE_ID=238397
 ## 回退
 
 优先保留v1.06并修复发信问题。若回退到v1.05，需要保留增量表及原有旧模板配置；尚未消费的六位验证码不能在旧界面使用，用户需重新申请链接。v1.05仍检查待验证账号，不能回退到忽略该状态的v1.03或更早版本。不得恢复旧数据库快照覆盖上线后的账号和资料。
+
+## v1.07 大字邮件展示
+
+2026-11-29 两个 HTML 模板已确认审核通过：注册验证238403（Blackstone-Verify-Code-Large-v107），密码找回238404（Blackstone-Reset-Code-Large-v107）。服务器分别更新 `TENCENT_SES_VERIFY_CODE_TEMPLATE_ID` 和 `TENCENT_SES_RESET_CODE_TEMPLATE_ID`。正文使用 `verify-code-large.html` / `reset-code-large.html`，验证码40px、700字重、居中浅橙底，数字仍为连续可复制文本。320px和600px渲染检查通过。
+
+v1.06 两封纯文本验证码邮件已由用户确认收到。v1.07 大字邮件尚未做新增真实投递验收；浏览器渲染不是实际邮箱客户端验收。回滚时同时恢复原模板238395/238397及v1.06发布目录。
