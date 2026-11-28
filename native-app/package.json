@@ -1,0 +1,28 @@
+{
+  "name": "blackstone-radio-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "sync": "pnpm build && cap sync && node scripts/install-native.mjs",
+    "check": "node --test test/*.test.mjs",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "check:ui": "node ../scripts/check-native-ui.cjs",
+    "android:debug": "sh scripts/android-build.sh assembleDebug",
+    "ios": "cap open ios",
+    "android": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/ios": "8.6.3",
+    "@capacitor/share": "8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3",
+    "esbuild": "0.28.2"
+  },
+  "engines": {"node": ">=22"}
+}

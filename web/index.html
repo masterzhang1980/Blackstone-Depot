@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#191b1b">
+  <meta name="description" content="黑石电台。就知道你睡不着。全天开放，为夜里还醒着的人精选音乐。">
+  <title>黑石电台 — 就知道你睡不着</title>
+  <link rel="stylesheet" href="styles.css?v=community-return-v1">
+  <script defer src="catalog.js?v=20261124-channel-name-v2"></script>
+  <script defer src="episode-notes.js?v=20261116-black-background-v26"></script>
+  <script defer src="desktop-episode-notes.js?v=20261116-black-background-v26"></script>
+  <script defer src="messages.js?v=20261116-black-background-v26"></script>
+  <script defer src="ui-en.js?v=20261127-all-day-v2"></script>
+  <script defer src="radio-locale.js?v=20261119-intl"></script>
+  <script defer src="episode-translation.js?v=20261119-intl"></script>
+  <script defer src="translation-provider.js?v=20261119-intl"></script>
+  <script defer src="community.js?v=20261124-community-grid"></script>
+  <script defer src="storefront.js?v=admin-store-v1"></script>
+  <script defer src="app.js?v=community-return-v1"></script>
+</head>
+<body>
+  <div id="blackstone-app" data-channel="blackstone">
+    <header class="site-header">
+      <a class="brand-lockup" href="#home" aria-label="黑石电台首页"><img src="assets/brand-tile-v4.svg" alt="" width="42" height="42"><span><strong>黑石电台</strong><small>BLACKSTONE RADIO</small></span></a>
+      <nav id="channel-menu" class="station-nav" aria-label="频道与往期节目"></nav><a class="personal-center" href="#account">个人中心</a>
+      <div class="header-actions">
+        <button id="radio-language" data-action="radio-language" type="button" hidden><span lang="zh-CN">中</span><span aria-hidden="true"> / </span><span lang="en">EN</span></button><details class="personal-menu" hidden><summary>个人中心 <span aria-hidden="true">⌄</span></summary><div class="personal-popover"><a href="#account">我的账户</a><a href="#publish" data-action="publish-entry">发布电台 ↗</a></div></details><a href="#account" class="account-link" id="account-label">登录 / 注册</a></div>
+    </header>
+    <main id="main"></main>
+    <nav class="mini-bottom-nav" aria-label="底部导航">
+      <a href="#store" data-bottom-page="store" aria-label="黑石商店"><img src="assets/icons/shopping-cart.svg" alt=""></a>
+      <a href="#community" data-bottom-page="community" aria-label="社区"><img src="assets/icons/chat-square-dots.svg?v=20261124" alt=""></a>
+      <a href="#radio" data-bottom-page="radio" class="mini-radio-button" aria-label="黑石电台"><img src="assets/brand-tile-v4.svg" alt=""></a>
+      <button type="button" data-action="simple-mode" class="simple-mode-entry" aria-label="简洁" aria-pressed="false"><img src="assets/icons/focus.svg" alt=""></button>
+      <a href="#account" data-bottom-page="account" data-action="account-overview" aria-label="个人中心"><img src="assets/icons/user.svg" alt=""><span class="message-dot" hidden></span></a>
+    </nav>
+    <footer class="site-footer">
+      <button id="mobile-radio-language" class="footer-language" data-action="radio-language" type="button"><span lang="zh-CN">中</span><span aria-hidden="true"> / </span><span lang="en">EN</span></button>
+      <span>© 2026 BLACKSTONE 黑石 · 页面设计与原创内容</span><div><a href="#legal">版权与内容说明</a><a href="#legal">法律与隐私</a><a href="#about">关于黑石</a></div></footer>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+    <dialog id="share-dialog" aria-labelledby="share-title"><button class="close-dialog" type="button" data-action="close-share" aria-label="关闭分享">×</button><p class="eyebrow">SHARE THE NIGHT</p><h2 id="share-title">幸好还有音乐，一起听十分钟，晚点再睡吧</h2><div id="share-card" class="share-card"></div><div class="share-options"><button type="button" data-share="wechat">微信好友</button><button type="button" data-share="timeline">朋友圈</button><button type="button" data-share="system">系统分享</button></div><p id="share-feedback" class="hint" role="status">分享节目介绍与收听入口，音频仅供在线收听。</p></dialog>
+    <dialog id="archive-dialog" aria-labelledby="archive-title"><button type="button" class="close-dialog" data-action="close-archive" aria-label="关闭往期节目">×</button><p class="eyebrow">PAST EPISODES</p><h2 id="archive-title">往期节目</h2><div id="archive-content"></div></dialog>
+    <dialog id="image-dialog" aria-label="图片预览"><button type="button" class="close-dialog" data-action="close-image" aria-label="关闭图片">×</button><img id="expanded-image" alt="帖子图片"></dialog>
+    <audio id="audio" preload="none" controlslist="nodownload noplaybackrate" disablepictureinpicture></audio>
+    <input id="listen-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg" hidden aria-label="选择本机试听音频">
+  </div>
+</body>
+</html>

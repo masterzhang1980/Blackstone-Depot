@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createApplication } from '../server/vps-server.mjs';
+
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'blackstone-listener-test-'));
+const origin = 'https://radio.example', admin = 'admin@example.com', secret = 'test-secret-'.repeat(5);
+const sent = [];
+const listenerMailer = { enabled: true, verification: async (email, name, url) => sent.push({ purpose: 'verify', email, name, url }), passwordReset: async (email, name, url) => sent.push({ purpose: 'reset', email, name, url }) };
+const app = createApplication({ publicRoot: path.resolve('.pages-dist'), storageRoot: temp, origin, ownerEmails: admin, sessionSecret: secret, listenerMailer });
+const send = async (route, { method = 'POST', body, headers = {}, cookie = '' } = {}) => app.handle(new Request(origin + route, { method, headers: { Origin: origin, 'Sec-Fetch-Site': 'same-origin', 'X-Blackstone-Listener': '1', ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}), ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) }));
+const tokenFrom = mail => new URL(mail.url).hash.match(/(?:verify|reset)=([0-9a-f]{64})/)?.[1];
+try {
+  const account = { email: ' Listener@Example.com ', password: 'correct horse battery staple', displayName: '夜猫子', consent: true };
+  const reg = await send('/api/listener/register', { body: account });
+  assert.equal(reg.status, 202);
+  assert.equal((await reg.json()).emailVerificationRequired, true);
+  assert.equal(sent.length, 1); assert.equal(sent[0].purpose, 'verify');
+  assert.equal(sent[0].email, 'listener@example.com');
+  const verifyToken = tokenFrom(sent[0]); assert.match(verifyToken, /^[0-9a-f]{64}$/);
+  assert.equal((await send('/api/listener/login', { body: account })).status, 403);
+  const verified = await send('/api/listener/verify-email', { body: { token: verifyToken } }); assert.equal(verified.status, 200);
+  assert.equal((await send('/api/listener/verify-email', { body: { token: verifyToken } })).status, 400);
+  const login = await send('/api/listener/login', { body: account }); assert.equal(login.status, 200);
+  const loginData = await login.json(), cookie = login.headers.get('Set-Cookie');
+  assert.equal(loginData.user.email, 'listener@example.com'); assert.equal(loginData.user.emailVerified, true);
+  assert.match(cookie, /HttpOnly; SameSite=Strict/);
+  const cookiePair = cookie.split(';')[0];
+  assert.equal((await send('/api/listener/session', { method: 'GET', cookie: cookiePair })).status, 200);
+  assert.equal((await send('/api/admin/session', { method: 'GET', headers: { Origin: origin }, cookie: cookiePair })).status, 401);
+  assert.equal((await send('/api/listener/login', { body: { ...account, password: 'wrong' } })).status, 401);
+  assert.equal((await send('/api/listener/register', { body: account })).status, 409);
+  assert.equal((await send('/api/listener/register', { body: { ...account, email: 'bad@example.com', password: 'short' } })).status, 400);
+
+  assert.equal((await send('/api/listener/forgot-password', { body: { email: account.email } })).status, 202);
+  assert.equal(sent[1].purpose, 'reset'); const resetToken = tokenFrom(sent[1]);
+  assert.match(resetToken, /^[0-9a-f]{64}$/);
+  const reset = await send('/api/listener/reset-password', { body: { token: resetToken, password: 'a new strong password' } }); assert.equal(reset.status, 200);
+  assert.equal((await send('/api/listener/reset-password', { body: { token: resetToken, password: 'another strong password' } })).status, 400);
+  assert.equal((await send('/api/listener/session', { method: 'GET', cookie: cookiePair })).status, 401);
+  assert.equal((await send('/api/listener/login', { body: account })).status, 401);
+  assert.equal((await send('/api/listener/login', { body: { ...account, password: 'a new strong password' } })).status, 200);
+  assert.equal((await send('/api/listener/forgot-password', { body: { email: 'unknown@example.com' } })).status, 202);
+  assert.equal(sent.length, 2);
+  const unavailable = createApplication({ publicRoot: path.resolve('.pages-dist'), storageRoot: path.join(temp, 'no-mail'), origin, ownerEmails: admin, sessionSecret: secret, listenerMailer: { enabled: false } });
+  const unavailableSend = (route, body) => unavailable.handle(new Request(origin + route, { method: 'POST', headers: { Origin: origin, 'Sec-Fetch-Site': 'same-origin', 'X-Blackstone-Listener': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
+  assert.equal((await unavailableSend('/api/listener/register', account)).status, 503);
+  assert.equal((await unavailableSend('/api/listener/forgot-password', { email: account.email })).status, 503);
+  unavailable.db.close();
+  console.log('PASS: email verification, one-time tokens, password reset, revoked sessions, safe reset responses, and listener/admin separation.');
+} finally { app.db.close(); fs.rmSync(temp, { recursive: true, force: true }); }

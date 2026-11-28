@@ -1,0 +1,201 @@
+{
+  "schema_version": 1,
+  "prepared_at": "2026-11-28T00:58:31.797754+08:00",
+  "episode_key": "blackstone-001",
+  "episode_number": "001",
+  "status": {
+    "zh": "制作交接草稿；正式内容仍阻塞",
+    "en": "Production handoff draft; episode not ready"
+  },
+  "official": false,
+  "published": false,
+  "uploaded": false,
+  "network_used": false,
+  "host": {
+    "zh": "暗地",
+    "en": "Noir"
+  },
+  "metadata_draft": {
+    "title": {
+      "zh": "第001期｜秋夜的回声",
+      "en": "Episode 001 | Echoes of an Autumn Night"
+    },
+    "description": {
+      "zh": "秋凉落进夜色，未说出口的情绪仍有回声。不必急着整理心事，让音乐陪你经过这一段未眠的时光。",
+      "en": "Autumn cools the night, and unspoken feelings still echo. There is no rush to sort them out. Let the music keep you company through this wakeful hour."
+    },
+    "approval": "English wording and final editorial copy remain draft; no alternative rejected title is offered"
+  },
+  "requirements": {
+    "first_composition": "Erik Satie — Gymnopédie No. 1",
+    "recording_choice": "Requested existing Kevin MacLeod recording; local Satie/Noir edits authorized; retain CC BY 4.0 attribution",
+    "voice": "normal conversational male friend with emotion; Noir / 暗地",
+    "cover": "project-owned or episode-number design"
+  },
+  "local_first_track": {
+    "path": "试听台/outputs/黑石试听台/第一期音源/已下载/01_Gymnopedie_No_1_Kevin_MacLeod_CC-BY-4.0.mp3",
+    "sha256": "8cba6bb3da51066ad39520ec218a327bb6222d8fb32bc52f28a1e90b67756f70",
+    "duration_seconds": 187.08897959183673,
+    "bytes": 7487656
+  },
+  "existing_dry_voice_reference": {
+    "path": "节目制作/outputs/暗地试播_20261124/暗地_纯人声.mp3",
+    "sha256": "1fb5fb058da7d373c81f969fdce4d2f0c635543172a91fdbc708fe02667d6673",
+    "duration_seconds": 15.830204081632653,
+    "bytes": 379924,
+    "local_use_authorized": true
+  },
+  "final_sequence_approved": true,
+  "programme_track_count": 14,
+  "user_decision_evidence": "evidence/user-decisions.json",
+  "assembly_pipeline": {
+    "script": "tools/assemble_programme.py",
+    "manifest": "assembly-manifest.json",
+    "instructions": "ASSEMBLY.md",
+    "default_mode": "dry-run",
+    "dry_run_report": "reports/assembly-dry-run.json",
+    "formal_render_refusal_report": "reports/formal-render-refusal.json",
+    "production_manifest_owned_separately": true,
+    "note": "Pipeline does not overwrite this handoff or register content; current full programme remains blocked.",
+    "audition_manifest": "opening-audition-manifest.json",
+    "audition_report": "reports/opening-audition-render.json"
+  },
+  "confirmed_decisions": [
+    {
+      "id": "D01",
+      "decision": "Final sequence",
+      "resolved": true,
+      "value": "14 tracks: Satie first; remove later second Bob Dylan, Knockin' on Heaven's Door; retain Blowin' in the Wind."
+    },
+    {
+      "id": "first-song",
+      "decision": "First composition",
+      "resolved": true,
+      "value": "Erik Satie — Gymnopédie No. 1"
+    }
+  ],
+  "track_manifest": "track-readiness.json",
+  "narration_manifest": "narration-handoff.json",
+  "audio_inventory": "audio-inventory.json",
+  "preservation_manifest": "source-preservation-manifest.json",
+  "matching_complete_episode_found": false,
+  "official_duration_seconds": null,
+  "lossless_episode_master": null,
+  "mp3_episode_candidate": null,
+  "ffmpeg_loudness_lufs": null,
+  "ffmpeg_loudness_lufs_scope": "Full programme only; not yet produced. See source_measurement_summary for measured source values.",
+  "source_audio_measurements": "measurements/source-audio-measurements.json",
+  "source_measurement_summary": [
+    {
+      "key": "satie-complete",
+      "decoded_duration_seconds": 187.08897959183673,
+      "integrated_lufs": -19.99,
+      "true_peak_dbtp": -0.1,
+      "decode_complete": true
+    },
+    {
+      "key": "noir-dry-complete",
+      "decoded_duration_seconds": 15.830204081632653,
+      "integrated_lufs": -17.93,
+      "true_peak_dbtp": -3.09,
+      "decode_complete": true
+    }
+  ],
+  "ffmpeg_available": true,
+  "ffprobe_used": false,
+  "cover_draft": [
+    {
+      "path": "covers/episode-001-number-draft.png",
+      "sha256": "3cd5b9ed066c4429da3ed334c6bad03edf21b6a63dce43b7166b90f72c9449ec",
+      "status": "new number design, unapproved"
+    },
+    {
+      "path": "covers/episode-001-number-draft.svg",
+      "sha256": "aa297cc3631b8ded1004d1640887e2a7289f4d8f905db8e8f3eae4dc3cdea7c9",
+      "status": "new number design, unapproved"
+    }
+  ],
+  "blockers": [
+    {
+      "id": "audio-rights",
+      "zh": "已确定的 14 首中仅找到萨蒂一首本地完整源；其余 13 首完整录音和再分发依据未找到。",
+      "en": "Only Satie has a complete local recording among the confirmed 14 tracks; the other 13 recordings and redistribution evidence were not located."
+    },
+    {
+      "id": "voice",
+      "zh": "既有 Noir 录音已获用户授权用于本地衔接试听；完整第一期台本的录音与编排尚不齐。",
+      "en": "Existing Noir local use is authorized; full Episode 001 script recordings/assembly are incomplete."
+    },
+    {
+      "id": "master-review",
+      "zh": "完整混音、完整时长和全程听审未完成；未执行真机或正式节目验收。",
+      "en": "No full mix, final duration or end-to-end listening sign-off; no device or formal episode acceptance was performed."
+    }
+  ],
+  "source_document_index": "evidence/document-index.json",
+  "stage_ready": false,
+  "stage_file": null,
+  "staging_instruction": "Full episode stage_ready remains false. Internal Satie/Noir audition may be used for local/native playback testing only, never registered as the formal 14-track episode.",
+  "required_decisions": [
+    {
+      "id": "D02",
+      "decision": "Satie performance",
+      "resolved": true,
+      "value": "Existing Satie and Noir supplied/authorized for local edits; no extra approval required."
+    },
+    {
+      "id": "D03",
+      "decision": "Noir voice and full script",
+      "resolved": true,
+      "value": "Existing Satie and Noir supplied/authorized for local edits; no extra approval required."
+    },
+    {
+      "id": "D04",
+      "decision": "Final bilingual editorial wording",
+      "current_title": "秋夜的回声 / Echoes of an Autumn Night",
+      "resolved": false
+    },
+    {
+      "id": "D05",
+      "decision": "Programme cover",
+      "options": [
+        "Prepared numbered 001 cover draft",
+        "Existing project-owned visual"
+      ],
+      "resolved": false
+    }
+  ],
+  "actual_audio_identity_evidence": {
+    "main_comparisons": "measurements/waveform-comparisons.json",
+    "noir_satie_tail_comparisons": "measurements/noir-satie-tail-comparisons.json",
+    "result": "Existing 22.935-second Noir pilots share the dry reference voice (~0.99 correlation) and local Satie source (~0.968 music-tail correlation). Both long auditions start with Moonlight (~1.0).",
+    "limits": "User explicitly authorized existing Noir local recording use. Waveform comparison is not speech transcription or final programme listening acceptance."
+  },
+  "scope": {
+    "source_audio_unchanged": true,
+    "app_backend_modified": false,
+    "threads_contacted": false
+  },
+  "why_no_complete_episode_candidate": {
+    "zh": "没有符合萨蒂首曲与第一期完整曲序、主持要求的现有整期混音。原创目录缺可追溯制作链，且替换选曲不符合当前节目要求。",
+    "en": "No existing complete mix matches Satie-first Episode 001 with host narration. Original-labelled assets lack a documented provenance chain and do not satisfy the current programme sequence."
+  },
+  "internal_opening_audition": {
+    "manifest": "opening-audition-manifest.json",
+    "report": "reports/opening-audition-render.json",
+    "directory": "renders/satie-noir-opening-internal-v1",
+    "official": false,
+    "sample_only": true,
+    "app_test_eligible": true,
+    "register_as_formal_episode": false
+  },
+  "publication_observation": {
+    "date": "2026-11-28",
+    "source": "Parent task verification relayed in this chat; not independently fetched by this content task",
+    "content_api": "blkstone.net/api/content",
+    "http_status": 200,
+    "observed_content_arrays": "empty",
+    "backend_build": "20261128-native1",
+    "conclusion": "No formal published content observed; not an offline-app claim"
+  }
+}

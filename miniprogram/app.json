@@ -1,0 +1,11 @@
+{
+  "pages": ["pages/index/index"],
+  "window": {
+    "navigationBarTitleText": "黑石 · 至少还有音乐",
+    "navigationBarBackgroundColor": "#191b1b",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#191b1b",
+    "backgroundTextStyle": "dark"
+  },
+  "sitemapLocation": "sitemap.json"
+}

@@ -1,0 +1,24 @@
+// Apply from native-app/android/app/build.gradle AFTER android {} and dependencies {}:
+// apply from: '../../android-support/integration/blackstone-player.gradle'
+// Merge src/main/AndroidManifest.xml entries separately; see README.md.
+def blackstoneSupportDir = new File(rootProject.projectDir, '../android-support')
+if (!new File(blackstoneSupportDir, 'src/main/java').isDirectory()) {
+    throw new GradleException('Blackstone Android support sources not found')
+}
+android {
+    sourceSets {
+        main {
+            java.srcDir new File(blackstoneSupportDir, 'src/main/java')
+            res.srcDir new File(blackstoneSupportDir, 'src/main/res')
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.11.1'
+    implementation 'androidx.media3:media3-session:1.11.1'
+}
+// Capacitor 8 already supplies project(':capacitor-android'). Do not add Kotlin or another player.

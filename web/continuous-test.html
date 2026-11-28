@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171918">
+  <title>黑石电台 · 连续节目测试</title>
+  <link rel="stylesheet" href="continuous-test.css">
+</head>
+<body>
+  <main class="stage">
+    <a class="brand" href="index.html#home" aria-label="返回黑石电台首页"><span class="brand-mark">黑</span><span><strong>黑石电台</strong><small>BLACKSTONE RADIO</small></span></a>
+    <section class="player" aria-label="连续节目播放器">
+      <div class="art" aria-hidden="true"><span class="art-number">001</span><span class="art-line"></span><span class="art-note">夜里还醒着</span><span class="art-orbit"></span></div>
+      <div class="content">
+        <p class="eyebrow"><span class="live-dot"></span> BLACKSTONE RADIO · TEST</p>
+        <h1>今晚，慢慢听</h1>
+        <p class="subhead">一段连续播放的声音，不报曲目，也不打断夜晚。</p>
+        <div class="sound-state"><span class="state-icon" id="state-icon">◖</span><span id="state-label">准备好了</span><span class="state-rule"></span><span id="queue-label">声音节目</span></div>
+        <audio id="segment" preload="metadata"></audio>
+        <div class="timeline"><span id="current-time">0:00</span><input id="progress" type="range" min="0" max="1000" value="0" aria-label="节目播放进度"><span id="total-time">--:--</span></div>
+        <div class="controls">
+          <button class="play" id="play" type="button" aria-label="播放节目"><span id="play-icon">▶</span></button>
+          <div class="control-caption"><strong id="control-title">整段节目</strong><small id="control-note">点一下，从开场开始听</small></div>
+          <button class="restart" id="restart" type="button" aria-label="从头播放">↺</button>
+        </div>
+        <p class="fineprint" id="fineprint">先播第一期的开场口播，再接萨蒂的《第一号裸体舞曲》音源；之后为在线衔接演示，播放器不展示曲名。</p>
+      </div>
+    </section>
+    <footer><span>黑石电台 · 给还醒着的人</span><span>连续播放测试版</span></footer>
+  </main>
+  <script src="continuous-test.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "description": "黑石电台 V2 原生小程序体验源码，未接入线上服务",
+  "projectname": "blackstone-radio-v2",
+  "appid": "touristappid",
+  "compileType": "miniprogram",
+  "miniprogramRoot": "./",
+  "setting": { "es6": true, "postcss": true, "minified": true, "urlCheck": true }
+}

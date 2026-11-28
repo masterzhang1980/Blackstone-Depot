@@ -1,0 +1,241 @@
+// VM/DOM and native bridge mocks only: no device, WebView, or audio-engine coverage.
+// Run with: node scripts/check-native-ui.cjs (requires native-app dependencies).
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const {test} = require('node:test');
+const {build} = require('../native-app/node_modules/esbuild');
+const root = path.resolve(__dirname, '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+const id = '40a7c731-e9d8-441c-b68a-391709264140';
+const second = 'd612d46b-fb6c-434a-8f6d-6a93722f5f00';
+const now = Date.parse('2026-11-28T12:00:00+08:00');
+const episode = (uuid = id, number = '001', channel = 'blackstone') => ({
+  id: uuid, number, channel, title: 'Published episode '+number, description: 'Published description',
+  host: 'Published host', cover: '', audio: '/api/radio/episode/'+uuid, fingerprint: uuid+':published',
+});
+const live = (extra = {}) => ({episodeId: id, position: 73, duration: 300, paused: false,
+  loaded: true, ended: false, buffering: false, volume: .42, sleepDeadline: 0, ...extra});
+const turn = () => new Promise(resolve => setImmediate(resolve));
+const clone = value => JSON.parse(JSON.stringify(value));
+
+async function bundleRuntime() {
+  // Bundle the real adapter, dock and runtime. Substitute only Capacitor's device APIs.
+  const result = await build({entryPoints: [path.join(root, 'native-app/src/native-runtime.js')],
+    bundle: true, write: false, format: 'iife', platform: 'browser', logLevel: 'silent',
+    plugins: [{name: 'mock-native-bridge', setup(builder) {
+      builder.onResolve({filter: /^@capacitor\/(core|app|share)$/}, args => ({path: args.path, namespace: 'bridge'}));
+      builder.onLoad({filter: /.*/, namespace: 'bridge'}, args => ({contents:
+        args.path === '@capacitor/core'
+          ? 'export const {Capacitor,CapacitorHttp,registerPlugin}=globalThis.__nativeTestBridge;'
+          : args.path === '@capacitor/app'
+            ? 'export const {App}=globalThis.__nativeTestBridge;'
+            : 'export const {Share}=globalThis.__nativeTestBridge;'}));
+    }}]});
+  return result.outputFiles[0].text;
+}
+
+async function session(runtime, options = {}) {
+  // Minimal session harness copied from check-web-playback.cjs; each VM owns its catalog/DOM.
+  const elements = new Map(), listeners = new Map(), calls = [], requests = [], children = [];
+  const values = {...options.saved}, timers = new Map();
+  let nextID = 0, interval, clock = now, nativeListener;
+  let state = options.state ? clone(options.state) : {episodeId: '', position: 0, duration: 0, paused: true, loaded: false, sleepDeadline: 0};
+  const bookmarks = {...options.bookmarks};
+  const on = (name, callback) => listeners.set(name, [...listeners.get(name) || [], callback]);
+  const emit = (name, event = {}) => {for (const callback of listeners.get(name) || []) callback(event);};
+  const element = name => {
+    if (!elements.has(name)) elements.set(name, {
+      dataset: {}, innerHTML: '', textContent: '', value: '', hidden: false, style: {}, attributes: {},
+      classList: {values: new Set(), add(value) {this.values.add(value);}, remove(value) {this.values.delete(value);},
+        contains(value) {return this.values.has(value);}, toggle(value, force) {
+          if (force === undefined) force = !this.values.has(value);
+          if (force) this.values.add(value); else this.values.delete(value);
+        }},
+      showModal() {this.open = true;}, close() {this.open = false;}, closest: () => null,
+      setAttribute(key, value) {this.attributes[key] = value;}, removeAttribute(key) {delete this.attributes[key];},
+      addEventListener: (event, callback) => on(name+':'+event, callback),
+      querySelector: selector => element(name+':'+selector),
+      querySelectorAll: selector => selector === '.native-sheet-times span' ? [element(name+':time0'), element(name+':time1')] : [],
+    });
+    return elements.get(name);
+  };
+  const main = element('main'), app = element('blackstone-app');
+  app.querySelector = selector => ['#upload-form', '#review-form'].includes(selector) ? null : element(selector);
+  app.querySelectorAll = selector => selector === '[data-action="play"]' ? [element('play-button')] : [];
+  let address = new URL('capacitor://localhost/index.html'+(options.hash || ''));
+  const location = {
+    get hash() {return address.hash;}, set hash(value) {address.hash = value;},
+    get search() {return address.search;}, get href() {return address.href;}, get hostname() {return address.hostname;},
+    replace(value) {address = new URL(value, address);},
+  };
+  const history = {replaceState(_state, _title, url) {address = new URL(url, address);}};
+  const document = {documentElement: element('html'), body: {append(...nodes) {children.push(...nodes);}}, hidden: false,
+    createElement: tag => element(tag+':'+(++nextID)), getElementById: element,
+    createTreeWalker: () => ({nextNode: () => null}),
+    querySelector: selector => selector === 'meta[name=blackstone-playback]' ? {content: 'protected'} : null,
+    addEventListener: (event, callback) => on('document:'+event, callback)};
+  const update = patch => {state = {...state, ...patch}; nativeListener?.({...state}); return {...state};};
+  const plugin = {
+    async addListener(name, callback) {assert.equal(name, 'playbackState'); nativeListener = callback; return {remove() {}};},
+    async getState() {calls.push(['getState']); return {...state};},
+    async load(payload) {calls.push(['load', clone(payload)]); return update({episodeId: payload.episodeId,
+      position: payload.position ?? bookmarks[payload.episodeId] ?? 0, duration: 300, paused: true, loaded: true, volume: payload.volume});},
+    async play() {calls.push(['play']); return update({paused: false});},
+    async pause() {calls.push(['pause']); return update({paused: true});},
+    async stop() {calls.push(['stop']); return update({episodeId: '', position: 0, duration: 0, paused: true, loaded: false, sleepDeadline: 0});},
+    async seek(payload) {calls.push(['seek', clone(payload)]); return update(payload);},
+    async setVolume(payload) {calls.push(['volume', clone(payload)]); return update(payload);},
+    async setSleepTimer(payload) {calls.push(['sleep', clone(payload)]); return update({sleepDeadline: payload.deadline});},
+  };
+  const content = {episodes: [episode(), episode(second, '002')], products: [], managedChannels: ['blackstone'], ...options.content};
+  class TestDate extends Date {constructor(...args) {super(...(args.length ? args : [clock]));} static now() {return clock;}}
+  class TestURL extends URL {}
+  TestURL.createObjectURL = () => {throw new Error('Native UI must not create browser audio sources');};
+  TestURL.revokeObjectURL = () => {};
+  const context = vm.createContext({document, location, history, EventTarget, Event, URL: TestURL, URLSearchParams,
+    Date: TestDate, Intl, NodeFilter: {SHOW_TEXT: 4}, navigator: {language: 'zh-CN'},
+    MutationObserver: class {observe() {}},
+    Audio: class {constructor() {throw new Error('Native UI must not construct HTML audio');}},
+    fetch: async url => {throw new Error('Unexpected WebView HTTP request: '+url);},
+    localStorage: {getItem: key => values[key] ?? null, setItem: (key, value) => {values[key] = value;}},
+    setTimeout(callback, delay) {const key = ++nextID; timers.set(key, {callback, at: clock+delay}); return key;},
+    clearTimeout: key => timers.delete(key), setInterval(callback) {interval = callback; return 1;},
+    scrollTo() {}, addEventListener: (name, callback) => on('window:'+name, callback),
+    dispatchEvent(event) {emit('window:'+event.type, event); return true;},
+    __nativeTestBridge: {Capacitor: {isNativePlatform: () => true, getPlatform: () => 'android'},
+      registerPlugin: name => {assert.equal(name, 'BlackstonePlayer'); return plugin;},
+      CapacitorHttp: {
+        async request(request) {
+          requests.push(clone(request));
+          const url = new URL(request.url);
+          if (url.pathname === '/api/content') {
+            if (options.contentGate) await options.contentGate;
+            return options.contentFails ? {status: 503} : {status: 200, data: clone(content)};
+          }
+          assert.equal(url.pathname, '/api/native/radio/session'); assert.equal(request.method, 'POST');
+          return {status: 200, data: {url: 'https://blkstone.net/api/native/radio/episode/'+request.data.episodeId,
+            authorization: 'mock-native-session', expiresAt: clock+3600000}};
+        }, async get() {throw new Error('Fixtures have no remote cover art');},
+      }, App: {addListener(name, callback) {on('native:'+name, callback);}, minimizeApp() {}}, Share: {async share() {}},
+    },
+  });
+  context.window = context;
+  // Preserve the actual web entry order. The native build inserts its bundle immediately before app.js.
+  for (const [, filename] of read('web/index.html').matchAll(/<script defer src="([^"?]+)(?:\?[^"]*)?"/g)) {
+    if (filename === 'app.js') vm.runInContext(runtime, context, {filename: 'native-runtime.bundle.js'});
+    vm.runInContext(read('web/'+filename), context, {filename: 'web/'+filename});
+  }
+  const settle = async () => {
+    for (let i = 0; i < 4; i++) {await turn(); await context.BlackstoneNative.audio._serial;}
+  };
+  const ready = async () => {
+    for (let i = 0; i < 20 && !interval; i++) await turn();
+    assert.ok(interval, 'app startup must reach routing and playback tick'); await settle();
+  };
+  const result = {calls, requests, values, audio: context.BlackstoneNative.audio, catalog: context.BlackstoneCatalog,
+    nativeState: () => state, html: () => main.innerHTML, hash: () => location.hash,
+    page: () => app.dataset.page, channel: () => app.dataset.channel, ready, settle,
+    mutations: () => calls.filter(([name]) => name !== 'getState'),
+    route(hash) {location.hash = hash; emit('window:hashchange');},
+    toggle() {context.dispatchEvent(new Event('blackstone-toggle-playback'));},
+    visibility(hidden) {document.hidden = hidden; emit('document:visibilitychange');},
+    foreground() {emit('native:appStateChange', {isActive: true});},
+    dock: () => children.find(child => child.className === 'native-listening-dock'),
+    tick(ms = 1000) {clock += ms; interval();},
+  };
+  if (!options.deferReady) await ready();
+  return result;
+}
+
+(async () => {
+  const runtime = await bundleRuntime();
+  const check = (name, run) => test(name, {timeout: 3000}, run);
+  await check('cold startup adopts a playing older episode without native writes or browser checkpoints', async () => {
+    const oldCheckpoint = JSON.stringify({'guest:blackstone:001': {position: 9, fingerprint: id+':published'}});
+    const app = await session(runtime, {state: live(), saved: {'blackstone-v2-playback-positions': oldCheckpoint,
+      'blackstone-v2-sleep-deadline': JSON.stringify(now-10000)}});
+    assert.match(app.hash(), /#radio\?channel=blackstone&episode=001$/);
+    assert.equal(app.audio.currentTime, 73); assert.equal(app.audio.paused, false); assert.equal(app.audio.volume, .42);
+    assert.equal(app.page(), 'radio'); assert.deepEqual(app.mutations(), []);
+    assert.equal(app.calls.filter(([name]) => name === 'getState').length, 1);
+  });
+  await check('paused native restore remains paused through startup, tick, and foreground refresh', async () => {
+    const app = await session(runtime, {state: live({paused: true})});
+    app.tick(); app.visibility(true); app.visibility(false); app.foreground(); await app.settle();
+    assert.equal(app.audio.paused, true); assert.equal(app.audio.currentTime, 73); assert.deepEqual(app.mutations(), []);
+  });
+  await check('restore on the shop route adopts the actual channel without interrupting its service', async () => {
+    const app = await session(runtime, {hash: '#store', state: live({episodeId: second}),
+      content: {episodes: [episode(), episode(second, '002', 'jazz')]},
+      saved: {'blackstone-v2-user': JSON.stringify({name: 'Native listener'})}});
+    assert.equal(app.page(), 'store'); assert.equal(app.channel(), 'jazz');
+    assert.equal(app.audio.episodeId, second); assert.equal(app.audio.currentTime, 73);
+    assert.equal(app.audio.paused, false); assert.equal(app.dock().hidden, false);
+    assert.deepEqual(app.mutations(), []);
+  });
+  await check('native restore with an unknown sleep deadline ignores an expired browser timer', async () => {
+    // Compatibility with snapshots omitting these optional fields: do not replay browser storage.
+    const state = live(); delete state.sleepDeadline; delete state.loaded; delete state.volume;
+    const app = await session(runtime, {state,
+      saved: {'blackstone-v2-sleep-deadline': JSON.stringify(now-10000)}});
+    assert.deepEqual(app.mutations(), [], 'stale WebView timer must not pause a restored native player');
+    assert.equal(app.audio.paused, false); assert.equal(app.audio.currentTime, 73);
+    assert.equal(JSON.parse(app.values['blackstone-v2-sleep-deadline']), 0);
+  });
+  await check('known native sleep deadline replaces stale browser storage without a startup timer write', async () => {
+    const deadline = now+120000;
+    const app = await session(runtime, {state: live({sleepDeadline: deadline}),
+      saved: {'blackstone-v2-sleep-deadline': JSON.stringify(now-10000)}});
+    assert.equal(app.audio.sleepDeadline, deadline);
+    assert.equal(JSON.parse(app.values['blackstone-v2-sleep-deadline']), deadline);
+    app.route('#store'); app.visibility(true); app.tick(30000); await app.settle();
+    assert.equal(app.audio.paused, false); assert.deepEqual(app.mutations(), []);
+  });
+  await check('startup waits for content before issuing native playback mutations', async () => {
+    let release; const contentGate = new Promise(resolve => {release = resolve;});
+    const app = await session(runtime, {state: live(), contentGate, deferReady: true});
+    await turn(); assert.deepEqual(app.mutations(), []);
+    assert.ok(app.catalog.channels.every(channel => channel.managedContent && channel.episodes.length === 0));
+    release(); await app.ready(); assert.deepEqual(app.mutations(), []); assert.equal(app.audio.currentTime, 73);
+  });
+  await check('forum and shop navigation preserve playback; shared dock control resumes the loaded episode from shop', async () => {
+    const app = await session(runtime, {state: live()});
+    for (const hash of ['#community?channel=jazz', '#store', '#book', '#store']) {
+      app.route(hash); await app.settle(); assert.equal(app.audio.paused, false); assert.equal(app.audio.currentTime, 73);
+    }
+    assert.deepEqual(app.mutations(), []); assert.equal(app.dock().hidden, false);
+    app.toggle(); await app.settle(); assert.equal(app.audio.paused, true);
+    app.toggle(); await app.settle(); assert.equal(app.audio.paused, false); assert.equal(app.page(), 'store');
+    assert.equal(app.audio.episodeId, id); assert.equal(app.audio.currentTime, 73);
+    assert.equal(app.calls.find(([name]) => name === 'load')[1].position, 73);
+    assert.ok(!app.calls.some(([name]) => name === 'seek' || name === 'stop'));
+    const ticket = app.requests.find(request => request.url.endsWith('/api/native/radio/session'));
+    assert.equal(ticket.headers['X-Blackstone-Client'], 'android');
+    assert.deepEqual(ticket.data, {episodeId: id});
+    assert.equal(app.calls.find(([name]) => name === 'load')[1].authorization, 'mock-native-session');
+  });
+  await check('fresh WebView with no web checkpoint lets native load its bookmark without seek zero', async () => {
+    const app = await session(runtime, {bookmarks: {[second]: 91}});
+    assert.equal(app.audio.episodeId, second); assert.equal(app.audio.currentTime, 91); assert.equal(app.audio.paused, false);
+    const load = app.calls.find(([name]) => name === 'load')[1];
+    assert.equal(Object.hasOwn(load, 'position'), false); assert.ok(!app.calls.some(([name]) => name === 'seek'));
+  });
+  await check('content failure keeps every channel managed and excludes browser/demo audio on navigation and play', async () => {
+    const app = await session(runtime, {contentFails: true});
+    for (const channel of app.catalog.channels) {
+      assert.equal(channel.managedContent, true); assert.equal(channel.episodes.length, 0);
+      app.route('#radio?channel='+channel.id); app.toggle(); await app.settle();
+    }
+    assert.ok(!app.calls.some(([name]) => ['load', 'play', 'seek'].includes(name)));
+    assert.ok(!app.requests.some(request => request.url.includes('/radio/session')));
+    assert.equal(app.audio.src, ''); assert.doesNotMatch(app.html(), /continuous-test|blackstone-001/);
+  });
+  await check('empty published catalog never loads bundled preview audio', async () => {
+    const app = await session(runtime, {content: {episodes: []}});
+    app.toggle(); await app.settle();
+    assert.ok(!app.calls.some(([name]) => ['load', 'play', 'seek'].includes(name)));
+    assert.equal(app.audio.src, ''); assert.ok(app.catalog.channels.every(channel => channel.managedContent));
+  });
+})().catch(error => {console.error(error); process.exitCode = 1;});

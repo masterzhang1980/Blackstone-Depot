@@ -1,0 +1,7 @@
+// Use this when the parent installer COPIES Java AND res into android/app/src/main.
+// apply from: '../../android-support/integration/blackstone-player-dependencies.gradle'
+// Do not apply the sourceSets script as well: that would compile each class twice.
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.11.1'
+    implementation 'androidx.media3:media3-session:1.11.1'
+}

@@ -1,0 +1,94 @@
+import {Capacitor, CapacitorHttp, registerPlugin} from '@capacitor/core';
+import {App} from '@capacitor/app';
+import {Share} from '@capacitor/share';
+import {NativeAudio} from './player-adapter.js';
+import {installListeningDock} from './listening-dock.js';
+
+const origin='https://blkstone.net';
+if(!Capacitor.isNativePlatform())throw new Error('This build requires the native Blackstone App.');
+const platform=Capacitor.getPlatform(),plugin=registerPlugin('BlackstonePlayer');
+let listenerToken='';
+let episodes=[];
+// A failed content request must never reveal the browser's bundled demo episode.
+for(const channel of window.BlackstoneCatalog.channels){channel.managedContent=true;channel.episodes=[];channel.currentEpisodeId=null;}
+const imageCache=new Map();
+async function nativeImage(relative) {
+  if(typeof relative!=='string'||!/^\/api\/content\/image\/[0-9a-f-]{36}\.(?:jpg|png|webp)$/.test(relative))return '';
+  if(imageCache.has(relative))return imageCache.get(relative);
+  try {
+    const result=await CapacitorHttp.get({url:origin+relative,responseType:'arraybuffer',connectTimeout:10000,readTimeout:20000});
+    const type=Object.entries(result.headers||{}).find(([name])=>name.toLowerCase()==='content-type')?.[1]?.split(';')[0];
+    const data=typeof result.data==='string'?result.data.replace(/\s/g,''):'';
+    if(result.status!==200||!['image/jpeg','image/png','image/webp'].includes(type)||data.length>8*1024*1024||!data||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))return '';
+    const url=`data:${type};base64,${data}`;
+    if(imageCache.size>=30)imageCache.delete(imageCache.keys().next().value);
+    imageCache.set(relative,url);return url;
+  } catch {return '';}
+}
+async function request(path,method='GET',data) {
+  const response=await CapacitorHttp.request({url:origin+path,method,data,
+    headers:{Accept:'application/json','Content-Type':'application/json','X-Blackstone-Client':platform},
+    connectTimeout:15000,readTimeout:25000,responseType:'json'});
+  if(response.status<200||response.status>=300)throw new Error('The radio service is currently unavailable.');
+  return typeof response.data==='string'?JSON.parse(response.data):response.data;
+}
+const audio=new NativeAudio({plugin,metadata:id=>{
+  const row=episodes.find(ep=>ep.id===id);if(!row)return null;
+  return {title:row.title,channel:'Blackstone Radio · '+row.number};
+},session:async episodeId=>{
+  const ticket=await request('/api/native/radio/session','POST',{episodeId});
+  if(ticket?.url!==`${origin}/api/native/radio/episode/${episodeId}`||typeof ticket.authorization!=='string'||!Number.isFinite(ticket.expiresAt)||ticket.expiresAt<=Date.now())throw new Error('Invalid playback session.');
+  return ticket;
+}});
+window.BlackstoneNative={audio,
+  async listenerRequest(path,method='GET',data){
+    const response=await CapacitorHttp.request({url:origin+path,method,data,
+      headers:{Accept:'application/json','Content-Type':'application/json','X-Blackstone-Client':platform,...(listenerToken?{Authorization:'Bearer '+listenerToken}:{})},
+      connectTimeout:15000,readTimeout:25000,responseType:'json'});
+    const result=typeof response.data==='string'?JSON.parse(response.data):response.data;
+    if(response.status>=200&&response.status<300&&typeof result?.token==='string')listenerToken=result.token;
+    if(['/api/listener/logout','/api/listener/password','/api/listener/delete'].includes(path)&&response.status>=200&&response.status<300)listenerToken='';
+    return {status:response.status,data:result};
+  },
+  async listenerSession(){const result=await this.listenerRequest('/api/listener/session').catch(()=>null);return result?.status===200?result.data?.user:null;},
+  async restorePlayback(){
+    const state=await audio.restore();
+    if(!state)return null;
+    const episode=episodes.find(row=>row.id===state.episodeId);
+    if(!episode){await audio.stop();return null;}
+    if(defaultRadioRoute)history.replaceState(null,'','#radio?channel='+encodeURIComponent(episode.channel)+'&episode='+encodeURIComponent(episode.number));
+    return {state,episode};
+  },
+  async fetchContent(){
+    const data=await request('/api/content');
+    if(!Array.isArray(data?.episodes)||!Array.isArray(data?.products)||!Array.isArray(data?.managedChannels))throw new Error('Invalid content response.');
+    episodes=data.episodes;
+    // Native HTTP respects the website's same-origin image policy without relaxing it.
+    // Fetch only a bounded batch for this beta; absent art uses episode/product numbering.
+    const covers=[...new Set([...data.episodes,...data.products].map(row=>row.cover).filter(Boolean))].slice(0,30),art=new Map();
+    let cursor=0;
+    await Promise.all(Array.from({length:3},async()=>{while(cursor<covers.length){const key=covers[cursor++];art.set(key,await nativeImage(key));}}));
+    const asset=value=>art.get(value)||'';
+    // Empty channels stay empty. The native build never falls back to bundled test songs.
+    return {...data,managedChannels:window.BlackstoneCatalog.channels.map(c=>c.id),
+      episodes:episodes.map(ep=>({...ep,cover:asset(ep.cover)})),products:data.products.map(p=>({...p,cover:asset(p.cover)}))};
+  },
+  share:async payload=>Share.share({title:payload.title,text:payload.text,url:payload.url,dialogTitle:'Blackstone Radio'}),
+  sleep:deadline=>audio.setSleepTimer(deadline),
+};
+const defaultRadioRoute=!location.hash;
+const address=new URL(location.href);address.searchParams.set('preview','mini');
+if(!address.hash)address.hash='radio?channel=blackstone';
+history.replaceState(null,'',address);
+document.documentElement.classList.add('native-app');
+installListeningDock({audio,episode:id=>episodes.find(ep=>ep.id===id),english:()=>document.documentElement.lang==='en',togglePlayback:()=>window.dispatchEvent(new Event('blackstone-toggle-playback'))});
+App.addListener('appStateChange',async({isActive})=>{if(isActive)await audio.refresh().catch(()=>{});});
+App.addListener('backButton',()=>{
+  const open=document.querySelector('dialog[open]');
+  if(open){open.close();return;}
+  if(location.hash.startsWith('#radio'))App.minimizeApp();
+  else location.hash='radio?channel=blackstone';
+});
+App.addListener('appUrlOpen',({url})=>{
+  try {const target=new URL(url);if(target.origin===origin&&/^#radio(?:\?|$)/.test(target.hash))location.hash=target.hash;}catch{}
+});

@@ -1,0 +1,62 @@
+{
+  "covers": {
+    "blackstone": "blackstone-covers/channel-blackstone.png",
+    "jazz": "blackstone-covers/channel-jazz.png",
+    "hiphop": "blackstone-covers/channel-hiphop.png",
+    "retro": "blackstone-covers/channel-retro.png",
+    "instrumental": "blackstone-covers/channel-instrumental.png",
+    "reading": "blackstone-covers/channel-reading.png"
+  },
+  "additionalChannels": [
+    {
+      "id": "instrumental",
+      "name": "纯音乐频道",
+      "en": "INSTRUMENTAL / AMBIENT",
+      "number": "05",
+      "mood": "让念头轻一点",
+      "title": "夜里的留白",
+      "description": "旋律、雨声与风声，留在同一片夜色里。没有歌词，也不必追赶情绪。让纷乱的念头有一点空隙，陪还未睡去的你。首期声音正在准备。",
+      "color": "#a5bdb1",
+      "face": "#29332f",
+      "paper": "#dce5dd",
+      "ink": "#304238",
+      "bg": "#19211e",
+      "line": "#43554b",
+      "mobileOnly": true,
+      "episode": "第001期",
+      "status": "筹备中 · 音频未接入",
+      "tracks": [],
+      "picks": [],
+      "episodes": [],
+      "reserveIds": [],
+      "currentEpisodeId": "001"
+    },
+    {
+      "id": "reading",
+      "name": "读书频道",
+      "en": "READING AFTER DARK",
+      "number": "06",
+      "mood": "听文字经过夜晚",
+      "title": "夜读片刻",
+      "description": "夜深了，还有些文字愿意陪你醒着。听一段故事，或一句恰好说中心事的话，不急着翻到结尾。首期朗读正在准备。",
+      "color": "#9eafc5",
+      "face": "#28303b",
+      "paper": "#dce3ec",
+      "ink": "#344457",
+      "bg": "#181e27",
+      "line": "#435269",
+      "mobileOnly": true,
+      "episode": "第001期",
+      "status": "筹备中 · 音频未接入",
+      "tracks": [],
+      "picks": [],
+      "episodes": [],
+      "reserveIds": [],
+      "currentEpisodeId": "001"
+    }
+  ],
+  "additionalNotes": {
+    "instrumental": "旋律、雨声与风声，留在同一片夜色里。没有歌词，也不必追赶情绪。让纷乱的念头有一点空隙，陪还未睡去的你。首期声音正在准备。",
+    "reading": "夜深了，还有些文字愿意陪你醒着。听一段故事，或一句恰好说中心事的话，不急着翻到结尾。首期朗读正在准备。"
+  }
+}

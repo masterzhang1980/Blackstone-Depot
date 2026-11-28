@@ -1,0 +1,14 @@
+{
+  "appId": "net.blkstone.radio",
+  "appName": "黑石电台",
+  "webDir": "www",
+  "backgroundColor": "#191b1b",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https",
+    "iosScheme": "capacitor"
+  },
+  "loggingBehavior": "none",
+  "ios": {"contentInset": "never", "backgroundColor": "#191b1b", "loggingBehavior": "none"},
+  "android": {"backgroundColor": "#191b1b", "allowMixedContent": false, "loggingBehavior": "none"}
+}

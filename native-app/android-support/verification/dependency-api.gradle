@@ -1,0 +1,29 @@
+// Plain dependency resolution only: no Android plugin, SDK installation, or license acceptance.
+plugins { id 'base' }
+repositories {
+    maven {
+        url = uri('https://dl.google.com/dl/android/maven2/')
+        metadataSources { mavenPom(); artifact(); ignoreGradleMetadataRedirection() }
+    }
+    maven {
+        url = uri('https://repo.maven.apache.org/maven2/')
+        metadataSources { mavenPom(); artifact(); ignoreGradleMetadataRedirection() }
+    }
+}
+layout.buildDirectory.set(layout.projectDirectory.dir('../.verification-build/dependency-resolver'))
+configurations { apiReview }
+dependencies {
+    apiReview 'androidx.media3:media3-exoplayer:1.11.1'
+    apiReview 'androidx.media3:media3-session:1.11.1'
+    apiReview 'androidx.appcompat:appcompat:1.7.1'
+    apiReview 'androidx.core:core:1.17.0'
+    apiReview 'androidx.activity:activity:1.11.0'
+    apiReview 'androidx.fragment:fragment:1.8.9'
+    apiReview 'androidx.coordinatorlayout:coordinatorlayout:1.3.0'
+    apiReview 'androidx.webkit:webkit:1.14.0'
+    apiReview 'org.apache.cordova:framework:14.0.1'
+}
+tasks.register('resolveApi', Copy) {
+    from configurations.apiReview
+    into layout.projectDirectory.dir('../.verification-build/api-dependencies')
+}

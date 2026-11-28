@@ -1,0 +1,638 @@
+(()=>{
+ 'use strict';
+ const catalog=window.BlackstoneCatalog;
+ const episodeNotes=window.BlackstoneEpisodeNotes||{},miniPreview=new URLSearchParams(location.search).get('preview')==='mini';
+ const availableChannels=catalog.channels;
+ const stationShortName=c=>c.name.replace(/频道$/,'');
+ const root=document.getElementById('blackstone-app'),main=document.getElementById('main');
+ const native=window.BlackstoneNative;
+ const listenerApi=async(path,method='GET',data)=>{
+  const options={method,credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','X-Blackstone-Listener':'1'}};
+  if(data!==undefined){options.headers['Content-Type']='application/json';options.body=JSON.stringify(data);}
+  const response=native?await native.listenerRequest(path,method,data):await fetch(path,options);
+  const result=response?.data??await response.json().catch(()=>({}));
+  if((response?.status||200)<200||(response?.status||200)>=300)throw new Error(result.error||'SERVICE_UNAVAILABLE');
+  return result;
+ };
+ const audio=native?.audio||document.getElementById('audio');
+ const protectedPlayback=document.querySelector('meta[name=blackstone-playback]')?.content==='protected';
+ const $=selector=>root.querySelector(selector);
+ const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const storage={get(key,fallback){try{return JSON.parse(localStorage.getItem('blackstone-v2-'+key))??fallback;}catch{return fallback;}},set(key,value){try{localStorage.setItem('blackstone-v2-'+key,JSON.stringify(value));return true;}catch{return false;}}};
+ const locale=window.BlackstoneRadioLocale,communityModel=window.BlackstoneCommunity;
+
+ let language=storage.get('radio-language',/^zh\b/i.test(navigator.language||'zh')?'zh':'en');
+ const english=()=>language==='en';
+ const translation=window.BlackstoneTranslation;
+ const verbatim=s=>`<span translate="no">${escape(s)}</span>`;
+ const draftField=(draft,key)=>`<span translate="no" data-draft-id="${escape(draft.id)}" data-field="${key}" data-en="${escape(draft[key+'En']||draft[key])}" data-original="${escape(draft[key])}">${escape(translation.label(draft,key,english()))}</span>`;
+ const translationJobs=new Set();
+ function syncLanguage(){
+  document.documentElement.lang=english()?'en':'zh-CN';
+  document.title=english()?'Blackstone Radio · Knew you’d be awake':'黑石电台 — 就知道你睡不着';
+  const languageLabel=english()?'Switch to Chinese':'切换到英文 / Switch to English';
+  const headerLanguage=$('#radio-language');
+  headerLanguage.hidden=miniPreview;
+  headerLanguage.setAttribute('aria-label',languageLabel);
+  $('#mobile-radio-language')?.setAttribute('aria-label',languageLabel);
+  if(state.page==='store' && window.BlackstoneContent)main.innerHTML=window.BlackstoneContent.store(english());
+  locale.apply(root,english());
+  for(const el of root.querySelectorAll('[data-original][data-en]'))el.textContent=english()?el.dataset.en:el.dataset.original;
+ }
+ function englishEditor(d){if(!translation.needs(d))return '';const busy=translationJobs.has(d.id);return `<section id="english-editor" aria-live="polite"><h3>英文版</h3><p class="hint">${busy?'正在生成英文版…':d.titleEn?'英文版已保存':d.translationFailed?'自动翻译不可用，可重试或手动填写。':'原文已保存'}</p>${busy?'':`<form id="english-form" class="form-stack"><label class="field">英文标题<input required maxlength="8000" name="titleEn" lang="en" value="${escape(d.titleEn||'')}"></label><label class="field">英文简介<textarea required maxlength="8000" name="descriptionEn" lang="en">${escape(d.descriptionEn||'')}</textarea></label><div class="button-row"><button class="line-button" type="submit">保存英文版</button><button class="quiet-button" type="button" data-action="translate-draft">重新翻译</button></div></form>`}</section>`;}
+ async function generateEnglish(d){if(!d||!drafts.includes(d)||translationJobs.has(d.id))return;translationJobs.add(d.id);render();
+  try{const patch=await translation.generate(d,window.translateEpisodeText);Object.assign(d,patch,{translationFailed:false});}catch{d.translationFailed=true;}finally{translationJobs.delete(d.id);}
+  if(!drafts.includes(d))return;storage.set('drafts',drafts);if(state.result===d&&state.page==='publish')render();else if(state.page==='radio'||state.accountPanel==='programs') {for(const el of root.querySelectorAll('[data-draft-id]'))if(el.dataset.draftId===d.id){el.dataset.en=d[el.dataset.field+'En']||el.dataset.original;el.textContent=english()?el.dataset.en:el.dataset.original;}}
+ }
+ const ui=text=>english()?locale.translate(text):text;
+ const profileAvatars=[{"id": "stone", "label": "黑石", "file": "brand-tile-v4.png"}, {"id": "night", "label": "夜色", "file": "blackstone-covers/library-favorites.png"}, {"id": "echo", "label": "回声", "file": "blackstone-covers/library-history.png"}, {"id": "dusk", "label": "微光", "file": "blackstone-covers/library-notes.png"}];
+ const savedUser=storage.get('user',null);
+ const state={simpleMode:false,selectedMessage:null,communityChannel:'blackstone',topicId:null,forumComposer:false,forumSort:'hot',topicDrafts:{},imageBusy:false,seekOpen:false,accountMenu:false,authMode:'choice',authProviders:null,authFlow:'',authToken:'',authFeedback:'',deleteConfirm:false,sleepDeadline:0,sleepExpired:false,appearance:'graphite',accountPanel:'overview',mobileArchive:null,episodeId:null,publishStep:'entry',publishMode:'invite',page:'home',channel:0,collection:'current',expanded:false,entered:false,user:savedUser&&savedUser.accountType==='listener'&&typeof savedUser.id==='string'?{...savedUser,name:savedUser.id,displayName:savedUser.displayName||'',bio:savedUser.bio||'',avatar:profileAvatars.some(a=>a.id===savedUser.avatar)?savedUser.avatar:'stone'}:null,unlocked:false,returnTo:'account',localURL:'',localName:'',sourceChannel:null,publishFile:null,publishValues:{title:'',description:'',channel:'jazz'},result:null,reply:null,notesExpanded:false,composer:false,noteDrafts:{},replyDrafts:{}};
+ state.sleepDeadline=Math.max(0,Number(storage.get('sleep-deadline',0))||0);state.appearance=['graphite','sky','amber'].includes(storage.get('appearance','graphite'))?storage.get('appearance','graphite'):'graphite';
+ const savedPosts=storage.get('posts',[]),savedDrafts=storage.get('drafts',[]);
+ let posts=communityModel.normalize(savedPosts);
+ let drafts=Array.isArray(savedDrafts)?savedDrafts.filter(p=>p&&typeof p.title==='string'&&typeof p.creator==='string').slice(0,50):[];
+ const savedApplications=storage.get('creator-applications',[]);
+ let applications=Array.isArray(savedApplications)?savedApplications.filter(a=>a&&typeof a.creator==='string'&&typeof a.concept==='string').slice(0,50):[];
+ let favorites=storage.get('favorites',[]),listenHistory=storage.get('listen-history',[]);
+ favorites=Array.isArray(favorites)?favorites.filter(f=>f&&catalog.channels.some(c=>c.id===f.channel)).slice(0,200):[];
+ listenHistory=Array.isArray(listenHistory)?listenHistory.filter(f=>f&&catalog.channels.some(c=>c.id===f.channel)).slice(0,200):[];
+ const messageFeed=window.BlackstoneMessages||{connected:false,items:[]};
+ const notices=(Array.isArray(messageFeed.items)?messageFeed.items:[]).filter(item=>item&&typeof item.id==='string'&&typeof item.title==='string'&&typeof item.body==='string').slice(0,100);
+ let messageReads=storage.get('message-reads',{});if(!messageReads||Array.isArray(messageReads)||typeof messageReads!=='object')messageReads={};
+ const readMessages=()=>Array.isArray(messageReads[state.user?.name||'guest'])?messageReads[state.user?.name||'guest']:[];
+ const unreadMessages=()=>notices.filter(item=>!readMessages().includes(item.id)).length;
+ const programSources=new Map();
+ let playbackPositions=storage.get('playback-positions',{});if(!playbackPositions||Array.isArray(playbackPositions)||typeof playbackPositions!=='object')playbackPositions={};
+ let loadedProgramKey=null,pendingSeek=null,playRequest=0,resumeOnVisible=false,playbackFeedback='',nativeRestored=false;
+ const programKey=(index=state.channel)=>{const c=catalog.channels[index];return c.id+':'+(c.managedContent?(state.episodeId||c.currentEpisodeId||'unpublished'):c.episode);};
+ const defaultProgram=protectedPlayback
+  ?{url:'/api/radio/blackstone-001',name:'黑石精选 · 第001期',fingerprint:'blackstone-001',protected:true}
+  :{url:'assets/continuous-test/first-song.mp3',name:'第001期首曲试听',fingerprint:'satie-gymnopedie-no-1-kevin-macleod'};
+ const defaultProgramKey=programKey(0);
+ let removedPreview=false,listeningSessionIssuedAt=Date.now(),sessionRefresh=null,nextSessionAttempt=0;
+ const getProgram=key=>programSources.get(key)||(!catalog.channels[0].managedContent&&key===defaultProgramKey&&(protectedPlayback||!removedPreview)?defaultProgram:null);
+ const sessionRefreshInterval=20*60*1000;
+ function renewListeningSession(){
+  if(native)return; // The native player obtains its own episode-scoped session.
+  if(!protectedPlayback||Date.now()-listeningSessionIssuedAt<sessionRefreshInterval)return;
+  if(!sessionRefresh){
+   sessionRefresh=fetch('/api/radio/session',{method:'POST',credentials:'same-origin',cache:'no-store'})
+    .then(response=>{if(response.ok)listeningSessionIssuedAt=Date.now();})
+    .catch(()=>{}).finally(()=>{sessionRefresh=null;});
+  }
+  return sessionRefresh;
+ }
+ const progressKey=key=>(state.user?.name||'guest')+':'+key;
+ const metrics={views:catalog.channels.map(()=>0),seconds:catalog.channels.map(()=>0),switches:0};
+ let seekTimer,seekDragging=false,splashTimer,toastTimer,lastTick=Date.now(),lastTunedChannel=0;
+ function episodeEntries(channel){
+  if(Array.isArray(channel.episodes)&&(channel.episodes.length||channel.managedContent))return channel.episodes;
+  return [{id:channel.currentEpisodeId||'001',label:channel.episode||'第001期',title:channel.title||'筹备中',description:channel.description||'',status:channel.status||'筹备中'}];
+ }
+ function selectedEpisode(channel){const entries=episodeEntries(channel),requested=state.episodeId;return entries.find(ep=>ep.id===requested)||entries.find(ep=>ep.id===channel.currentEpisodeId)||entries[0];}
+ function episodeChannel(channel){const episode=selectedEpisode(channel)||{},trackIds=Array.isArray(episode.trackIds)?episode.trackIds:[],tracks=trackIds.map(id=>channel.tracks.find(track=>track.id===id)).filter(Boolean);return {...channel,episode:episode.label||channel.episode,currentEpisodeId:episode.id,title:channel.managedContent?(english()?(episode.titleEn||episode.title):episode.title)||'节目准备中':episode.title||channel.title,description:channel.managedContent?(english()?(episode.descriptionEn||episode.description):episode.description)||'':episode.description||channel.description,hostName:channel.managedContent?episode.host:channel.hostName,hostNameEn:channel.managedContent?episode.hostEn:channel.hostNameEn,tracks:tracks.length?tracks:channel.tracks,picks:tracks.length?trackIds:channel.picks};}
+ const current=()=>episodeChannel(catalog.channels[state.channel]);
+ const avatarSource=()=> 'assets/'+(profileAvatars.find(a=>a.id===state.user?.avatar)||profileAvatars[0]).file;
+ const channelLocked=()=>state.channel!==0&&!state.user;
+ const periodLabel=c=>c.currentEpisodeId?'第'+String(Number(c.currentEpisodeId)).padStart(3,'0')+'期':(c.episode==='筹备中'?'第001期 · 筹备中':c.episode);
+ const accountPanels=['overview','profile','favorites','history','notes','programs','settings','membership','sleep','import','storage','appearance','boost','security','deactivate'];
+ const accountMenuItems=[['创作者中心','programs','broadcast'],['会员积分管理','membership','heart'],['发布电台','publish','note-pencil'],['定时关闭','sleep','clock-counter-clockwise'],...(!native?[['导入外部歌曲','import','headphones']]:[]),['清理占用空间','storage','arrow-counter-clockwise'],['电台加热','boost','broadcast']];
+ const formatTime=seconds=>Number.isFinite(seconds)&&seconds>=0?Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0'):'--:--';
+ function announce(message){$('#toast').textContent=ui(message);$('#toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$('#toast').hidden=true;},5000);}
+ function authRequired(target){if(state.user)return false;state.returnTo=target;state.accountPanel='profile';location.hash='account';announce('黑石电台免登录，其他频道请先登录。本机体验可使用昵称身份。');return true;}
+ function tracksForCollection(){const c=current();return state.collection==='pool'?c.tracks:state.collection==='next'?[]:c.picks.map(id=>c.tracks.find(t=>t.id===id)).filter(Boolean);}
+ function episodeLabel(c){return c.tracks.length?c.episode:'筹备中';}
+ function episodeHref(channel,episode){return '#radio?channel='+encodeURIComponent(channel.id)+'&episode='+encodeURIComponent(episode.id);}
+ function header(){
+  $('.personal-center').hidden=!miniPreview;$('#channel-menu').hidden=miniPreview;$('.personal-menu').hidden=miniPreview;$('.personal-menu').open=false;
+  if(!miniPreview)$('#channel-menu').innerHTML=availableChannels.map(c=>{const shortName=stationShortName(c),isCurrent=state.page==='radio'&&current().id===c.id,episodes=episodeEntries(c);return `<div class="station-nav-item ${isCurrent?'is-current':''}"><a href="#radio?channel=${c.id}" aria-label="${escape(c.name)}" ${isCurrent?'aria-current="page"':''}>${escape(shortName)}</a><details class="episode-menu"><summary aria-label="${escape(c.name)}各期节目"><span aria-hidden="true">⌄</span></summary><div class="episode-popover"><p>${escape(shortName)} · 各期节目</p>${episodes.map(ep=>`<a class="${ep.id===state.episodeId&&isCurrent?'is-current':''}" href="${episodeHref(c,ep)}"><span>${escape(ep.label||'第'+ep.id+'期')}</span><small>${escape(ep.title||'')}</small></a>`).join('')}</div></details></div>`}).join('')+`<a class="station-nav-community" href="${boardHref(current().id)}">社区</a>
+   <a class="station-nav-store" href="#store" translate="no" data-original="黑石商店" data-en="Store">黑石商店</a>`;
+  $('#account-label').setAttribute('translate',state.user?'no':'yes');$('#account-label').textContent=state.user?'@'+state.user.name:'登录 / 注册';
+  root.querySelectorAll('[data-bottom-page]').forEach(link=>{const active=link.dataset.bottomPage===state.page;link.setAttribute('aria-current',active?'page':'false');});
+  const dot=$('.mini-bottom-nav .message-dot');if(dot)dot.hidden=unreadMessages()===0;const messageLink=$('[data-bottom-page="account"]');messageLink?.setAttribute('aria-label',unreadMessages()?'个人中心，'+unreadMessages()+'条未读消息':'个人中心');const modeButton=$('[data-action="simple-mode"]');modeButton?.setAttribute('aria-pressed',String(state.simpleMode));
+  root.querySelectorAll('.personal-center,.account-link').forEach(link=>{if(state.page==='account')link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
+ }
+ function channelKeys(){const labels=['黑石精选','爵士','电子嘻哈','复古流行','纯音乐','读书'];if(english())labels[0]='Select';return `<section class="channel-selection" aria-label="切换频道"><div class="station-keys" id="mobile-channel-scroll">${catalog.channels.map((ch,index)=>`<div class="channel-key-group"><button type="button" class="station-key" data-channel="${index}" aria-label="${escape(ch.name)}" aria-pressed="${index===state.channel}">${labels[index]}</button></div>`).join('')}</div></section>`;}
+ function mobileEpisodePicker(){const c=current(),episodes=episodeEntries(c);return `<div class="episode-picker"><button class="episode-select-button station-period" type="button" data-action="mobile-archive" data-id="${c.id}" aria-label="${escape(c.name)}，${escape(periodLabel(c))}，选择期数" aria-controls="mobile-episode-menu" aria-expanded="${state.mobileArchive===c.id}">${escape(periodLabel(c))}<span aria-hidden="true">⌄</span></button>${state.mobileArchive===c.id?`<div class="mobile-episode-menu" id="mobile-episode-menu"><div class="mobile-episode-heading"><span>${escape(c.name)} · 各期节目</span><button type="button" data-action="mobile-archive" data-id="${c.id}" aria-label="收起各期节目">收起</button></div>${episodes.map(ep=>`<a class="${ep.id===state.episodeId?'is-current':''}" href="${episodeHref(c,ep)}" data-channel="${state.channel}"><strong>${escape(ep.label||'第'+ep.id+'期')}${ep.status&&/筹备|未制作|未发布/.test(ep.status)?' · 筹备中':''}</strong><small>${escape(ep.title||'')}</small></a>`).join('')}</div>`:''}</div>`;}
+
+
+ function lightMeter(){const channels=availableChannels,index=channels.findIndex(c=>c.id===current().id),last=Math.min(lastTunedChannel,channels.length-1),position=i=>8+i*84/(channels.length-1);lastTunedChannel=index;return '<div class="frequency-dial" aria-label="频道调频刻度"><div class="frequency-track" style="--needle-from:'+position(last)+'%;--needle-to:'+position(index)+'%"><span class="frequency-needle" aria-hidden="true"></span>'+channels.map((c,i)=>'<button type="button" class="frequency-point '+(i===index?'selected':'')+'" style="left:'+position(i)+'%" data-channel="'+catalog.channels.indexOf(c)+'" aria-label="切换到'+escape(c.name)+'" aria-pressed="'+(i===index)+'"><i></i><span>'+['黑石','爵士','电子','复古','纯音','读书'][i]+'</span></button>').join('')+'</div></div>';}
+
+ function messages(){
+  const selected=notices.find(item=>item.id===state.selectedMessage);let content;
+  if(selected)content='<button type="button" class="quiet-button" data-action="message-back">← 全部消息</button><article class="message-detail"><h2>'+escape(selected.title)+'</h2><small>'+escape(selected.date||'')+'</small><p>'+escape(selected.body)+'</p></article>';
+  else if(notices.length)content='<div class="message-list">'+notices.map(item=>'<button type="button" class="message-row" data-action="message-open" data-id="'+escape(item.id)+'"><span><strong>'+escape(item.title)+'</strong><small>'+escape(item.date||'')+'</small></span>'+(readMessages().includes(item.id)?'':'<i aria-label="未读"></i>')+'</button>').join('')+'</div>';
+  else content='<div class="messages-empty">'+accountIcon('chat-circle-dots')+'<h2>暂时没有新消息</h2><p>节目更新、黑石的来信，会出现在这里。</p></div>';
+  return pageShell('BLACKSTONE / 消息','消息','',content+(!messageFeed.connected?'<p class="hint message-service-note">站内消息后台待接入。</p>':''));
+ }
+ function toggleSimpleMode(){
+  if(!miniPreview)return;
+  if(state.simpleMode){state.simpleMode=false;render();return;}
+  if(channelLocked()){authRequired('radio?channel='+current().id);return;}
+  state.simpleMode=true;state.mobileArchive=null;
+  if(state.page==='radio'){render();window.scrollTo({top:0,behavior:'instant'});}else location.hash='radio?channel='+current().id;
+ }
+ function home(){return `<section class="brand-splash" aria-label="黑石电台品牌开场"><img class="splash-sky" src="assets/splash-night-sky.png" alt="" aria-hidden="true"><div class="splash-enter"><div class="splash-identity"><img src="assets/brand-tile-v4.svg" class="splash-stone" alt="一块巨大的近圆形黑石，旁边站着一个微小人影"><strong>黑石电台</strong><small>BLACKSTONE RADIO</small><div class="splash-message"><h1>就知道你睡不着</h1></div></div></div></section>`;}
+ function creatorModule(){const list=drafts.filter(d=>d.channel===current().id&&d.creator===state.user?.name);if(!list.length)return '';return `<section class="creator-module" aria-label="创作者节目">${list.map(d=>`<article class="creator-draft"><span class="creator-account">@${escape(d.creator)}</span><h3>${draftField(d,'title')}</h3><p class="hint">${draftField(d,'description')}</p><small>本机草稿 · 音频未上传 · 尚未公开</small></article>`).join('')}</section>`;}
+ function mobileRadio(){const c=current(),stationName=english()&&c.id==='blackstone'?'Select':c.name;return `
+  <section class="radio-page"><button type="button" class="simple-exit" data-action="simple-mode" aria-label="退出简洁">退出简洁 ↗</button>${channelKeys()}
+  <section class="receiver" aria-label="收音机播放面板"><div class="dial"><div class="player-heading"><div class="dial-station"><div class="station-identity"><h1 class="station-name">${escape(stationName)}</h1><p class="station-en">${escape(c.en)}</p></div></div><div class="episode-meta"><div class="station-reading-line">${mobileEpisodePicker()}<span class="station-theme" title="${escape(c.title)}">${escape(c.title)}</span></div><button type="button" class="episode-time-toggle" data-action="seek-toggle" aria-expanded="${state.seekOpen}" aria-controls="seek-controls" title="点击调整播放进度"><span id="player-time">0:00</span><span aria-hidden="true"> / </span><span class="sr-only">整期总时长</span><span id="player-duration">待上传</span><span class="seek-toggle-icon" aria-hidden="true">⌄</span></button></div></div><div class="episode-timeline"><div class="timeline-actions"><button type="button" class="play-circle" data-action="play" aria-label="播放节目" aria-pressed="false">▶</button></div><div class="seek-controls" id="seek-controls" ${state.seekOpen?'':'hidden'}><input id="progress" type="range" min="0" max="100" step="0.1" value="0" aria-label="整期节目播放进度" disabled><div class="seek-caption"><span>拖动调整播放位置</span><button type="button" data-action="seek-close">收起</button></div></div></div>${lightMeter()}</div>
+  <span class="sr-only" id="player-status" role="status">线上音源待接入</span><p class="channel-playback-feedback" id="channel-playback-feedback" role="status"></p></section>
+  <section class="episode-copy"><p>${escape(c.managedContent?c.description:episodeNotes[c.id]||c.description)}</p><div class="receiver-share"><button type="button" class="line-button" data-action="share">分享电台 ↗</button></div></section>
+  ${creatorModule()}${hostSignature(c)}
+  <section class="radio-notebook" aria-label="${escape(c.name)}论坛">${notebook(true)}</section></section>`;}
+ function hostSignature(c){
+  const host=c.hostName&&c.hostName!=='—'?c.hostName:(c.id==='blackstone'?'暗地':'—');
+  const hostEn=c.hostNameEn||(c.id==='blackstone'&&host==='暗地'?'Noir':host);
+  return `<p class="host-signature"><span translate="no" data-original="主持人" data-en="Host">主持人</span><span translate="no" data-original="${escape(host)}" data-en="${escape(hostEn)}">${escape(english()?hostEn:host)}</span></p>`;
+ }
+ function desktopCreatorModule(){return creatorModule();}
+ function desktopRadio(){const c=current();return `
+  <section class="radio-page"><div class="radio-topline"><span class="hint">为夜里还醒着的人。</span></div>
+  <div class="radio-grid"><div class="radio-left"><section class="receiver" aria-label="收音机播放面板"><div class="dial"><div class="dial-top"><span>CHANNEL SELECTOR</span><span>${escape(episodeLabel(c))}${protectedPlayback?'':' · 上传时间：待上传'}</span></div><div class="dial-station"><div class="station-identity"><div class="station-reading-line"><h1>${escape(c.name)}</h1><span class="station-period">${escape(periodLabel(c))}</span><span class="station-theme">${escape(c.title)}</span></div><p>${escape(c.en)}</p></div></div><div class="dial-mood"><button type="button" class="play-circle" data-action="play" aria-label="播放节目">▶</button></div>${lightMeter()}<p class="hint" id="channel-playback-feedback" role="status" hidden></p><span class="sr-only" id="player-status" role="status">节目准备中</span></div>
+
+</section></div>
+  <div class="program-panel"><section class="episode-story"><p class="eyebrow">${state.collection==='next'?'第002期 / 筹备中':escape(c.episode)}</p><h2>${escape(state.collection==='next'?'下一段声音，正在准备':c.title)}</h2>${hostSignature(c)}<div class="episode-paragraphs"><p>${escape(state.collection==='next'?'新的音乐，会在这里出现。':c.description)}</p><p>${escape(c.managedContent?'':(window.BlackstoneDesktopEpisodeNotes||{})[c.id]||c.description)}</p></div></section>
+  ${desktopCreatorModule()}<div class="receiver-share"><button type="button" class="line-button" data-action="share">分享电台 ↗</button></div></div></div>
+  <section class="radio-notebook" aria-label="${escape(c.name)}论坛">${notebook(true)}</section></section>`;}
+ function lockedRadio(){return `<section class="radio-page">${miniPreview?channelKeys():''}<section class="channel-login-gate"><p class="eyebrow">${escape(current().name)}</p><h1>登录后，一起听这一夜。</h1><p>黑石电台可以直接收听。其他频道请先登录，登录后回到你选择的频道。</p><button class="primary-button" type="button" data-action="channel-login">登录 / 注册</button><a class="account-text-link" href="#radio?channel=blackstone">先听黑石电台</a><p class="hint">当前为本机体验；正式账号登录服务尚未接入。</p></section></section>`;}
+ function radio(){if(channelLocked())return lockedRadio();return miniPreview?mobileRadio():desktopRadio();}
+ function pageShell(eyebrow,title,intro,body){return `<section class="inner-page"><a href="#radio" class="return-link">← 返回电台</a><p class="eyebrow">${eyebrow}</p><h1>${title}</h1>${intro?`<p class="intro">${intro}</p>`:''}${body}</section>`;}
+ function accountPublishEntry(){return '';}
+
+ function creatorApplication(){
+  const application=applications.find(a=>a.creator===state.user.name);
+  if(application&&state.publishStep!=='application-edit')return pageShell('CREATOR / 创作者申请','申请资料已保存。','获得创作者资格后，才可提交节目；每期内容均需审核。',`<div class="result-panel"><span class="creator-account">@${escape(application.creator)}</span><h2>${escape(catalog.channels.find(c=>c.id===application.channel)?.name||'')}</h2><p>${verbatim(application.concept)}</p><p class="notice">本机申请草稿 · 尚未送审。接入正式审核后可查看申请进度，当前未获得发布权限。</p><button class="line-button" type="button" data-action="application-edit">编辑申请资料</button></div>`);
+  return pageShell('CREATOR / 创作者申请','先介绍一下你的电台。','申请通过后开放节目提交，内容审核通过后才会公开。',`<form id="creator-application-form" class="form-stack"><label class="field">申请账户<input readonly value="@${escape(state.user.name)}"></label><label class="field">希望创作的频道<select name="channel">${availableChannels.slice(1).map(c=>`<option value="${c.id}" ${application?.channel===c.id?'selected':''}>${escape(c.name)}</option>`).join('')}</select></label><label class="field">节目方向<textarea name="concept" required maxlength="200" placeholder="介绍你想分享的音乐风格、节目想法或相关经验（200字以内）">${escape(application?.concept||'')}</textarea></label><p class="hint">黑石电台由黑石独立策划，其他频道逐步开放创作者申请。</p><button type="submit" class="primary-button">保存申请资料</button><p class="hint">Demo 仅在本机保存，尚未连接人工审核，不会自动授予创作者资格。</p></form>`);
+ }
+ function accountIcon(name){return `<img class="account-icon" src="assets/icons/${name}.svg" alt="" aria-hidden="true">`;}
+ function accountOwner(){return state.user?.name||null;}
+ function ownFavorites(){return favorites.filter(item=>item.owner===accountOwner());}
+ function ownHistory(){return listenHistory.filter(item=>item.owner===accountOwner());}
+ function ownNotes(){return state.user?posts.filter(p=>p.author===state.user.name):[];}
+ function ownPrograms(){return state.user?drafts.filter(d=>d.creator===state.user.name):[];}
+ function accountRow(icon,title,href,note=''){return `<a class="account-function-row" href="${href}">${accountIcon(icon)}<span>${title}</span>${note?`<small>${note}</small>`:''}${accountIcon('caret-right')}</a>`;}
+ function accountPanelButton(icon,title,panel,note=''){return `<button class="account-function-row" type="button" data-action="account-panel" data-panel="${panel}">${accountIcon(icon)}<span>${title}</span>${note?`<small>${note}</small>`:''}${accountIcon('caret-right')}</button>`;}
+ function accountHistoryCard(item){const ch=catalog.channels.find(c=>c.id===item.channel);if(!ch)return '';return `<a class="account-history-item" href="#radio?channel=${ch.id}"><img class="history-art" src="assets/${escape(ch.cover)}" alt=""><div><h3>${escape(ch.name)}</h3><p>${escape(item.episode||ch.episode)} · 本机试听</p></div><span>${accountIcon('caret-right')}</span></a>`;}
+ function mobileAccount(){
+  const panel=state.accountPanel,favs=ownFavorites(),history=ownHistory(),notes=ownNotes(),programs=ownPrograms();
+  const heading={overview:'个人中心',profile:state.user?'资料与头像':'登录 / 注册',favorites:'收藏专辑',history:'收听记录',notes:'我的留言',programs:'我的节目',settings:'个人设置',membership:'会员积分管理',sleep:'定时关闭',import:'导入外部歌曲',storage:'清理占用空间',appearance:'自定义模式',boost:'电台加热',security:'安全中心',deactivate:'注销账号'}[panel]||'个人中心';
+  const top=`<div class="account-topbar"><button type="button" class="account-icon-button" data-action="account-menu" aria-label="个人中心菜单" aria-expanded="${state.accountMenu}" aria-controls="account-dropdown"><span class="hamburger" aria-hidden="true"><i></i><i></i><i></i></span></button><h1>${heading}</h1><button type="button" class="account-icon-button" data-action="${panel==='overview'?'account-panel':'account-overview'}" ${panel==='overview'?'data-panel="settings"':''} aria-label="${panel==='overview'?'个人设置':'返回个人中心'}">${accountIcon(panel==='overview'?'gear-six':'arrow-left')}</button></div>${state.accountMenu?`<button class="account-menu-backdrop" type="button" data-action="account-menu-close" aria-label="关闭个人中心菜单"></button><nav class="account-dropdown" id="account-dropdown" aria-label="个人中心功能">${accountMenuItems.map(([title,key,icon])=>['publish','legal'].includes(key)?`<a class="account-dropdown-row" href="#${key}" data-action="${key==='publish'?'publish-entry':'account-menu-close'}">${accountIcon(icon)}<span>${title}</span>${accountIcon('caret-right')}</a>`:`<button class="account-dropdown-row" type="button" data-action="account-panel" data-panel="${key}">${accountIcon(icon)}<span>${title}</span>${accountIcon('caret-right')}</button>`).join('')}</nav>`:''}`;
+  const empty=(icon,title,body)=>`<div class="account-empty">${accountIcon(icon)}<h2>${title}</h2><p>${body}</p><a href="#radio" class="account-text-link">去听电台 ${accountIcon('arrow-up-right')}</a></div>`;
+  let body='';
+  if(panel==='overview'){
+   const shortcuts=[['heart','收藏专辑','favorites',favs.length+' 张精选集'],['clock-counter-clockwise','收听记录','history',history.length+' 期'],['chat-circle-dots','我的留言','notes',notes.length+' 条'],['broadcast','我的节目','programs',programs.length+' 份草稿']];
+   body=`<section class="account-member-card"><button class="account-profile" type="button" data-action="account-panel" data-panel="profile"><img class="account-avatar" src="${avatarSource()}" alt="头像"><span class="account-person"><strong>${state.user?verbatim(state.user.displayName||state.user.name):'夜里的朋友'}</strong><span>${state.user?'至少还有音乐。':'收藏喜欢的声音，留下夜里的话。'}</span><small>${state.user?'已注册听众':'访客 · 黑石电台免登录'}</small></span>${accountIcon('caret-right')}</button>${state.user?'':'<button class="account-auth-button" type="button" data-action="account-panel" data-panel="profile">登录 / 注册</button>'}<div class="account-membership" aria-label="会员与成长信息"><div><span>会员有效期</span><strong>未开通</strong></div><div><span>我的积分</span><strong>0</strong></div><div><span>听众等级</span><strong>LV.0</strong></div></div><button class="account-membership-link" type="button" data-action="account-panel" data-panel="membership"><span>会员中心<small>会员与成长体系筹备中 · 电台免费收听</small></span>${accountIcon('caret-right')}</button></section><div class="account-shortcuts">${shortcuts.map(([icon,title,key,count])=>`<button type="button" data-action="account-panel" data-panel="${key}"><img class="account-cover" src="assets/blackstone-covers/library-${key}.png" alt=""><strong>${title}</strong><small>${count}</small></button>`).join('')}</div><section class="account-recent"><div class="account-section-heading"><h2>最近收听</h2><button type="button" data-action="account-panel" data-panel="history">全部 ${accountIcon('caret-right')}</button></div>${history.length?history.slice(0,2).map(accountHistoryCard).join(''):`<a class="account-recent-empty" href="#radio">${accountIcon('headphones')}<span><strong>下一段夜色，从这里开始。</strong><small>听过的节目，会留在这里</small></span>${accountIcon('caret-right')}</a>`}</section><p class="account-local-note">账号信息跨设备同步；收藏、留言及收听记录仍保存在本机</p>`;
+  }else if(panel==='membership'){
+   body=`<div class="account-membership-detail"><p class="eyebrow">BLACKSTONE MEMBERSHIP</p><h2>黑石会员</h2><p>会员体系筹备中</p><dl><div><dt>会员有效期</dt><dd>未开通</dd></div><div><dt>我的积分</dt><dd>0</dd></div><div><dt>听众等级</dt><dd>LV.0 · 初始等级</dd></div></dl><p class="hint">会员权益、积分获取与等级规则待确定，当前无法开通或充值。电台继续免费收听。</p></div>`;
+  }else if(panel==='profile'){
+   body=state.user?`<div class="account-profile-info"><img class="account-avatar" src="${avatarSource()}" alt="当前头像"><h2>${verbatim(state.user.displayName||state.user.name)}</h2><p>${escape(state.user.email||'听众账号')}</p></div><fieldset class="profile-avatar-options"><legend>选择头像</legend>${profileAvatars.map(a=>`<button type="button" class="profile-avatar-choice" data-action="avatar-set" data-avatar="${a.id}" aria-label="${a.label}头像" aria-pressed="${(state.user.avatar||'stone')===a.id}"><img src="assets/${a.file}" alt=""></button>`).join('')}</fieldset><form id="profile-form" class="form-stack"><label class="field">显示昵称<input name="displayName" maxlength="16" required value="${escape(state.user.displayName||state.user.name)}"></label><label class="field">个人简介<textarea name="bio" maxlength="60" rows="2" placeholder="留一句关于你的话">${escape(state.user.bio||'')}</textarea></label><button class="primary-button" type="submit">保存资料</button></form><p class="hint">头像和资料保存在账号中。邮箱：${state.user.emailVerified?'已验证':'未验证'}。</p>`:authView();
+  }else if(panel==='favorites'){
+   body=`<p class="account-panel-intro">收藏每期精选集，把喜欢的声音留在身边。</p><div class="account-function-group">${catalog.channels.map(ch=>{const saved=favs.some(f=>f.channel===ch.id&&(!f.episode||f.episode===ch.episode));return `<div class="account-favorite-row"><a href="#radio?channel=${ch.id}"><strong>${escape(ch.title)}</strong><small>${escape(ch.name)} · ${escape(ch.episode)} · ${ch.tracks.length?'音频待制作':'筹备中'}</small></a><button class="account-icon-button ${saved?'is-saved':''}" type="button" data-action="account-favorite" data-id="${ch.id}" aria-pressed="${saved}" aria-label="${saved?'取消收藏':'收藏'}${escape(ch.title)}">${accountIcon('heart')}</button></div>`;}).join('')}</div><p class="hint">收藏保存在此设备。</p>`;
+  }else if(panel==='history'){
+   body=history.length?`<p class="account-panel-intro">这些声音，陪你经过夜里。</p>${history.map(accountHistoryCard).join('')}<p class="hint">仅记录实际播放过的本机试听，不将选台计为收听。</p>`:empty('clock-counter-clockwise','还没有收听记录','开始一次音频试听后，记录会出现在这里。');
+  }else if(panel==='notes'){
+   body=notes.length?notes.map(note=>`<article class="account-note"><small>${escape(note.date)} · ${escape(catalog.channels.find(c=>c.id===note.channel)?.name||'黑石电台')}</small><p>${verbatim(note.text)}</p><a class="account-text-link" href="${boardHref(note.channel||'blackstone',note.id)}">回到频道 ${accountIcon('arrow-up-right')}</a></article>`).join(''):empty('chat-circle-dots','夜里的话，还没写下','在频道留言本里，留下你的第一句话。');
+  }else if(panel==='programs'){
+   const application=applications.find(a=>a.creator===state.user?.name);
+   body=`<p class="account-panel-intro">创作者资格获准后提交节目，每期内容审核通过后公开。</p>${application?`<div class="account-application-status">${accountIcon('note-pencil')}<span>创作者申请资料已保存<small>本机草稿 · 尚未送审</small></span></div>`:''}${programs.length?programs.map(p=>`<article class="account-note"><h2>${draftField(p,'title')}</h2><p>${draftField(p,'description')}</p><small>本机节目草稿 · 音频未上传 · 尚未发布</small></article>`).join(''):'<p class="account-panel-intro">还没有节目草稿。</p>'}<a href="#publish" data-action="publish-entry" class="primary-button">${application?'查看申请与节目入口':'申请创作者资格'} ${accountIcon('arrow-up-right')}</a>`;
+  }else if(panel==='sleep'){
+   body=`<p class="account-panel-intro">音乐停下时，保留这一期的收听位置。</p><p class="settings-status">${state.sleepDeadline?'将在 '+new Intl.DateTimeFormat('zh-CN',{timeZone:catalog.timezone,hour:'2-digit',minute:'2-digit'}).format(new Date(state.sleepDeadline))+' 暂停播放':state.sleepExpired?'定时已结束':'尚未设置'}</p><div class="settings-options">${[15,30,60,90].map(n=>`<button type="button" class="line-button" data-action="sleep-set" data-minutes="${n}">${n}分钟</button>`).join('')}</div><button class="quiet-button" type="button" data-action="sleep-cancel">取消定时</button>`;
+  }else if(panel==='import'){
+   body=`<p class="account-panel-intro">选择本机音频，在当前频道里试听。</p><p class="hint">当前频道：${escape(current().name)}。支持音频文件；暂不读取其他平台链接或歌单。</p><button class="primary-button" type="button" data-action="local-audio">选择本机音频</button>${state.localName?`<p class="settings-status">${verbatim(state.localName)}</p>`:''}<p class="hint">文件不上传，刷新后需重新选择。休息时段暂停试听。</p>`;
+  }else if(panel==='storage'){
+   body=`<p class="account-panel-intro">释放本次导入的音频引用。</p><p class="settings-status">本次会话已载入 ${programSources.size} 份音频</p><button class="line-button" type="button" data-action="clear-audio-cache">清理音频占用</button><p class="hint">将暂停并释放音频；收藏、留言、草稿和收听进度保留。不会删除设备上的原文件，浏览器缓存由系统管理。</p>`;
+  }else if(panel==='appearance'){
+   body=`<p class="account-panel-intro">给个人中心选一片夜色。</p><div class="appearance-options">${[['graphite','深石黑'],['sky','星空'],['amber','暖橙夜色']].map(([key,label])=>`<button type="button" class="appearance-choice appearance-${key}" data-action="appearance-set" data-theme="${key}" aria-pressed="${state.appearance===key}">${label}</button>`).join('')}</div><p class="hint">只调整个人中心背景，保存在当前设备。</p>`;
+  }else if(panel==='boost'){
+   body=`<p class="account-panel-intro">让值得被听见的电台，遇见更多听众。</p><p class="notice">电台加热尚未开放。推荐规则、申请条件和费用方案待确定；当前不扣积分或收取费用。</p><button class="line-button" type="button" data-action="account-panel" data-panel="programs">查看创作者中心</button>`;
+  }else if(panel==='security'){
+   body=`<p class="account-panel-intro">当前身份：${state.user?verbatim(state.user.displayName||state.user.name):'未登录'}</p><p class="notice">本机体验身份，尚未绑定微信、手机号或邮箱；密码修改、登录设备和账号保护需正式账号服务。</p>${accountPanelButton('user-circle','登录与账户信息','profile')}${accountPanelButton('sign-out','注销账号','deactivate')}<a class="account-text-link" href="#legal">法律与隐私</a>`;
+  }else if(panel==='deactivate'){
+   body=`<p class="account-panel-intro">注销前，请确认你要删除的内容。</p><p class="notice">当前没有正式账号。本机删除会移除这个昵称的收藏、收听记录、留言、回复及创作草稿，无法撤销；其他昵称的数据保留。</p>${!state.user?'<p class="hint">当前未登录，没有可注销的本机身份。</p>':state.deleteConfirm?'<p class="settings-status">确认删除当前本机身份及关联内容？</p><button class="danger-button" type="button" data-action="delete-account-confirm">确认删除本机身份</button><button class="quiet-button" type="button" data-action="delete-account-cancel">取消</button>':'<button class="danger-button" type="button" data-action="delete-account-request">删除本机体验身份</button>'}`;
+  }else{
+   body=`<div class="account-function-group">${accountPanelButton('user-circle','资料与头像','profile')}${accountPanelButton('gear-six','个人背景','appearance')}${accountPanelButton('shield-check','安全中心','security')}${accountRow('shield-check','法律与隐私','#legal')}${accountPanelButton('sign-out','注销账号','deactivate')}</div>${prototypeControls(false)}${state.user?'<button class="account-logout" type="button" data-action="logout">退出登录</button>':''}`;
+  }
+  return `<section class="account-hub appearance-${state.appearance}" aria-label="黑石个人中心">${top}${panel==='overview'?accountRow('chat-circle-dots','消息通知','#messages',unreadMessages()?unreadMessages()+' 条未读':''):''}${body}</section>`;
+ }
+
+ function account(){if(miniPreview)return mobileAccount();if(state.user)return pageShell('YOUR CORNER','夜里好，'+verbatim(state.user.displayName||state.user.name)+'。','把喜欢的声音，和想说的话，留在这里。',`<section class="account-card"><h2>@${verbatim(state.user.displayName||state.user.name)}</h2><p class="hint">听众账号</p></section><div class="account-menu"><a href="#community">我的社区 <span>↗</span></a><a href="#messages">消息通知 <span>${unreadMessages()||'↗'}</span></a><a href="#store">黑石商店 <span>↗</span></a><a href="#legal">法律与隐私 <span>↗</span></a></div><button class="quiet-button" type="button" data-action="logout">退出登录</button>${prototypeControls()}${accountPublishEntry()}`);
+ return pageShell('ACCOUNT / 先听，再认识','欢迎来到黑石。','黑石电台免登录，其他频道登录后收听。',authView());}
+ const googleAuthMessages={
+  GOOGLE_NOT_CONFIGURED:['Google 登录配置中，请稍后再试。','Google sign-in is being configured.'],
+  NATIVE_GOOGLE_PENDING:['App 内 Google 登录接入中。','Google sign-in in the App is being prepared.'],
+  GOOGLE_FLOW_EXPIRED:['登录已过期，请重新点击 Google 登录。','Sign-in expired. Please start again.'],
+  GOOGLE_CANCELLED:['已取消 Google 登录，可以重新选择。','Google sign-in was cancelled.'],
+  GOOGLE_SIGN_IN_FAILED:['Google 登录未完成，请重试。','Google sign-in could not be completed. Please retry.'],
+  ACCOUNT_LINK_REQUIRED:['该邮箱已有账号，请使用原有邮箱账号登录；账号关联尚未开放。','An email account already exists. Use your existing sign-in; account linking is not yet available.'],
+  CONSENT_REQUIRED:['请先确认已阅读隐私说明。','Please confirm that you have read the privacy information.']
+ };
+ function socialAuthView(){
+  const providers=state.authProviders;
+  return `<section class="listener-signin"><p class="notice">${english()?'Welcome. Choose how to sign in. Your first sign-in creates a listener account.':'欢迎。选择一种方式登录，首次登录将创建听众账号。'}</p>
+   <form id="listener-google-form" class="form-stack">
+    <label class="check-field"><input name="consent" type="checkbox" required><span>${english()?'I have read the <a href="#legal">privacy information</a> and agree to create a listener account.':'我已阅读<a href="#legal">隐私说明</a>，同意创建听众账号。'}</span></label>
+    <button class="line-button google-signin" type="submit" ${providers?.google?'':'disabled'}>Google · ${english()?'Continue with Google':'使用 Google 登录'}</button>
+    ${providers?.google?'':`<p class="hint">${english()?(native?'Google sign-in in the App is being prepared.':providers?'Google sign-in is being configured.':'Checking available sign-in methods…'):(native?'App 内 Google 登录接入中。':providers?'Google 登录配置中。':'正在检查可用登录方式…')}</p>`}
+    <p class="auth-feedback" role="status">${escape(authMessage(state.authFeedback))}</p>
+   </form>
+   <div class="form-stack"><button class="line-button" type="button" disabled>${english()?'Phone · Coming soon':'手机号验证码 · 接入中'}</button><button class="line-button" type="button" disabled>${english()?'WeChat · Coming soon':'微信登录 · 接入中'}</button></div>
+   <p class="hint">${english()?'Phone sign-in will initially focus on international numbers.':'手机号登录首批以海外号码为主。'}</p>
+   <button class="quiet-button" type="button" data-action="listener-auth-mode" data-mode="login">${english()?'Existing email account':'已有邮箱账号登录'}</button>
+   <a class="account-text-link" href="#radio?channel=blackstone">${english()?'Listen without signing in':'先听电台，无需登录'}</a></section>`;
+ }
+ function authView(){
+  if(!state.authFlow && state.authMode!=='login' && state.authMode!=='register')return socialAuthView();
+  const mode=state.authMode==='login'?'login':'register',token=escape(state.authToken),feedback=escape(authMessage(state.authFeedback));
+  const emailField=`<label class="field">${english()?'Email':'邮箱'}<input name="email" type="email" autocomplete="email" maxlength="254" required placeholder="${english()?'name@example.com':'请输入邮箱'}"></label>`;
+  if(state.authFlow==='verify')return pageShell('ACCOUNT / EMAIL','验证邮箱','点击下方按钮完成验证。',`<form id="listener-verify-form" class="form-stack"><input type="hidden" name="token" value="${token}"><p class="auth-feedback" role="status">${feedback}</p><button class="primary-button" type="submit">验证邮箱</button></form>`);
+  if(state.authFlow==='reset')return pageShell('ACCOUNT / PASSWORD','重设密码','设置至少 12 位的新密码。',`<form id="listener-reset-form" class="form-stack"><input type="hidden" name="token" value="${token}"><label class="field">新密码<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label class="field">确认新密码<input name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><p class="auth-feedback" role="status">${feedback}</p><button class="primary-button" type="submit">保存新密码</button></form>`);
+  if(state.authFlow==='forgot'||state.authFlow==='resend')return pageShell('ACCOUNT / EMAIL',state.authFlow==='forgot'?'找回密码':'重发验证邮件','如果邮箱对应一个可用账号，我们会发送后续邮件。',`<form id="listener-email-action-form" class="form-stack"><input type="hidden" name="action" value="${state.authFlow}">${emailField}<p class="auth-feedback" role="status">${feedback}</p><button class="primary-button" type="submit">${state.authFlow==='forgot'?'发送重设链接':'重发验证邮件'}</button><button class="quiet-button" type="button" data-action="listener-auth-mode" data-mode="login">返回登录</button></form>`);
+  if(['sent','verified','reset-done','email-action-sent'].includes(state.authFlow)){
+   const copy={sent:'如果该邮箱可以注册，验证邮件已发送。请检查收件箱和垃圾邮件。',verified:'邮箱验证完成，请登录。',"reset-done":'密码已更新，其他设备上的登录已退出。请使用新密码登录。',"email-action-sent":'如果该邮箱对应一个可用账号，邮件已发送。请检查收件箱和垃圾邮件。'}[state.authFlow];
+   return pageShell('ACCOUNT / EMAIL','请检查邮箱',copy,`<button class="primary-button" type="button" data-action="listener-auth-mode" data-mode="login">前往登录</button>`);
+  }
+  return `<p class="notice">${mode==='login'?(english()?'Sign in with your existing email and Blackstone password.':'使用已注册的邮箱和黑石账号密码登录。'):(english()?'Create a listener account, then verify your email to sign in.':'创建听众账号，完成邮箱验证后即可登录。')}</p><form id="listener-auth-form" class="form-stack" novalidate>${emailField}${mode==='register'?`<label class="field">${english()?'Display name':'昵称'}<input name="displayName" maxlength="16" autocomplete="nickname" required></label>`:''}<label class="field">${english()?'Password':'密码'}<input name="password" type="password" autocomplete="${mode==='register'?'new-password':'current-password'}" minlength="${mode==='register'?12:1}" maxlength="128" required></label>${mode==='register'?`<p class="hint">${english()?'Use at least 12 characters.':'密码至少 12 位。'}</p><label class="check-field"><input name="consent" type="checkbox" required><span>我已阅读<a href="#legal">隐私说明</a>，同意创建听众账号</span></label>`:''}<p class="auth-feedback" role="status">${feedback}</p><button class="primary-button" type="submit">${mode==='register'?(english()?'Create account':'注册'):english()?'Log in':'登录'}</button>${state.authProviders?.emailRegistration?`<button class="quiet-button" type="button" data-action="listener-auth-mode" data-mode="${mode==='register'?'login':'register'}">${mode==='register'?(english()?'Already registered? Log in':'已有账号？登录'):english()?'New here? Create an account':'还没有账号？注册'}</button>`:''}${mode==='login'&&state.authProviders?.emailRecovery?`<button class="quiet-button" type="button" data-action="listener-email-flow" data-flow="forgot">忘记密码</button><button class="quiet-button" type="button" data-action="listener-email-flow" data-flow="resend">重发验证邮件</button>`:''}</form><button class="quiet-button" type="button" data-action="listener-auth-mode" data-mode="choice">${english()?'Other sign-in methods':'其他登录方式'}</button>`;
+ }
+ function authMessage(code){if(googleAuthMessages[code])return googleAuthMessages[code][english()?1:0];return ({INVALID_EMAIL:'请输入有效邮箱地址。',INVALID_PASSWORD:'密码需要 12–128 个字符。',CONSENT_REQUIRED:'请先确认已阅读隐私说明。',ACCOUNT_EXISTS:'此邮箱已注册，请切换到登录。',INVALID_CREDENTIALS:'邮箱或密码不正确。',EMAIL_NOT_VERIFIED:'邮箱尚未验证，请查收验证邮件或重新发送。',EMAIL_NOT_CONFIGURED:'邮件服务尚未配置，暂时无法创建账号。',EMAIL_DELIVERY_FAILED:'邮件暂时发送失败，请稍后重试。',INVALID_OR_EXPIRED_TOKEN:'链接无效或已过期，请重新申请邮件。',PASSWORD_MISMATCH:'两次输入的密码不一致。',RATE_LIMITED:'尝试次数过多，请 15 分钟后再试。',SERVICE_UNAVAILABLE:'账号服务暂不可用，请稍后重试。',INVALID_PROFILE:'请检查昵称，最多 16 个字符。'})[code]||code||'';}
+
+ function prototypeControls(includeAudio=true){return `<details class="prototype-controls"><summary>原型体验设置</summary><a class="quiet-button" href="#stats">查看本次体验数据 ↗</a><a class="quiet-button" href="#community-admin">社区编辑预览 ↗</a>${includeAudio?`<section class="audio-settings"><h3>本机音频试听</h3><p>选择有权使用的本机音频测试播放；不上传，不代表同步广播。</p><button class="line-button" type="button" data-action="local-audio">选择音频文件</button>${state.localName?`<p>${verbatim(state.localName)}</p><button class="quiet-button" type="button" data-action="clear-audio">结束本机试听</button>`:''}</section>`:''}</details>`;}
+ function desktopPublish(){if(!state.user)return pageShell('CREATOR / 发布电台','先为自己取个名字。','节目会显示创作者的账户名称。发布仅对受邀账户开放，名额逐步开放。','<button type="button" class="primary-button" data-action="creator-account">进入登录 / 注册 ↗</button>');
+ if(state.result)return pageShell('DRAFT / 资料预览','这一期，已整理好。',miniPreview?'节目审核资料已保存为本机草稿，尚未送审或发布。':'音频未上传，节目尚未发布。',`<div class="result-panel"><span class="creator-account">@${escape(state.result.creator)}</span><h2>${verbatim(state.result.title)}</h2><p>${verbatim(state.result.description)}</p><p class="hint">${escape(catalog.channels.find(c=>c.id===state.result.channel)?.name)} / ${verbatim(state.result.fileName)}</p>${englishEditor(state.result)}<span class="tag">本机草稿</span><p class="hint">本机只保存节目文字资料；音频不会存入草稿。真实发布仍需接入账号、邀请校验、存储及发布服务。</p><div class="button-row"><button type="button" class="primary-button" data-action="edit-draft">继续编辑</button><a href="#radio?channel=${state.result.channel}" class="line-button">查看创作者模块 ↗</a></div></div>`);
+ if(!state.unlocked)return pageShell('PUBLISH / 受邀发布','把你的声音留在夜里。',miniPreview?'创作者资格需申请获准或接受邀请。邀请码只开放节目提交，每期内容仍需审核。':'创作者名额将逐步开放。黑石电台独立策划，其他频道接受受邀创作者的节目。',`<form id="invite-form" class="form-stack"><label class="field">创作者账户<input readonly value="@${escape(state.user.name)}"></label><label class="field">邀请码<input name="invite" required maxlength="40" autocomplete="off" placeholder="输入你的邀请码"></label><p class="error" id="invite-error" role="alert"></p><button class="primary-button" type="submit">${miniPreview?'验证资格，准备审核资料':'验证邀请，继续上传 ↗'}</button><details><summary>原型体验说明</summary><p>体验码：NIGHT-DEMO。只验证本次界面流程，不代表正式创作者权限。</p></details></form>`);
+ const v=state.publishValues;return pageShell('PUBLISH / 节目资料','给这一期一个名字。',miniPreview?'创作者资格已在本次体验中验证。每期内容仍需审核，通过后才会发布。':'从整期的情绪出发，告诉听众，你想留下怎样的声音。',`<form id="upload-form" class="form-stack"><label class="field">创作者账户<input readonly value="@${escape(state.user.name)}"></label><label class="field">节目名称<input name="title" required maxlength="60" placeholder="这一期的标题" value="${escape(v.title)}"></label><label class="field">发布频道<select name="channel">${availableChannels.slice(1).map(c=>`<option value="${c.id}" ${v.channel===c.id?'selected':''}>${escape(c.name)}</option>`).join('')}</select></label><label class="field">整期情绪<textarea name="description" required maxlength="${miniPreview?100:500}" placeholder="不用逐首介绍，描述这段音乐带来的感受">${escape(v.description)}</textarea></label><label class="file-zone"><strong>选择节目音频</strong><input type="file" id="publish-file" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg"><span class="hint" id="publish-file-info">${state.publishFile?verbatim(state.publishFile.name):'仅在本机选择，不会上传'}</span></label><label class="check-field"><input type="checkbox" name="rights" required><span>我确认有权上传节目及其中使用的内容。</span></label><label class="check-field"><input type="checkbox" name="autoEnglish" checked><span>生成英文版</span></label><p class="hint">保存时翻译中文标题和简介；仅处理这两项文字，不发送音频。</p><p class="error" id="upload-error" role="alert"></p><button class="primary-button" type="submit">${miniPreview?'保存节目审核资料草稿':'预览节目资料 ↗'}</button>${miniPreview?'<p class="hint">本机保存，不上传或送审；接入正式服务后由审核人员审核发布。</p>':''}<button class="quiet-button" type="button" data-action="reset-creator">结束本次创作者体验</button></form>`);}
+ function publish(){
+  if(!miniPreview)return desktopPublish();
+  if(state.publishStep==='entry')return pageShell('CREATE YOUR RADIO','发布电台','先申请创作者资格，再提交节目；每期内容通过审核后才能发布。',`<ol class="publish-steps"><li>申请资格</li><li>节目审核</li><li>审核后发布</li></ol><div class="publish-options"><button type="button" class="primary-button" data-action="${state.unlocked?'publish-invite':'publish-apply'}">${state.unlocked?'准备节目审核资料':'申请创作者资格'} ↗</button><button type="button" class="line-button" data-action="${state.unlocked?'publish-apply':'publish-invite'}">${state.unlocked?'查看申请资料':'已有邀请码'} ↗</button></div><p class="hint">黑石电台独立策划，其他频道逐步开放。注册账户不会自动获得发布权限。</p>`);
+  if(!state.user)return pageShell('CREATOR / 创作者申请','先为自己取个名字。','登录后可申请创作者资格；获准后，每期节目仍需内容审核。','<button type="button" class="primary-button" data-action="creator-account">进入登录 / 注册 ↗</button>');
+  if(state.publishMode==='application')return creatorApplication();
+  return desktopPublish();
+ }
+
+ function boardName(id){return id==='events'?'演出信息':id==='collection'?'唱片收藏与交流':stationShortName(catalog.channels.find(c=>c.id===id)||current());}
+ function boardHref(id,post){return '#community?channel='+encodeURIComponent(id)+(post?'&post='+encodeURIComponent(post):'');}
+ function viewedBoard(){return ['community','community-admin','book'].includes(state.page)?state.communityChannel:current().id;}
+ function channelPosts(channel=current().id,sort='hot'){return communityModel.list(posts,channel,sort);}
+ function currentPost(id){return posts.find(p=>p.id===id&&p.channel===viewedBoard());}
+ function retainChannelPosts(){posts=communityModel.retain(posts);}
+ function forumDraft(){return state.topicDrafts[state.communityChannel]||(state.topicDrafts[state.communityChannel]={title:'',text:'',images:[],when:'',venue:'',lineup:'',ticket:''});}
+ function eventDetails(post){if(post.channel!=='events')return '';const e=post.event||{};return `<dl class="event-details"><div><dt>时间</dt><dd translate="no">${escape(e.when?.replace('T',' ')||'待公布')} <small>北京时间</small></dd></div><div><dt>场地</dt><dd translate="no">${escape(e.venue)}</dd></div><div><dt>阵容</dt><dd translate="no">${escape(e.lineup)}</dd></div></dl>${communityModel.ticketURL(e.ticket)?`<a class="line-button ticket-link" href="${escape(communityModel.ticketURL(e.ticket))}" target="_blank" rel="noopener noreferrer">查看购票信息 ↗</a>`:''}`;}
+ function imageGrid(images,editing=false){return images.length?`<div class="topic-images ${editing?'draft-images':''}">${images.map((src,i)=>`<div><button type="button" class="topic-image" data-image="${escape(src)}" aria-label="查看图片 ${i+1}"><img src="${escape(src)}" alt="帖子配图 ${i+1}" loading="lazy"></button>${editing?`<button type="button" class="image-remove" data-remove-image="${i}" aria-label="移除图片 ${i+1}">×</button>`:''}</div>`).join('')}</div>`:'';}
+ function topicRow(post){return `<article class="topic-row" data-post-id="${escape(post.id)}"><a class="topic-main" href="${boardHref(post.channel,post.id)}"><div class="topic-labels">${post.pinnedAt?'<span class="pinned-label">热帖置顶</span>':''}${post.channel==='events'?`<span class="event-date" translate="no">${escape(post.event?.when?.slice(5,10).replace('-',' / '))}</span>`:''}</div><h3 translate="no">${escape(post.title)}</h3><p translate="no">${escape(post.channel==='events'?post.event.venue+' · '+post.event.lineup:post.text.slice(0,95))}</p><small><span translate="no">@${escape(post.author)} · ${escape(post.date)}</span> <span>♡ ${post.likes} · ${post.channel==='events'?'编辑发布':post.replies.length+' 回复'}${post.images.length?' · '+post.images.length+' 图':''}</span></small></a>${post.images[0]?`<a class="topic-thumb" href="${boardHref(post.channel,post.id)}" aria-label="查看图文帖子"><img src="${escape(post.images[0])}" alt="帖子封面" loading="lazy"></a>`:''}</article>`;}
+ function notebook(){
+  const c = current(), list = channelPosts().slice(0, 3);
+  const name = c.id === 'blackstone' ? (miniPreview && english() ? 'Select' : '黑石电台精选频道') : c.name;
+  const moderator = c.id === 'blackstone' ? '暗地' : (c.moderatorName || '—');
+  const moderatorLocale = !miniPreview && c.id === 'blackstone'
+   ? ` data-original="${escape(moderator)}" data-en="Noir"`
+   : '';
+  return `<div class="forum-preview-heading"><p class="forum-signature"><span class="forum-board-title">${escape(name)}</span><span class="forum-signature-divider">-</span><span class="forum-moderator">版主：<span translate="no"${moderatorLocale}>${escape(moderator)}</span></span></p><a class="forum-entry" href="${boardHref(c.id)}">进入版块 ↗</a></div><section class="forum-preview">${list.length?list.map(topicRow).join(''):'<p class="empty-state">这里还很安静。听到什么，想起什么，都可以聊聊。</p>'}</section>`;}
+ function topicComposer(admin=false){const d=forumDraft(),isEvent=state.communityChannel==='events';if(isEvent&&!admin)return '';if(!state.user)return `<p class="hint"><a href="#account" data-return="${escape(location.hash.slice(1))}">登录 / 注册</a>后，可以发帖和回复。</p>`;return `<form id="topic-form" class="form-stack" data-board="${state.communityChannel}"><h2>${isEvent?'发布演出信息':'写一篇帖子'}</h2><label class="field">${isEvent?'演出名称':'标题'}<input name="title" maxlength="60" required value="${escape(d.title)}" placeholder="${isEvent?'哪一场，值得出门？':'给这段话起个名字'}"></label>${isEvent?`<div class="event-fields"><label class="field">演出时间（北京时间）<input type="datetime-local" name="when" required value="${escape(d.when)}"></label><label class="field">城市与场地<input name="venue" maxlength="120" required value="${escape(d.venue)}"></label><label class="field">演出阵容<input name="lineup" maxlength="200" required value="${escape(d.lineup)}"></label><label class="field">购票链接（选填）<input name="ticket" type="url" value="${escape(d.ticket)}" maxlength="1000" placeholder="https://"></label></div>`:''}<label class="field">${isEvent?'演出介绍':'正文'}<textarea name="text" maxlength="3000" rows="6" required placeholder="${isEvent?'写下演出介绍、入场须知或推荐理由。':'可以是听歌感受、唱片发现，或者一段现场记忆。'}">${escape(d.text)}</textarea></label>${imageGrid(d.images,true)}<div class="composer-tools"><label class="image-picker line-button">＋ 添加图片 <small>${d.images.length}/3</small><input id="topic-images" type="file" multiple accept="image/jpeg,image/png,image/webp" ${state.imageBusy||d.images.length>=3?'disabled':''}></label><span class="hint">JPG / PNG / WebP · 每张不超过 6MB</span></div><div class="button-row"><button class="primary-button" type="submit" ${state.imageBusy?'disabled':''}>${state.imageBusy?'图片处理中…':isEvent?'保存演出信息':'发布帖子'} ↗</button><button class="quiet-button" type="button" data-action="forum-compose">收起</button></div></form>`;}
+ function thread(post){return `<a class="quiet-button" href="${boardHref(post.channel)}">← 返回版块</a><article class="forum-thread" data-post-id="${escape(post.id)}"><div class="post-meta">${post.pinnedAt?'<span class="pinned-label">热帖置顶</span>':''}<span translate="no">@${escape(post.author)} · ${escape(post.date)}</span></div><h2 translate="no">${escape(post.title)}</h2>${eventDetails(post)}<p class="thread-body" translate="no">${escape(post.text)}</p>${imageGrid(post.images)}<div class="post-actions"><button class="quiet-button" type="button" data-like="${escape(post.id)}" aria-pressed="${post.liked}">${post.liked?'♥':'♡'} ${post.likes}</button>${post.author===state.user?.name&&post.channel!=='events'?`<button class="quiet-button" type="button" data-delete="${escape(post.id)}">删除我的帖子</button>`:''}<button class="quiet-button" type="button" data-report="${escape(post.id)}">举报</button></div></article>${post.channel==='events'?'':`<section class="thread-replies"><h2>${post.replies.length} 条回复</h2>${post.replies.length?post.replies.map(r=>`<article class="reply"><strong translate="no">@${escape(r.author)}</strong><p translate="no">${escape(r.text)}</p></article>`).join(''):'<p class="hint">还没有回复，说说你听到的。</p>'}${state.user?`<form class="reply-form" data-post="${escape(post.id)}"><label class="field">回复<textarea name="text" maxlength="300" required rows="3" placeholder="认真回应，也认真听。">${escape(state.replyDrafts[post.id]||'')}</textarea></label><button class="line-button" type="submit">发送回复 ↗</button></form>`:`<a class="line-button" href="#account" data-return="community?channel=${post.channel}&post=${encodeURIComponent(post.id)}">登录后回复 ↗</a>`}</section>`}`;}
+
+ function community(){const id=state.communityChannel,isEvent=id==='events',list=channelPosts(id,state.forumSort),post=posts.find(p=>p.id===state.topicId&&p.channel===id);return `<section class="community-page"><header class="community-heading"><div><p class="eyebrow">BLACKSTONE / COMMUNITY</p><h1>${isEvent?'音乐发生的地方。':'音乐停顿的地方，接着聊。'}</h1><p class="hint">${isEvent?'演出时间、场地、阵容，编辑为你整理。':id==='collection'?'聊聊你的唱片收藏、淘碟记忆和音乐发现。':'各自听歌，也在这里遇见同频的人。'}</p></div><a class="quiet-button community-return" href="#radio?channel=${current().id}">${miniPreview ? '返回电台' : '回到电台 ↗'}</a></header><div class="community-layout"><nav class="board-nav" aria-label="社区版块">${communityModel.boards.map(b=>`<a class="${id===b?'selected':''} ${b==='events'?'events-board':''} ${['collection','events'].includes(b)?'board-special':''}" href="${boardHref(b)}" ${id===b?'aria-current="page"':''}><span>${escape(boardName(b))}</span><small>${b==='events'?'LIVE':'0'+(communityModel.boards.indexOf(b)+1)}</small></a>`).join('')}</nav><div class="board-content"><div class="board-heading"><h2>${escape(boardName(id))}</h2>${!isEvent?'<button class="primary-button" type="button" data-action="forum-compose">＋ 发帖</button>':'<span class="pinned-label">编辑发布</span>'}</div>${state.topicId?post?thread(post):`<p class="empty-state">这篇帖子已移除或不属于当前版块。</p><a href="${boardHref(id)}">返回版块 ↗</a>`:`${state.forumComposer?topicComposer():''}<div class="forum-filters" aria-label="帖子排序">${(isEvent?[['hot','即将演出'],['past','往期演出']]:[['hot','热门'],['latest','最新']]).map(([key,label])=>`<button class="quiet-button" data-forum-sort="${key}" aria-pressed="${state.forumSort===key}" type="button">${label}</button>`).join('')}<span>${list.length} ${isEvent?'场演出':'篇帖子'}</span></div>${list.length?list.map(topicRow).join(''):`<div class="forum-empty"><span>${isEvent?'LIVE':'01 / HELLO'}</span><h3>${isEvent?'下一场相遇，正在路上。':'先听一会儿，再说点什么。'}</h3><p>${isEvent?'演出信息整理好后，会出现在这里。':'分享唱片、现场和听歌的心情。'}</p></div>`}`}</div></div>${state.localName?`<div class="community-listening"><span><i aria-hidden="true">●</i> ${escape(stationShortName(current()))} · ${escape(current().episode)}</span><a href="#radio?channel=${current().id}">回到播放界面 ↗</a><button type="button" class="quiet-button" data-action="play" aria-label="播放或暂停电台">${audio.paused?'▶':'Ⅱ'}</button></div>`:''}</section>`;}
+ function moveForm(p){return `<form class="move-post-form" data-post="${escape(p.id)}"><label class="field">移动到版块<select name="destination" required>${communityModel.boards.filter(b=>b!==p.channel).map(b=>`<option value="${b}">${escape(boardName(b))}</option>`).join('')}</select></label><details><summary>移入演出信息时，补充演出资料</summary><div class="event-fields"><label class="field">演出时间（北京时间）<input name="when" type="datetime-local" value="${escape(p.event?.when||'')}"></label><label class="field">城市与场地<input name="venue" maxlength="120" value="${escape(p.event?.venue||'')}"></label><label class="field">演出阵容<input name="lineup" maxlength="200" value="${escape(p.event?.lineup||'')}"></label><label class="field">购票链接（选填）<input name="ticket" type="url" value="${escape(p.event?.ticket||'')}"></label></div></details><button type="submit" class="line-button">移动帖子 ↗</button></form>`;}
+ function communityAdmin(){if(!state.user)return pageShell('LOCAL / EDITOR','社区编辑预览','本机预览','<p class="hint">登录本机体验身份后可预览编辑功能。</p><a href="#account">登录 / 注册</a>');const id=state.communityChannel,list=posts.filter(p=>p.channel===id).sort((a,b)=>b.pinnedAt-a.pinnedAt||b.createdAt-a.createdAt);return pageShell('LOCAL / EDITOR','社区编辑预览','仅保存在本机，正式发布需接入编辑权限和社区服务。',`<nav class="community-tabs">${communityModel.boards.map(b=>`<button class="line-button" type="button" data-community-channel="${b}" aria-pressed="${id===b}">${escape(boardName(b))}</button>`).join('')}</nav><h2>${escape(boardName(id))}</h2>${id==='events'?`<button class="primary-button" type="button" data-action="forum-compose">＋ 发布演出信息</button>${state.forumComposer?topicComposer(true):''}`:''}<p class="hint">每个版块最多置顶三条。演出可通过下架后重新发布来更新。</p>${list.map(p=>`<article class="post"><h3 translate="no">${escape(p.title)}</h3>${p.pinnedAt?'<span class="pinned-label">热帖置顶</span>':''}<div class="button-row"><button class="quiet-button" type="button" data-pin="${escape(p.id)}">${p.pinnedAt?'取消置顶':'置顶热帖'}</button>${id==='events'?`<button class="quiet-button" type="button" data-action="event-remove" data-id="${escape(p.id)}">下架演出</button>`:''}<a href="${boardHref(id,p.id)}">查看帖子 ↗</a></div>${moveForm(p)}</article>`).join('')||'<p class="empty-state">这个版块还没有帖子。</p>'}`);}
+ function book(){return community();}
+ async function prepareTopicImages(files,board){if(state.imageBusy)return;const d=state.topicDrafts[board]||forumDraft(),picked=Array.from(files);if(picked.length+d.images.length>3){announce('每篇帖子最多三张图片。');return;}if(picked.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size<=0||f.size>6*1024*1024)){announce('请选择不超过 6MB 的 JPG、PNG 或 WebP 图片。');return;}state.imageBusy=true;render();try{const images=[];for(const file of picked){const src=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('read'));reader.readAsDataURL(file);});const img=await new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(new Error('image'));image.src=src;});if(!img.naturalWidth||img.naturalWidth*img.naturalHeight>80000000)throw new Error('dimensions');let result;for(const edge of [1280,960,720]){const scale=Math.min(1,edge/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);result=canvas.toDataURL('image/jpeg',.76);if(communityModel.imageOK(result))break;}if(!communityModel.imageOK(result))throw new Error('size');images.push(result);}d.images.push(...images);}catch(_){announce('图片处理失败，请试试其他图片。原草稿已保留。');}finally{state.imageBusy=false;if(['community','community-admin','book'].includes(state.page))render();}}
+ function store(){if(window.BlackstoneContent)return window.BlackstoneContent.store(english());return `<section class="inner-page store-preview"><a href="#radio" class="return-link">← 返回电台</a><div class="shop-sign">黑石商店<span>COMING SOON / 敬请期待</span></div></section>`;}
+ function legal(){return pageShell('INFORMATION / 体验说明','法律与隐私','此页为功能与说明占位，不构成正式上线的法律文本。',`<ul class="policy-list"><li><h2>本机体验与身份</h2><p>昵称不是已验证的真实注册账号。留言、回复和节目文字草稿仅保存在当前浏览器，不能跨设备同步；请勿填写敏感信息。</p></li><li><h2>本机音频与上传</h2><p>选择的音频仅用于本机试听或展示文件信息，不会发往服务器。邀请验证是界面演示，不能替代正式服务端权限。</p></li><li><h2>内容与版权</h2><p>${protectedPlayback?'节目仅供在线收听。创作者需具备节目内容的上传及使用权利。':'目前提供本机预览试听。创作者需具备节目内容的上传及使用权利。'}</p></li><li><h2>社区规则与反馈</h2><p>请尊重彼此，不发布侵害他人权益的内容。本版举报只提供流程说明，没有真实受理服务；正式社区规则和处理渠道待接入。</p></li><li><h2>正式文件待完善</h2><p>用户协议、隐私政策、账号注销与数据处理、内容上传规则及权利投诉渠道，将在真实运营信息明确后编写并审核。</p></li></ul><button class="line-button" type="button" data-action="clear-local">清除本机身份、留言与草稿</button>`);}
+ function stats(){return pageShell('LOCAL SESSION / 运营体验','听见大家的选择。','以下只记录此页面本次体验的数据，不是线上用户统计，也不推算真实人数。',`<table class="stats-table"><caption>主动切换${metrics.switches}次；播放时长仅统计本机音频实际播放的时间。</caption><thead><tr><th>频道</th><th>进入次数</th><th>实际试听</th></tr></thead><tbody>${catalog.channels.map((c,i)=>`<tr><td>${escape(c.name)}</td><td>${metrics.views[i]}</td><td>${formatTime(metrics.seconds[i])}</td></tr>`).join('')}</tbody></table><p class="hint" style="margin-top:22px">正式后台待接入：默认进入与主动选台、独立听众、实际播放时长及统计周期；届时按真实事件与隐私规则统计。</p>`);}
+ function about(){return pageShell('BLACKSTONE / 一个开始','至少还有音乐。','黑石不只是电台。这里，是黑石的第一间音乐空间。',`<p class="intro">全天开放，随时点播。<br>为夜里还醒着的人，精选音乐。</p><div class="legal-links"><a href="#store">黑石商店 ↗</a><a href="#legal">法律与隐私</a></div><p class="hint" style="margin-top:35px">V2.0 · 2026.11.10</p>`);}
+ function render(){
+  const navOffset=$('#mobile-channel-scroll')?.scrollLeft||0;
+  root.dataset.page=state.page;root.dataset.channel=state.page==='home'?'blackstone':current().id;
+  root.classList.remove('has-player');root.classList.toggle('is-simple',miniPreview&&state.page==='radio'&&state.simpleMode&&!channelLocked());
+  main.innerHTML=({home,radio,book,account,publish,store,legal,stats,about,messages,community,'community-admin':communityAdmin}[state.page]||home)();header();updateDock();
+  syncLanguage();
+  const nav=$('#mobile-channel-scroll');if(nav)nav.scrollLeft=navOffset;
+ }
+ function rememberForm(){const form=$('#upload-form')||$('#review-form');if(form)state.publishValues={title:form.elements.title.value,description:form.elements.description.value,channel:form.elements.channel.value};}
+ function savePlayback(){if(!loadedProgramKey||pendingSeek)return;const source=getProgram(loadedProgramKey);if(!source||!Number.isFinite(audio.currentTime))return;const position=audio.ended?0:Math.max(0,audio.currentTime);const checkpoint={position,fingerprint:source.fingerprint},key=progressKey(loadedProgramKey);playbackPositions[key]=checkpoint;playbackPositions[key+':'+source.fingerprint]=checkpoint;const entries=Object.entries(playbackPositions).slice(-200);playbackPositions=Object.fromEntries(entries);storage.set('playback-positions',playbackPositions);}
+ function detachAudio(){const ownedNativeSource=native&&loadedProgramKey;playRequest++;loadedProgramKey=null;pendingSeek=null;state.localURL='';state.localName='';state.sourceChannel=null;playbackFeedback='';if(ownedNativeSource){audio.stop().then(()=>native.sleep(state.sleepDeadline)).catch(()=>{});return;}audio.pause();audio.removeAttribute('src');audio.load();}
+ function stopLocal(){savePlayback();const key=loadedProgramKey,url=state.localURL;detachAudio();if(key&&(!protectedPlayback||url.startsWith('blob:'))){if(key===defaultProgramKey&&!protectedPlayback)removedPreview=true;programSources.delete(key);delete playbackPositions[progressKey(key)];storage.set('playback-positions',playbackPositions);}if(url.startsWith('blob:'))URL.revokeObjectURL(url);$('#listen-file').value='';}
+ function playbackMessage(message){playbackFeedback=message;updateDock();}
+ function applyPendingSeek(){if(!pendingSeek||pendingSeek.key!==loadedProgramKey)return;const duration=audio.duration;if(!Number.isFinite(duration)||duration<=0)return;const position=pendingSeek.position>=duration?0:Math.max(0,pendingSeek.position);try{audio.currentTime=position;pendingSeek=null;}catch{}}
+ async function startCurrentProgram(){
+  if(!native&&!['radio','community','book'].includes(state.page))return;
+  if(channelLocked()){savePlayback();audio.pause();return;}
+  if(checkSleep()||state.sleepExpired){playbackMessage('定时已结束，点击播放可继续。');return;}
+  if(!state.localURL){playbackMessage('');return;}
+  const source=getProgram(loadedProgramKey);
+  const request=++playRequest;
+  if(source?.protected){
+   const renewal=renewListeningSession();
+   if(renewal)await renewal;
+   if(request!==playRequest)return;
+   if(audio.error)audio.load();
+  }
+  if(audio.ended){audio.currentTime=0;pendingSeek=null;}
+  try{
+   await audio.play();
+   if(request!==playRequest)return;
+   playbackMessage('');
+  }catch(error){
+   if(request!==playRequest)return;
+   if(error?.name==='NotAllowedError')playbackMessage('点击播放，继续收听本期节目。');
+   else playbackMessage(source?.protected?'本期节目暂时无法播放，请稍后重试。':'暂时无法播放，请重新选择可用的音频文件。');
+  }
+  updateDock();
+ }
+ function activateProgram(autoPlay=true){if(channelLocked()){savePlayback();detachAudio();return;}const key=programKey(),source=getProgram(key);if(loadedProgramKey!==key){savePlayback();detachAudio();if(source){const checkpointKey=progressKey(key),saved=playbackPositions[checkpointKey+':'+source.fingerprint]||playbackPositions[checkpointKey],hasCheckpoint=saved?.fingerprint===source.fingerprint&&Number.isFinite(Number(saved.position)),position=hasCheckpoint?Number(saved.position):0;loadedProgramKey=key;state.localURL=source.url;state.localName=source.name;state.sourceChannel=state.channel;pendingSeek=native&&!hasCheckpoint?null:{key,position:Math.max(0,position)};audio.src=source.url;audio.load();applyPendingSeek();}}if(autoPlay)startCurrentProgram();}
+ function setChannel(n,active){closeSeekControls();if(!catalog.channels[n])return;state.mobileArchive=null;const changed=state.channel!==n;if(changed){savePlayback();detachAudio();}state.channel=n;state.reply=null;state.notesExpanded=false;state.composer=false;state.collection='current';state.expanded=false;metrics.views[n]++;if(active&&changed)metrics.switches++;}
+
+ function route(){
+  const previousPage=state.page;rememberForm();const raw=location.hash.slice(1)||'home',[page,query='']=raw.split('?');const params=new URLSearchParams(query);
+  let next=['home','radio','book','account','publish','store','legal','stats','about','messages','community','community-admin'].includes(page)?page:'home';
+  if(!miniPreview&&next==='home')next='radio';
+  if(next==='radio'){
+   const requestedChannel=params.get('channel');
+   const channelId=!miniPreview&&page==='home'?'blackstone':requestedChannel==='white-noise'?'instrumental':requestedChannel;
+   const n=catalog.channels.findIndex(c=>c.id===channelId);
+   if(!state.entered){setChannel(n>=0?n:0,false);state.entered=true;}
+   else if(n>=0&&n!==state.channel)setChannel(n,true);
+   if(['current','next'].includes(params.get('collection')))state.collection=params.get('collection');
+   const requestedEpisode=params.get('episode'),entries=episodeEntries(catalog.channels[state.channel]);state.episodeId=entries.some(ep=>ep.id===requestedEpisode)?requestedEpisode:(catalog.channels[state.channel].currentEpisodeId||entries[0]?.id||null);
+  }
+  if(next==='account') {
+   const verify=params.get('verify'),reset=params.get('reset');
+   if(verify||reset){state.authFlow=verify?'verify':'reset';state.authToken=/^[0-9a-f]{64}$/.test(verify||reset)?(verify||reset):'';state.authFeedback=state.authToken?'':'INVALID_OR_EXPIRED_TOKEN';}
+   else if(previousPage!=='account'){state.authFlow='';state.authToken='';state.authFeedback='';}
+   if(params.has('oauth_error')){state.accountPanel='profile';state.authMode='choice';state.authFeedback=Object.hasOwn(googleAuthMessages,params.get('oauth_error'))?params.get('oauth_error'):'GOOGLE_SIGN_IN_FAILED';history.replaceState(null,'',location.pathname+location.search+'#account');}
+   if(params.get('panel')==='profile')state.accountPanel='profile';
+  }
+  if(['community','community-admin','book'].includes(next)){const requested=params.get('channel');const oldBoard=state.communityChannel;state.communityChannel=communityModel.boards.includes(requested)?requested:state.page===next?state.communityChannel:current().id;state.topicId=params.get('post')||null;state.forumComposer=false;if(!['community','book'].includes(previousPage)||oldBoard!==state.communityChannel){state.forumSort='hot';}}
+  if(['radio','community','book'].includes(previousPage)&&!['radio','community','book'].includes(next)&&!native){savePlayback();playRequest++;audio.pause();}closeSeekControls();clearTimeout(splashTimer);state.mobileArchive=null;state.accountMenu=false;if(next!=='radio'||channelLocked())state.simpleMode=false;if(next==='messages')state.selectedMessage=null;state.page=next;render();if(next==='radio')activateProgram(!nativeRestored&&!(['community','book'].includes(previousPage)&&loadedProgramKey===programKey()));nativeRestored=false;if(miniPreview&&next==='home')splashTimer=setTimeout(()=>{if(state.page==='home')location.replace('#radio?channel=blackstone');},2000);window.scrollTo({top:0,behavior:'instant'});
+ }
+ function closeSeekControls(){clearTimeout(seekTimer);state.seekOpen=false;seekDragging=false;const panel=$('#seek-controls'),toggle=$('[data-action="seek-toggle"]');if(panel){if(panel.contains?.(document.activeElement))toggle?.focus();panel.hidden=true;}toggle?.setAttribute('aria-expanded','false');}
+ function scheduleSeekClose(delay=6000){clearTimeout(seekTimer);if(state.seekOpen&&!seekDragging)seekTimer=setTimeout(()=>closeSeekControls(),delay);}
+ function toggleSeekControls(){if(state.seekOpen){closeSeekControls();return;}state.seekOpen=true;const panel=$('#seek-controls'),toggle=$('[data-action="seek-toggle"]');if(panel)panel.hidden=false;toggle?.setAttribute('aria-expanded','true');scheduleSeekClose();}
+ function updateDock(){
+  const feedback=$('#channel-playback-feedback');if(feedback){feedback.textContent=ui(playbackFeedback);feedback.hidden=!playbackFeedback;}
+  const strip=$('.community-listening [data-action="play"]');if(strip){strip.textContent=audio.paused?'▶':'Ⅱ';strip.setAttribute('aria-label',audio.paused?'开始播放':'暂停播放');}
+  const loaded=!!state.localName,playing=!audio.paused&&!audio.ended;
+  root.classList.toggle('is-playing',playing);
+  root.querySelectorAll('[data-action="play"]').forEach(b=>{b.textContent=playing?'Ⅱ':'▶';b.setAttribute('aria-label',ui(playing?'暂停节目':'播放节目'));b.setAttribute('aria-pressed',String(playing));b.disabled=false;});
+  if($('#player-status'))$('#player-status').textContent=ui(loaded?(playing?'正在播放':'已暂停'):'线上音源待接入');
+  if(!$('#progress'))return;
+  if(!seekDragging)$('#player-time').textContent=formatTime(audio.currentTime||0);$('#player-duration').textContent=loaded&&Number.isFinite(audio.duration)?formatTime(audio.duration):(miniPreview?ui('待上传'):'--:--');
+  $('#progress').disabled=!loaded||!Number.isFinite(audio.duration);if(!seekDragging)$('#progress').value=Number.isFinite(audio.duration)&&audio.duration>0?String(audio.currentTime/audio.duration*100):'0';
+ }
+ async function play(){
+  if(channelLocked()){authRequired('radio?channel='+current().id);return;}
+  if(state.sleepExpired)state.sleepExpired=false;
+  if(!audio.paused){savePlayback();playRequest++;audio.pause();updateDock();return;}
+  activateProgram(false);await startCurrentProgram();
+ }
+ if(native)window.addEventListener('blackstone-toggle-playback',()=>play());
+ function radioShareURL(){const url=new URL(native?'https://blkstone.net/':location.href);url.hash='radio?channel='+current().id;return url.href;}
+ function openShare(){const c=current();$('#share-card').innerHTML=`<small>BLACKSTONE / ${escape(periodLabel(c))}</small><h3>${escape(c.name)}</h3><p>${escape(c.title)}<br>幸好还有音乐，一起听十分钟，晚点再睡吧<br>全天开放，随时点播。</p>`;$('#share-feedback').textContent=ui(protectedPlayback?'只分享电台的收听页面。':'只分享当前电台的收听入口。此处为本机预览，尚未部署。');locale.apply($('#share-dialog'),english());$('#share-dialog').showModal();}
+ async function share(kind){const feedback=$('#share-feedback');if(!['wechat','timeline','system'].includes(kind))return;if(kind==='wechat'||kind==='timeline'){feedback.textContent=ui('正式微信分享服务尚未接入，请在已发布小程序内分享当前电台。此处未向他人发送内容。');return;}if(!native&&(!navigator.share||['localhost','127.0.0.1',''].includes(location.hostname))){feedback.textContent=ui('本机预览暂不支持对外分享，正式部署后可分享当前电台。');return;}try{await (native?.share||navigator.share.bind(navigator))({title:current().name,text:"幸好还有音乐，一起听十分钟，晚点再睡吧",url:radioShareURL()});feedback.textContent=ui('已结束系统分享面板。');}catch{feedback.textContent=ui('分享已取消或暂时不可用。');}}
+ function checkSleep(){if(!state.sleepDeadline||Date.now()<state.sleepDeadline)return false;state.sleepDeadline=0;state.sleepExpired=true;storage.set('sleep-deadline',0);resumeOnVisible=false;savePlayback();playRequest++;audio.pause();announce('定时已结束，已暂停并保存收听进度。');if(state.page==='account'&&state.accountPanel==='sleep')render();return true;}
+ function clearAudioCache(){savePlayback();detachAudio();for(const source of programSources.values())URL.revokeObjectURL(source.url);programSources.clear();removedPreview=true;announce('已释放本次音频，收藏、草稿和进度保留。');render();}
+ function deleteLocalAccount(){if(!state.user||!state.deleteConfirm)return;const name=state.user.name;delete messageReads[name];storage.set('message-reads',messageReads);state.selectedMessage=null;savePlayback();detachAudio();favorites=favorites.filter(f=>f.owner!==name);listenHistory=listenHistory.filter(h=>h.owner!==name);posts=posts.filter(p=>p.author!==name).map(p=>({...p,replies:p.replies.filter(r=>r.author!==name)}));drafts=drafts.filter(d=>d.creator!==name);applications=applications.filter(a=>a.creator!==name);for(const key of Object.keys(playbackPositions))if(key.startsWith(name+':'))delete playbackPositions[key];for(const [key,value] of Object.entries({favorites,'listen-history':listenHistory,posts,drafts,'creator-applications':applications,'playback-positions':playbackPositions,user:null,'review-draft':storage.get('review-draft',null)?.creator===name?null:storage.get('review-draft',null)}))storage.set(key,value);state.user=null;state.unlocked=false;state.publishFile=null;state.result=null;state.reviewResult=null;state.publishValues={title:'',description:'',channel:'jazz'};state.deleteConfirm=false;state.accountPanel='overview';render();announce('当前本机身份及关联内容已删除。');}
+ function commitPosts(updated){if(!storage.set('posts',updated)){announce('存储空间不足，修改未保存。');return false;}posts=updated;render();return true;}
+ function dateLabel(){return new Intl.DateTimeFormat('zh-CN',{timeZone:catalog.timezone,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());}
+ root.addEventListener('click',event=>{
+  const episodeSummary=event.target.closest('.episode-menu summary,.personal-menu summary');if(episodeSummary)root.querySelectorAll('.episode-menu,.personal-menu').forEach(d=>{if(d!==episodeSummary.parentElement)d.open=false;});
+  const target=event.target.closest('button,a');if(!target||target.disabled)return;
+  if(target.dataset.return){state.returnTo=target.dataset.return;state.accountPanel='profile';}
+  if(miniPreview&&target.classList?.contains('account-link'))state.accountPanel='profile';
+  if(miniPreview&&target.classList?.contains('personal-center')){state.accountPanel='overview';if(state.page==='account')render();}
+  if(target.dataset.channel!==undefined){setChannel(Number(target.dataset.channel),true);render();activateProgram();return;}
+  if(target.dataset.share){share(target.dataset.share);return;}
+  if(target.dataset.communityChannel){if(state.page==='community-admin'&&communityModel.boards.includes(target.dataset.communityChannel)){state.communityChannel=target.dataset.communityChannel;state.forumComposer=false;render();}return;}
+  if(target.dataset.pin){
+   if(state.page!=='community-admin'||!state.user)return;
+   const post=posts.find(p=>p.id===target.dataset.pin&&p.channel===state.communityChannel);if(!post)return;
+   if(!post.pinnedAt&&posts.filter(p=>p.channel===state.communityChannel&&p.pinnedAt).length>=3){announce('每个频道最多置顶三条，请先取消一条置顶。');return;}
+   commitPosts(posts.map(p=>p===post?{...p,pinnedAt:p.pinnedAt?0:Date.now()}:p));return;
+  }
+  if(target.dataset.image&&communityModel.imageOK(target.dataset.image)){$('#expanded-image').src=target.dataset.image;$('#image-dialog').showModal();return;}
+  if(target.dataset.removeImage!==undefined){if(state.imageBusy)return;forumDraft().images.splice(Number(target.dataset.removeImage),1);render();return;}
+  if(target.dataset.forumSort&&['community','book'].includes(state.page)){state.forumSort=target.dataset.forumSort;render();return;}
+  if(target.dataset.like){const post=currentPost(target.dataset.like);if(post)commitPosts(posts.map(p=>p===post?{...p,likes:Math.max(0,p.likes+(p.liked?-1:1)),liked:!p.liked}:p));return;}
+  if(target.dataset.reply){if(!currentPost(target.dataset.reply))return;if(authRequired('radio?channel='+current().id))return;state.reply=state.reply===target.dataset.reply?null:target.dataset.reply;render();main.querySelector('.reply-form input')?.focus();return;}
+  if(target.dataset.delete){const post=currentPost(target.dataset.delete);if(post&&post.channel!=='events'&&post.author===state.user?.name)commitPosts(posts.filter(p=>p!==post));return;}
+  if(target.dataset.report){announce('举报流程尚未连接真实社区服务。此处为本机内容，没有提交举报。');return;}
+  switch(target.dataset.action){
+   case 'listener-email-flow':state.authFlow=['forgot','resend'].includes(target.dataset.flow)?target.dataset.flow:'';state.authFeedback='';render();break;
+   case 'close-image':$('#image-dialog').close();break;
+   case 'forum-compose':state.forumComposer=!state.forumComposer;state.topicId=null;render();break;
+   case 'event-remove':if(state.page==='community-admin'&&state.user&&state.communityChannel==='events'){const updated=posts.filter(p=>!(p.id===target.dataset.id&&p.channel==='events'));if(storage.set('posts',updated)){posts=updated;render();}else announce('存储空间不足，未下架。');}break;
+   case 'radio-language':language=language==='en'?'zh':'en';storage.set('radio-language',language);if(state.page==='account'||current().managedContent&&state.page==='radio')render();else syncLanguage();break;
+   case 'translate-draft':generateEnglish(state.result);break;
+   case 'simple-mode':toggleSimpleMode();break;
+   case 'message-back':state.selectedMessage=null;render();break;
+   case 'message-open':{const item=notices.find(item=>item.id===target.dataset.id);if(!item)break;state.selectedMessage=item.id;messageReads[state.user?.name||'guest']=[...new Set([...readMessages(),item.id])].slice(-200);storage.set('message-reads',messageReads);render();break;}
+   case 'seek-toggle':toggleSeekControls();break;
+   case 'seek-close':closeSeekControls();break;
+   case 'account-menu':state.accountMenu=!state.accountMenu;render();break;
+   case 'account-menu-close':state.accountMenu=false;render();break;
+   case 'channel-login':state.accountPanel='profile';state.returnTo='radio?channel='+current().id;location.hash='account';break;
+   case 'listener-auth-mode':state.authMode=['login','register'].includes(target.dataset.mode)?target.dataset.mode:'choice';state.authFlow='';state.authToken='';state.authFeedback='';render();break;
+   case 'sleep-set':{const minutes=Number(target.dataset.minutes);if(![15,30,60,90].includes(minutes))break;state.sleepDeadline=Date.now()+minutes*60000;state.sleepExpired=false;storage.set('sleep-deadline',state.sleepDeadline);native?.sleep(state.sleepDeadline).catch(()=>announce('定时暂时无法设置，请重试。'));render();break;}
+   case 'sleep-cancel':state.sleepDeadline=0;state.sleepExpired=false;storage.set('sleep-deadline',0);native?.sleep(0).catch(()=>{});render();break;
+   case 'avatar-set':if(!state.user||!profileAvatars.some(a=>a.id===target.dataset.avatar))break;state.user={...state.user,avatar:target.dataset.avatar};storage.set('user',state.user);render();break;
+   case 'appearance-set':if(!['graphite','sky','amber'].includes(target.dataset.theme))break;state.appearance=target.dataset.theme;storage.set('appearance',state.appearance);render();break;
+   case 'clear-audio-cache':clearAudioCache();break;
+   case 'delete-account-request':state.deleteConfirm=true;render();break;
+   case 'delete-account-cancel':state.deleteConfirm=false;render();break;
+   case 'delete-account-confirm':deleteLocalAccount();break;
+   case 'mobile-archive':if(!catalog.channels.some(ch=>ch.id===target.dataset.id))break;state.mobileArchive=state.mobileArchive===target.dataset.id?null:target.dataset.id;render();break;
+   case 'account-panel':state.accountMenu=false;state.deleteConfirm=false;state.accountPanel=accountPanels.includes(target.dataset.panel)?target.dataset.panel:'overview';render();window.scrollTo({top:0,behavior:'instant'});break;
+   case 'account-overview':state.accountMenu=false;state.accountPanel='overview';if(state.page==='account')render();break;
+   case 'account-favorite':{const channel=target.dataset.id;if(!catalog.channels.some(c=>c.id===channel))break;const owner=accountOwner(),episode=catalog.channels.find(c=>c.id===channel).episode,saved=favorites.some(f=>f.owner===owner&&f.channel===channel&&(!f.episode||f.episode===episode));favorites=favorites.filter(f=>!(f.owner===owner&&f.channel===channel&&(!f.episode||f.episode===episode)));if(!saved)favorites.push({owner,channel,episode});storage.set('favorites',favorites);render();break;}
+
+   case 'publish-entry':state.accountMenu=false;state.publishStep='entry';break;
+   case 'publish-invite':state.publishStep='form';state.publishMode='invite';render();break;
+   case 'publish-apply':state.publishStep='form';state.publishMode='application';render();break;
+   case 'application-edit':state.publishStep='application-edit';render();break;
+   case 'review-edit':state.reviewResult=null;render();break;
+   case 'compose':state.composer=!state.composer;render();break;
+   case 'toggle-notes':state.notesExpanded=!state.notesExpanded;render();break;
+   case 'archive':$('#archive-title').textContent=current().name+' · 往期节目';$('#archive-content').innerHTML='<p class="archive-state">暂无已发布的往期节目。<br>新的节目发布后，会按期数出现在这里。</p>';$('#archive-dialog').showModal();break;
+   case 'close-archive':$('#archive-dialog').close();break;
+   case 'play':play();break;
+   case 'share':openShare();break;
+   case 'close-share':$('#share-dialog').close();break;
+   case 'expand':state.expanded=!state.expanded;render();break;
+   case 'local-audio':if(native){announce('App 内测仅播放后台发布的节目。');break;}if(channelLocked()){authRequired('radio?channel='+current().id);break;}$('#listen-file').click();break;
+   case 'clear-audio':stopLocal();render();break;
+   case 'creator-account':state.accountPanel='profile';state.returnTo='publish';location.hash='account';break;
+   case 'logout':listenerApi('/api/listener/logout','POST',{}).catch(()=>{});if(miniPreview){savePlayback();detachAudio();}else stopLocal();state.accountPanel='overview';state.reviewResult=null;state.publishStep='entry';state.user=null;state.unlocked=false;state.result=null;state.publishFile=null;state.publishValues={title:'',description:'',channel:'jazz'};state.reply=null;storage.set('user',null);render();break;
+   case 'reset-creator':state.unlocked=false;state.publishFile=null;state.result=null;state.publishValues={title:'',description:'',channel:'jazz'};render();break;
+   case 'edit-draft':state.result=null;render();break;
+   case 'clear-local':messageReads={};storage.set('message-reads',{});state.selectedMessage=null;savePlayback();if(miniPreview){detachAudio();for(const source of programSources.values())URL.revokeObjectURL(source.url);programSources.clear();removedPreview=true;playbackPositions={};storage.set('playback-positions',{});}else stopLocal();favorites=[];listenHistory=[];storage.set('favorites',[]);storage.set('listen-history',[]);applications=[];storage.set('creator-applications',[]);storage.set('review-draft',null);state.reviewResult=null;storage.set('user',null);storage.set('posts',[]);storage.set('drafts',[]);posts=[];drafts=[];state.user=null;state.unlocked=false;state.publishFile=null;state.result=null;state.publishValues={title:'',description:'',channel:'jazz'};state.reply=null;announce('本机体验身份、留言与草稿已清除。');render();break;
+  }
+ });
+ root.addEventListener('submit',event=>{
+  const form=event.target;
+  if(!['listener-google-form','listener-auth-form','listener-email-action-form','listener-verify-form','listener-reset-form'].includes(form.id))return;
+  event.preventDefault();event.stopImmediatePropagation();
+  if(!form.reportValidity())return;
+  if(form.dataset.submitting==='true')return;
+  form.dataset.submitting='true';
+  const submit=form.querySelector('button[type=submit]');if(submit)submit.disabled=true;
+  const showError=error=>{state.authFeedback=error.message;render();};
+  if(form.id==='listener-google-form'){
+   form.querySelector('button[type=submit]').disabled=true;
+   listenerApi('/api/listener/google/start','POST',{consent:form.elements.consent.checked,mini:miniPreview}).then(result=>{
+    const destination=new URL(result.url);
+    if(destination.origin!=='https://accounts.google.com'||destination.pathname!=='/o/oauth2/v2/auth')throw new Error('GOOGLE_SIGN_IN_FAILED');
+    location.assign(destination.href);
+   }).catch(showError);return;
+  }
+  if(form.id==='listener-auth-form'){
+   const mode=state.authMode,data={email:form.elements.email.value.trim(),password:form.elements.password.value};
+   if(mode==='register'){data.displayName=form.elements.displayName.value.trim();data.consent=form.elements.consent.checked;}
+   form.elements.password.value='';
+   listenerApi('/api/listener/'+(mode==='login'?'login':'register'),'POST',data).then(result=>{
+    if(mode==='register'){state.authFlow='sent';state.authFeedback='';render();return;}
+    const user=result.user;state.user={...user,name:user.id};state.accountPanel='overview';state.authFlow='';state.authFeedback='';storage.set('user',state.user);const next=state.returnTo;state.returnTo='account';if(next==='account')render();else location.hash=next;
+   }).catch(showError);return;
+  }
+  if(form.id==='listener-email-action-form'){const email=form.elements.email.value.trim(),action=form.elements.action.value;listenerApi('/api/listener/'+(action==='forgot'?'forgot-password':'resend-verification'),'POST',{email}).then(()=>{state.authFlow='email-action-sent';state.authFeedback='';render();}).catch(showError);return;}
+  if(form.id==='listener-verify-form'){listenerApi('/api/listener/verify-email','POST',{token:form.elements.token.value}).then(()=>{state.authFlow='verified';state.authFeedback='';render();}).catch(showError);return;}
+  if(form.id==='listener-reset-form'){const password=form.elements.password.value;if(password!==form.elements.confirmPassword.value){state.authFeedback='PASSWORD_MISMATCH';render();return;}form.elements.password.value='';form.elements.confirmPassword.value='';listenerApi('/api/listener/reset-password','POST',{token:form.elements.token.value,password}).then(()=>{state.authFlow='reset-done';state.authFeedback='';render();}).catch(showError);return;}
+ },true);
+ root.addEventListener('submit',event=>{
+  const form=event.target;event.preventDefault();
+  if(form.id==='profile-form'){if(!state.user||!form.reportValidity())return;const displayName=form.elements.displayName.value.trim().slice(0,16),bio=form.elements.bio.value.trim().slice(0,60);listenerApi('/api/listener/profile','POST',{displayName,bio,avatar:state.user.avatar||'stone'}).then(({user})=>{state.user={...user,name:user.id};storage.set('user',state.user);render();announce('资料已保存。');}).catch(error=>announce(authMessage(error.message)));return;}
+  if(form.id==='creator-application-form'){
+   if(!state.user){authRequired('publish');return;}
+   if(!form.reportValidity())return;
+   const concept=form.elements.concept.value.trim(),channel=form.elements.channel.value;
+   if(!concept||concept.length>200||!catalog.channels.slice(1).some(c=>c.id===channel)){announce('请填写节目方向并选择申请频道。');return;}
+   applications=applications.filter(a=>a.creator!==state.user.name);
+   applications.unshift({creator:state.user.name,concept,channel,status:'local-draft'});
+   applications=applications.slice(0,50);storage.set('creator-applications',applications);
+   state.publishStep='form';render();return;
+  }
+  if(form.id==='account-form'){
+   const name=form.elements.nickname.value.trim();if(!form.reportValidity())return;if(!name){$('#account-error').textContent=ui('请填写账户名称。');return;}
+   if(miniPreview){savePlayback();detachAudio();}state.user={name};state.accountPanel='overview';storage.set('user',state.user);const next=state.returnTo;state.returnTo='account';if(next==='account')render();else location.hash=next;return;
+  }
+  if(form.id==='invite-form'){
+   if(!state.user){announce('请先创建本机体验账户。');return;}if(!form.reportValidity())return;
+   if(form.elements.invite.value.trim().toUpperCase()!=='NIGHT-DEMO'){$('#invite-error').textContent=ui('邀请码未通过验证。原型体验码见下方说明。');return;}
+   state.unlocked=true;if(state.channel!==0)state.publishValues.channel=current().id;render();return;
+  }
+  if(form.id==='english-form'){
+   const d=state.result;if(!d||!drafts.includes(d)||d.creator!==state.user?.name||!form.reportValidity())return;
+   const titleEn=form.elements.titleEn.value.trim(),descriptionEn=form.elements.descriptionEn.value.trim();if(!titleEn||!descriptionEn)return;
+   Object.assign(d,{titleEn,descriptionEn,translationFailed:false});storage.set('drafts',drafts);render();announce('英文版已保存');return;
+  }
+  if(form.id==='upload-form'){
+   if(!state.user||!state.unlocked){announce('请先登录并验证邀请码。');state.unlocked=false;render();return;}
+   if(!form.reportValidity())return;rememberForm();const v=state.publishValues,validChannel=catalog.channels.slice(1).some(c=>c.id===v.channel);
+   if(!v.title.trim()||!v.description.trim()||!validChannel){$('#upload-error').textContent=ui('请填写节目名称、整期情绪和可发布频道。');return;}
+   if(!state.publishFile||state.publishFile.size===0){$('#upload-error').textContent=ui('请先选择非空的音频文件。');return;}
+   state.result={id:'draft-'+Date.now(),title:v.title.trim(),description:v.description.trim(),creator:state.user.name,channel:v.channel,fileName:state.publishFile.name};
+   drafts=drafts.filter(d=>!(d.creator===state.result.creator&&d.title===state.result.title&&d.channel===state.result.channel));drafts.unshift(state.result);storage.set('drafts',drafts);if(form.elements.autoEnglish.checked&&translation.needs(state.result))generateEnglish(state.result);else render();return;
+  }
+  if(form.classList.contains('move-post-form')){
+   if(state.page!=='community-admin'||!state.user||!form.reportValidity())return;const dest=form.elements.destination.value,event=dest==='events'?Object.fromEntries(['when','venue','lineup','ticket'].map(k=>[k,form.elements[k].value.trim()])):undefined;
+   const result=communityModel.move(posts,form.dataset.post,state.communityChannel,dest,event);if(result.error){announce(result.error);return;}if(!storage.set('posts',result.posts)){announce('存储空间不足，帖子未移动。');return;}posts=result.posts;render();announce('帖子及图片、回复已移动到'+boardName(dest)+'。');return;
+  }
+  if(form.id==='topic-form'){
+   const board=state.communityChannel,isEvent=board==='events';if(!state.user||state.imageBusy||!['community','community-admin','book'].includes(state.page)||isEvent&&state.page!=='community-admin'||form.dataset.board!==board)return;
+   const title=form.elements.title.value.trim(),text=form.elements.text.value.trim();if(!form.reportValidity()||!title||!text)return;const d=forumDraft();
+   const event=isEvent?Object.fromEntries(['when','venue','lineup','ticket'].map(k=>[k,form.elements[k].value.trim()])):null;
+   if(isEvent&&communityModel.validateEvent(event)){announce(communityModel.validateEvent(event));return;}
+   const post={id:'topic-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),channel:board,author:state.user.name,title:title.slice(0,60),text:text.slice(0,3000),images:[...d.images],event,date:dateLabel(),createdAt:Date.now(),likes:0,liked:false,pinnedAt:0,replies:[]};
+   const updated=communityModel.retain([post,...posts]);if(!storage.set('posts',updated)){announce('存储空间不足，帖子未保存。请减少图片后重试，草稿已保留。');return;}
+   posts=updated;delete state.topicDrafts[board];state.forumComposer=false;if(state.page==='community-admin')render();else location.hash=boardHref(board,post.id);announce('已保存在本机。');return;
+  }
+  if(form.classList.contains('reply-form')){
+   if(!state.user)return;const text=form.elements.text.value.trim(),post=currentPost(form.dataset.post);if(!text||!post||post.channel==='events'||!form.reportValidity())return;
+   const updated=posts.map(p=>p===post?{...p,replies:[...p.replies,{author:state.user.name,text:text.slice(0,300)}].slice(-200)}:p);if(!storage.set('posts',updated)){announce('存储空间不足，回复未保存。');return;}posts=updated;state.replyDrafts[post.id]='';state.reply=null;render();
+  }
+ });
+ root.addEventListener('input',event=>{const t=event.target;if(t.closest('#topic-form')&&['title','text','when','venue','lineup','ticket'].includes(t.name))forumDraft()[t.name]=t.value;const reply=t.closest('.reply-form');if(reply)state.replyDrafts[reply.dataset.post]=t.value;});
+ document.addEventListener('click',event=>{if(!event.target.closest('.episode-menu,.personal-menu'))root.querySelectorAll('.episode-menu,.personal-menu').forEach(d=>d.open=false);});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&state.accountMenu){state.accountMenu=false;render();return;}if(event.key==='Escape')root.querySelectorAll('.episode-menu,.personal-menu').forEach(d=>{if(d.open){d.open=false;d.querySelector('summary').focus();}});});
+ root.addEventListener('change',event=>{
+  const target=event.target;
+  if(target.id==='topic-images'){prepareTopicImages(target.files,state.communityChannel);target.value='';return;}
+  if(target.id==='collection-select'){state.collection=target.value;state.expanded=false;render();return;}
+  if(target.id==='listen-file'){if(channelLocked()){announce('请先登录，再收听其他频道。');return;}
+   const file=target.files[0];if(!file)return;
+   if(!validAudio(file)){target.value='';announce('请选择非空的音频文件。');return;}
+   savePlayback();const key=programKey(),old=programSources.get(key);detachAudio();if(old?.url.startsWith('blob:'))URL.revokeObjectURL(old.url);
+   programSources.set(key,{url:URL.createObjectURL(file),name:file.name,fingerprint:file.name+':'+file.size+':'+(file.lastModified||0)});
+   activateProgram(false);render();if(miniPreview&&state.page==='radio')startCurrentProgram();
+   announce('本机试听已准备好，回到频道后自动开始或继续；不会上传。');
+  }
+  if(target.id==='publish-file'){
+   const file=target.files[0];if(!file)return;if(!validAudio(file)){state.publishFile=null;target.value='';$('#publish-file-info').textContent=ui('请选择非空的音频文件。');return;}
+   $('#publish-file-info').setAttribute('translate','no');state.publishFile=file;$('#publish-file-info').textContent=file.name+' · '+(file.size/1024/1024).toFixed(2)+' MB · 未上传';
+  }
+ });
+ function validAudio(file){return !!file&&file.size>0&&(file.type.startsWith('audio/')||/\.(mp3|m4a|wav|aac|flac|ogg|opus|aif|aiff)$/i.test(file.name));}
+ root.addEventListener('input',event=>{if(event.target.id==='progress'){const value=Number(event.target.value);if(state.localURL&&Number.isFinite(audio.duration)&&audio.duration>0&&Number.isFinite(value)){audio.currentTime=audio.duration*Math.max(0,Math.min(100,value))/100;$('#player-time').textContent=formatTime(audio.currentTime);savePlayback();}updateDock();scheduleSeekClose(2500);}});
+ root.addEventListener('pointerdown',event=>{if(event.target.id==='progress'){seekDragging=true;clearTimeout(seekTimer);}});
+ window.addEventListener('pointerup',()=>{if(seekDragging){seekDragging=false;updateDock();scheduleSeekClose(2500);}});
+ window.addEventListener('pointercancel',()=>{if(seekDragging){seekDragging=false;updateDock();scheduleSeekClose(2500);}});
+ root.addEventListener('keydown',event=>{if(event.key==='Escape'&&state.seekOpen){closeSeekControls();return;}if(event.target.id==='progress')clearTimeout(seekTimer);});
+ root.addEventListener('keyup',event=>{if(event.target.id==='progress')scheduleSeekClose(2500);});
+ audio.addEventListener('play',()=>{if(channelLocked()||(!native&&!['radio','community','book'].includes(state.page))||(miniPreview&&!native&&document.hidden)||state.sleepExpired){audio.pause();return;}if(!state.localName)return;const owner=accountOwner(),channel=current().id;listenHistory=listenHistory.filter(h=>!(h.owner===owner&&h.channel===channel&&h.episode===current().episode));listenHistory.unshift({owner,channel,episode:current().episode,at:Date.now()});listenHistory=listenHistory.slice(0,200);storage.set('listen-history',listenHistory);});
+ root.addEventListener('contextmenu',event=>{
+  if(protectedPlayback&&getProgram(loadedProgramKey)?.protected&&
+     (event.target===audio||event.target.closest('.receiver, .community-listening')))event.preventDefault();
+ });
+ audio.addEventListener('loadedmetadata',()=>{applyPendingSeek();updateDock();});
+ ['timeupdate','pause','ended'].forEach(name=>audio.addEventListener(name,savePlayback));
+ ['timeupdate','loadedmetadata','play','pause','ended','error'].forEach(name=>audio.addEventListener(name,updateDock));
+ document.addEventListener('visibilitychange',()=>{if(miniPreview&&!native){if(document.hidden){closeSeekControls();resumeOnVisible=!audio.paused;savePlayback();playRequest++;audio.pause();}else if(resumeOnVisible&&['radio','community','book'].includes(state.page)){resumeOnVisible=false;activateProgram();}}tickPlayback();});
+ function tickPlayback(){
+  checkSleep();
+  const now=Date.now();
+  if(!audio.paused&&!audio.ended&&state.sourceChannel!==null)metrics.seconds[state.sourceChannel]+=Math.min((now-lastTick)/1000,2);
+  lastTick=now;
+  if(!document.hidden&&now>=nextSessionAttempt&&getProgram(loadedProgramKey)?.protected){
+   nextSessionAttempt=now+60000;
+   renewListeningSession();
+  }
+  updateDock();
+ }
+ window.addEventListener('hashchange',route);
+ window.addEventListener('pagehide',()=>{closeSeekControls();savePlayback();if(!native){playRequest++;audio.pause();}});
+ if(new URLSearchParams(location.search).get('preview')==='mini')root.classList.add('phone-preview');
+ async function loadManagedContent(){
+  if(!window.BlackstoneContent)return;
+  const content=await window.BlackstoneContent.load();
+  if(!content){if(state.page==='store')render();return;}
+  const managed=content.managedChannels||[];
+  for(const channel of catalog.channels){
+   if(!managed.includes(channel.id))continue;
+   channel.managedContent=true;
+   channel.episodes=content.episodes.filter(ep=>ep.channel===channel.id).sort((a,b)=>Number(b.number)-Number(a.number)).map(ep=>({...ep,id:ep.number,label:'第'+ep.number+'期',status:'已发布'}));
+   channel.currentEpisodeId=channel.episodes[0]?.id||null;
+   for(const ep of channel.episodes)programSources.set(channel.id+':'+ep.id,{url:ep.audio,name:ep.title,fingerprint:ep.fingerprint,protected:true});
+  }
+  if(native){
+   const restored=await native.restorePlayback().catch(()=>null);
+   if(restored){
+    const {episode}=restored,index=catalog.channels.findIndex(channel=>channel.id===episode.channel);
+    if(index>=0){state.channel=index;state.episodeId=episode.number;state.entered=true;loadedProgramKey=programKey();state.localURL=episode.audio;state.localName=episode.title;state.sourceChannel=index;pendingSeek=null;nativeRestored=true;}
+    state.sleepDeadline=Math.max(0,Number(audio.sleepDeadline)||0);state.sleepExpired=false;storage.set('sleep-deadline',state.sleepDeadline);
+   }else await native.sleep(state.sleepDeadline).catch(()=>{});
+  }
+  const selected=catalog.channels[state.channel];
+  if(selected.managedContent){
+   if(!selected.episodes.some(ep=>ep.id===state.episodeId))state.episodeId=selected.currentEpisodeId;
+   if(state.page==='radio')activateProgram(false);
+  }
+  render();
+ }
+ if(!native)audio.volume=.6;
+ const startApp=async()=>{
+  try{state.authProviders=await listenerApi('/api/listener/providers');}catch{state.authProviders={google:false,phone:false,wechat:false,emailLogin:true};}
+  try{const {user}=await listenerApi('/api/listener/session');if(user){state.user={...user,name:user.id};storage.set('user',state.user);}}catch{state.user=null;storage.set('user',null);}
+  route();tickPlayback();setInterval(tickPlayback,1000);
+ };
+ if(protectedPlayback&&window.BlackstoneContent)loadManagedContent().finally(startApp);
+ else{startApp();loadManagedContent();}
+})();

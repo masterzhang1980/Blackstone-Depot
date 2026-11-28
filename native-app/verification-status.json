@@ -1,0 +1,642 @@
+{
+  "schemaVersion": 1,
+  "asOfDate": "2026-11-28",
+  "timezone": "Asia/Shanghai",
+  "project": "blackstone-radio-app",
+  "scope": "Documentation snapshot of local checks and reported release blockers; not an automated live monitor",
+  "overallStatus": "blocked_before_device_acceptance",
+  "releaseReady": false,
+  "evidencePolicy": {
+    "localPassDoesNotProve": [
+      "full_platform_build",
+      "signed_installable_artifact",
+      "real_device_playback",
+      "production_deployment",
+      "store_approval"
+    ],
+    "rerunRequiredAfterRelevantChanges": true,
+    "secretValuesRecorded": false,
+    "statusValues": [
+      "passed",
+      "passed_limited",
+      "generated",
+      "blocked",
+      "not_run",
+      "unconfirmed",
+      "incomplete",
+      "reported_empty",
+      "reported_uploaded",
+      "uploaded_not_activated",
+      "superseded_failure",
+      "activated_externally_verified",
+      "verified_empty",
+      "in_progress"
+    ]
+  },
+  "application": {
+    "appId": "net.blkstone.radio",
+    "version": "0.1.0",
+    "capacitorCoreVersion": "8.6.3",
+    "iosProject": {
+      "status": "generated",
+      "evidence": [
+        "ios/App/App.xcodeproj/project.pbxproj",
+        "ios/App/App/SceneDelegate.swift"
+      ]
+    },
+    "androidProject": {
+      "status": "generated",
+      "evidence": [
+        "android/app/build.gradle",
+        "android/gradlew"
+      ]
+    },
+    "nativeIntegration": {
+      "status": "generated",
+      "evidence": [
+        "scripts/install-native.mjs",
+        "ios/App/App/Info.plist",
+        "android/app/build.gradle"
+      ],
+      "limitation": "Source registration/configuration inspected; complete platform compilation and device behavior unverified",
+      "iosInstallerFileReferences": {
+        "status": "passed_limited",
+        "evidence": "scripts/install-native.mjs",
+        "detail": "Installer removes file-reference properties with undefined or literal undefined values before writing the PBX project",
+        "codeChangedByDocumentationTask": false
+      },
+      "iosLastActiveMetadata": {
+        "status": "passed_limited",
+        "finalResult": "passed_limited",
+        "latestAssertionCount": 126,
+        "previousPassedCount": 79,
+        "source": "Completed 2026-11-28 verification; latest 126-check run recorded in output/ios-check-20261128.log",
+        "persistentFields": [
+          "last active episode metadata",
+          "position",
+          "duration",
+          "volume"
+        ],
+        "coldSnapshotLoaded": false,
+        "stopClearsActiveSelection": true,
+        "stopRetainsBookmarks": true,
+        "newSwiftFiles": 0,
+        "limitation": "Foundation/macOS/syntax validation only; no iOS SDK build or device acceptance"
+      },
+      "latestPlatformSync": {
+        "status": "passed",
+        "command": "pnpm sync",
+        "includes": "build, cap sync for both platforms and install-native copying latest iOS sources",
+        "latestSourceCopyConfirmed": true,
+        "bundleRecheckStatus": "passed_limited",
+        "source": "Completed sync/install and byte comparisons reported on 2026-11-28; no documentation-update rerun",
+        "bundleCheckFiles": 58,
+        "platformAssetsByteEqual": true,
+        "platformPublicDirectories": [
+          "android/app/src/main/assets/public",
+          "ios/App/App/public"
+        ],
+        "iosGeneratedSourceComparisons": [
+          {
+            "canonical": "plugins/blackstone-player/ios/Sources/BlackstonePlayerPlugin/BlackstoneAudioPlayer.swift",
+            "generated": "ios/App/App/BlackstoneAudioPlayer.swift",
+            "comparison": "cmp",
+            "matches": true
+          },
+          {
+            "canonical": "plugins/blackstone-player/ios/Sources/BlackstonePlayerPlugin/PlayerPolicy.swift",
+            "generated": "ios/App/App/PlayerPolicy.swift",
+            "comparison": "cmp",
+            "matches": true
+          }
+        ],
+        "pbxPlutilPassed": true,
+        "limitation": "Sync, byte equality and PBX syntax checks only; no platform compilation, signing or physical-device acceptance"
+      }
+    }
+  },
+  "commands": {
+    "workingDirectory": "native-app",
+    "install": "pnpm install --frozen-lockfile",
+    "check": "pnpm check",
+    "webAssets": "pnpm build",
+    "sync": "pnpm sync",
+    "syncImplementation": "pnpm build && cap sync && node scripts/install-native.mjs",
+    "androidDebug": "pnpm android:debug",
+    "androidDebugScript": "sh scripts/android-build.sh assembleDebug",
+    "androidLint": "sh scripts/android-build.sh :app:lintDebug",
+    "iosOpen": "pnpm ios",
+    "iosOpenIsBuild": false
+  },
+  "toolchain": {
+    "nodeMinimum": "22",
+    "android": {
+      "javaHome": ".toolchain/java/jdk-21.0.13.1+2/Contents/Home",
+      "androidHome": ".toolchain/android-sdk",
+      "androidUserHome": ".toolchain/android-user",
+      "gradleUserHome": ".toolchain/gradle",
+      "gradleVersion": "8.14.3",
+      "compileSdk": 36,
+      "targetSdk": 36,
+      "minSdk": 24,
+      "wrapper": "scripts/android-build.sh",
+      "licenseStatus": "blocked",
+      "licenseDetail": "Pending user license review/acceptance; no license accepted in this documentation update",
+      "sdkPlatform36Installed": false,
+      "buildToolsInstalled": false,
+      "evidence": [
+        "scripts/android-build.sh",
+        "android/variables.gradle",
+        "android/gradle/wrapper/gradle-wrapper.properties",
+        "android-support/verification/RESULTS.md"
+      ]
+    },
+    "ios": {
+      "fullXcodeAvailable": false,
+      "availableTools": "Xcode Command Line Tools / macOS SDK",
+      "iosSdkBuildStatus": "blocked",
+      "reason": "Full Xcode and iOS SDK missing; limited macOS checks do not provide iOS SDK build evidence",
+      "compatibility": {
+        "hostArchitecture": "Intel",
+        "hostMacosVersion": "15.7.2",
+        "compatibleXcodeSelection": null,
+        "selectionStatus": "unconfirmed",
+        "systemRequirementsSource": "https://developer.apple.com/xcode/system-requirements/",
+        "downloadSource": "https://developer.apple.com/download/all/",
+        "sourceEvidence": "Official compatibility page could not be independently retrieved; no specific Xcode version or version-specific macOS requirement verified",
+        "appStoreCurrentVersionCompatibility": "unconfirmed",
+        "installationStatus": "not_run",
+        "automaticInstallationPerformed": false,
+        "requiresUserAppleAuthenticatedDownload": true,
+        "requiresUserLicenseHandling": true,
+        "nextAction": "Verify actual Apple system requirements and download details for Intel macOS 15.7.2, then have user download/install a compatible full Xcode and handle license before build/signing"
+      }
+    }
+  },
+  "checks": [
+    {
+      "id": "native_adapter",
+      "status": "passed",
+      "workingDirectory": "native-app",
+      "command": "node --test test/*.test.mjs",
+      "executedInDocumentationTask": false,
+      "exitCode": 0,
+      "tests": 26,
+      "passed": 26,
+      "failed": 0,
+      "coverage": "Mock native bridge: playback, seeking, renewal races, pause ordering, stop, bookmark restoration and foreground state",
+      "limitation": "No physical player, actual media transport or device lifecycle",
+      "source": "Completed 26/26 run reported 2026-11-28; no documentation-update rerun",
+      "previousDocumentationRun": {
+        "tests": 20,
+        "passed": 20,
+        "failed": 0,
+        "exitCode": 0,
+        "executedInDocumentationTask": true
+      },
+      "fullRerunInThisUpdate": false
+    },
+    {
+      "id": "android_boundary",
+      "status": "passed_limited",
+      "workingDirectory": "blackstone-v2",
+      "command": "sh native-app/android-support/integration/test-boundary.sh",
+      "executedInDocumentationTask": true,
+      "exitCode": 0,
+      "assertions": 46,
+      "limitation": "Plain Java request-boundary tests, not Android application compilation",
+      "latestReportedResult": {
+        "assertions": 46,
+        "status": "passed_limited",
+        "source": "Completed expanded Android verification results, 2026-11-28"
+      }
+    },
+    {
+      "id": "android_api_subset",
+      "status": "passed_limited",
+      "executedInDocumentationTask": false,
+      "evidence": [
+        "android-support/verification/RESULTS.md",
+        "android-support/verification/API-ARTIFACTS.json",
+        "android-support/integration/check-java-api.py"
+      ],
+      "limitation": "App and Capacitor generated R identifiers substituted; no AGP variant selection, resource processing, manifest merge, lint, D8, APK packaging or device testing",
+      "workingDirectory": "blackstone-v2",
+      "command": "python3 native-app/android-support/integration/check-java-api.py",
+      "exitCode": 0,
+      "source": "Completed Android follow-up verification/RESULTS.md, 2026-11-28",
+      "playerClassesChecked": 6,
+      "actualCapacitorJavaSourcesChecked": true,
+      "mainActivityRegistrationChecked": true,
+      "compileFix": {
+        "before": "CapConfig.Builder.build()",
+        "after": "CapConfig.Builder.create()",
+        "fixedByAndroidOwner": true,
+        "codeChangedInDocumentationTask": false
+      },
+      "inputs": [
+        "JDK 21",
+        "Actual Android API 36 classes",
+        "Official Media3 1.11.1, AndroidX and Cordova Maven artifacts",
+        "Installed Capacitor 8.6.3 complete Java source set"
+      ],
+      "requires": [
+        "Existing Android 36 android.jar; BLACKSTONE_ANDROID_API_JAR may specify its path",
+        "Previously resolved official API dependencies in android-support/.verification-build/api-dependencies"
+      ],
+      "priorCheckScope": "Earlier five-class subset excluded the plugin; superseded by latest six-class plus complete Capacitor sources/registration check"
+    },
+    {
+      "id": "ios_local_policy",
+      "status": "passed_limited",
+      "workingDirectory": "blackstone-v2",
+      "command": "sh native-app/ios-support/check-ios.sh",
+      "executedInDocumentationTask": false,
+      "exitCode": 0,
+      "policyAndPersistenceAssertions": 126,
+      "coverage": [
+        "126 Foundation policy/persistence assertions",
+        "Swift parse",
+        "macOS loader API typecheck",
+        "plist syntax"
+      ],
+      "limitation": "No iOS SDK compilation, signing, AVPlayer network or device background tests",
+      "resultAppliesTo": "Latest persistent last-active metadata, position, duration, volume and cold snapshot changes",
+      "latestChangesValidationStatus": "passed_limited",
+      "source": "Completed latest 126-check run reported 2026-11-28; output log inspected, suite not rerun for this update",
+      "previousDocumentationRun": {
+        "assertions": 79,
+        "executedInDocumentationTask": true,
+        "exitCode": 0
+      },
+      "evidence": [
+        "output/ios-check-20261128.log"
+      ],
+      "logInspectedInDocumentationUpdate": true
+    },
+    {
+      "id": "ios_pbx_syntax",
+      "status": "passed_limited",
+      "workingDirectory": "blackstone-v2",
+      "command": "plutil -lint native-app/ios/App/App.xcodeproj/project.pbxproj",
+      "executedInDocumentationTask": true,
+      "exitCode": 0,
+      "evidence": "ios/App/App.xcodeproj/project.pbxproj",
+      "limitation": "PBX property-list syntax only; not iOS SDK compilation, signing or device acceptance",
+      "latestPostSyncPassConfirmed": true,
+      "latestPostSyncSource": "Completed pnpm sync and post-sync PBX plutil PASS reported 2026-11-28"
+    },
+    {
+      "id": "backend_native_playback",
+      "status": "passed",
+      "workingDirectory": "blackstone-v2",
+      "command": "node scripts/check-native-playback.mjs",
+      "executedInDocumentationTask": true,
+      "exitCode": 0,
+      "coverage": [
+        "Exact anonymous session response",
+        "No-Origin ios/android requests",
+        "HMAC tampering/scopes/expiry",
+        "Publication replacement/unpublish revocation",
+        "GET/HEAD/Range/If-Range/416",
+        "Strict input/body limits",
+        "Missing storage and safe errors",
+        "Bounded IP rate limiting",
+        "Native CORS and cookie isolation",
+        "Existing web/admin denial"
+      ],
+      "limitation": "Local mock bucket and VPS router; no production request or device test"
+    },
+    {
+      "id": "vps",
+      "status": "passed",
+      "workingDirectory": "blackstone-v2",
+      "command": "node scripts/check-vps.mjs",
+      "executedInDocumentationTask": true,
+      "exitCode": 0
+    },
+    {
+      "id": "protected_radio",
+      "status": "passed",
+      "workingDirectory": "blackstone-v2",
+      "command": "node scripts/check-protected-radio.mjs",
+      "executedInDocumentationTask": true,
+      "exitCode": 0
+    },
+    {
+      "id": "admin",
+      "status": "passed",
+      "workingDirectory": "blackstone-v2",
+      "command": "node scripts/check-admin.mjs",
+      "executedInDocumentationTask": true,
+      "exitCode": 0
+    },
+    {
+      "id": "web_playback",
+      "status": "passed",
+      "workingDirectory": "blackstone-v2",
+      "command": "node scripts/check-web-playback.cjs",
+      "executedInDocumentationTask": true,
+      "exitCode": 0,
+      "limitation": "No browser rendering verification"
+    },
+    {
+      "id": "web_publish",
+      "status": "passed",
+      "workingDirectory": "blackstone-v2",
+      "command": "node scripts/check-web-publish.cjs",
+      "executedInDocumentationTask": true,
+      "exitCode": 0,
+      "limitation": "No DOM rendering verification"
+    },
+    {
+      "id": "android_cold_state_storage",
+      "status": "passed_limited",
+      "executedInDocumentationTask": false,
+      "workingDirectory": "blackstone-v2",
+      "command": "python3 native-app/android-support/integration/check-java-api.py",
+      "source": "Completed Android verification/RESULTS.md follow-up, 2026-11-28",
+      "assertions": 24,
+      "evidence": [
+        "android-support/verification/RESULTS.md",
+        "android-support/tests/PlaybackStoreTest.java"
+      ],
+      "coverage": [
+        "Cold no-service snapshot without constructing ExoPlayer",
+        "Loaded/paused/ended/buffering semantics",
+        "Bookmark precision and per-episode positions",
+        "Last active episode metadata",
+        "Timer metadata and expired timer handling",
+        "Stop clears active metadata but retains bookmarks",
+        "No URL/token keys persisted"
+      ],
+      "limitation": "Actual SharedPreferences interface and Capacitor JSObject with fake in-memory storage and JVM org.json; no Android process-death or physical-device test",
+      "runnerCaveat": "API script can exit zero while skipping cold-state tests if JVM JSON dependency is missing; latest 24 assertions were explicitly reported passed"
+    },
+    {
+      "id": "native_bundle",
+      "status": "passed_limited",
+      "executedInDocumentationTask": false,
+      "workingDirectory": "blackstone-v2",
+      "command": "node native-app/scripts/check-bundle.mjs",
+      "source": "Completed strengthened 58-file comparison after final pnpm sync, reported 2026-11-28; no documentation-update rerun",
+      "filesChecked": 58,
+      "evidence": "scripts/check-bundle.mjs",
+      "coverage": [
+        "All 58 www files compared byte-for-byte with both platform public directories",
+        "No bundled media/admin/private files",
+        "Native bridge loads before app UI",
+        "Platform registration/configuration"
+      ],
+      "limitation": "Bundle/configuration inspection only; not platform compilation, device acceptance or UI restore integration verification",
+      "platformPublicDirectories": [
+        "android/app/src/main/assets/public",
+        "ios/App/App/public"
+      ],
+      "platformAssetsByteEqual": true
+    },
+    {
+      "id": "native_ui_vm",
+      "status": "passed_limited",
+      "workingDirectory": "blackstone-v2",
+      "command": "node scripts/check-native-ui.cjs",
+      "tests": 10,
+      "passed": 10,
+      "failed": 0,
+      "executedInDocumentationTask": false,
+      "source": "Completed final actual bundled native-runtime and app VM run, 2026-11-28; 10/10 passed",
+      "coverage": [
+        "Actual bundled runtime/adapter/dock and app with VM/DOM and native bridge mocks",
+        "UI restore integration",
+        "Known native timer replaces stored timer state"
+      ],
+      "limitation": "Not a real WebView, native audio engine, physical device or final phone acceptance"
+    }
+  ],
+  "checkHistory": [
+    {
+      "id": "native_adapter_earlier_run",
+      "status": "superseded_failure",
+      "tests": 6,
+      "passed": 5,
+      "failed": 1,
+      "testName": "expired session is renewed at current position",
+      "detail": "Earlier assertion expected seek(46); concurrent native implementation/test work changed before the latest rerun",
+      "supersededBy": "native_adapter",
+      "documentationTaskChangedCode": false
+    }
+  ],
+  "builds": {
+    "androidApk": {
+      "status": "blocked",
+      "successfulArtifact": null,
+      "reason": "SDK license/platform/build-tools pending",
+      "expectedPathAfterSuccessfulBuild": "android/app/build/outputs/apk/debug/app-debug.apk"
+    },
+    "androidLint": {
+      "status": "blocked",
+      "command": "sh scripts/android-build.sh :app:lintDebug",
+      "successfulCompletionConfirmed": false
+    },
+    "iosIpa": {
+      "status": "blocked",
+      "successfulArtifact": null,
+      "reason": "Full Xcode/iOS SDK, signing and archive/export outstanding"
+    },
+    "storeSignedRelease": {
+      "status": "not_run",
+      "successfulArtifact": null
+    }
+  },
+  "deployment": {
+    "localBackendFeasible": true,
+    "productionStatus": "activated_externally_verified",
+    "productionSuccessConfirmed": true,
+    "sshAttemptedInThisWork": false,
+    "deploymentAttemptedInThisWork": false,
+    "thisWorkScope": "Documentation task only; reported remote activity is recorded separately",
+    "archive": {
+      "status": "reported_uploaded",
+      "filename": "blackstone-release-native-20261128.tar.gz",
+      "sizeBytes": 703947,
+      "sha256": "8827f077288ec204853c3598d4867631276d0b095ea2e016ca1f0ff663bb6e42",
+      "remotePath": "/www/blackstone-incoming/blackstone-release-native-20261128.tar.gz",
+      "uploadMethod": "Logged-in server panel",
+      "source": "Verification update supplied on 2026-11-28",
+      "independentlyVerifiedInDocumentationTask": false,
+      "remoteChecksumVerifiedInDocumentationTask": false,
+      "sha256VerificationSource": "Verification update reported server checksum verification before activation",
+      "sha256VerifiedOnServer": true
+    },
+    "activation": {
+      "status": "passed",
+      "activated": true,
+      "lastKnownCurrentPath": "/opt/blackstone/current",
+      "lastKnownCurrentRelease": "20261128-native1",
+      "activeReleasePath": "/opt/blackstone/releases/20261128-native1",
+      "atomicSymlinkSwitch": true,
+      "lastKnownCurrentEvidence": "Completed verification confirmed successful atomic activation through file-browser embedded terminal, 2026-11-28",
+      "previousRelease": "20261127",
+      "previousReleasePreserved": true,
+      "terminal": "File-browser embedded terminal connected; earlier blank-terminal blocker resolved",
+      "terminalBlockerResolved": true,
+      "sourceCheckPassed": true,
+      "successfulExecutionConfirmed": true,
+      "releaseSwitchConfirmed": true,
+      "serviceRestartConfirmed": true,
+      "source": "Verification update supplied on 2026-11-28",
+      "independentlyExecutedInDocumentationTask": false
+    },
+    "nativeRoutesLiveVerified": true,
+    "publicEndpointDeploymentPending": false,
+    "gate": "Publish approved programme and verify valid session/audio end-to-end, then complete native device acceptance",
+    "clientSecretRequired": false,
+    "confirmationScope": "Atomic activation, restart, local HTTP and public HTTPS basic probes; valid published audio playback not yet verified",
+    "nativeRoutesVerificationScope": "Invalid JSON session POST and unauthenticated episode GET only",
+    "validPublishedSessionLiveVerified": false,
+    "publishedAudioStreamLiveVerified": false,
+    "privateDataTouched": false,
+    "privateDataEvidence": "Verification update reports private data untouched during activation",
+    "localHttpVerification": {
+      "status": "passed_limited",
+      "source": "Recorded actual server-local HTTP checks, 2026-11-28",
+      "probes": [
+        {
+          "method": "GET",
+          "path": "/healthz",
+          "status": 200,
+          "body": {
+            "ok": true
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/native/radio/session",
+          "requestJson": {},
+          "status": 400
+        }
+      ],
+      "limitation": "No valid published episode token or media stream tested"
+    },
+    "externalHttpsVerification": {
+      "status": "passed_limited",
+      "origin": "https://blkstone.net",
+      "source": "Recorded actual external HTTPS network fetch, 2026-11-28",
+      "executedInDocumentationTask": false,
+      "probes": [
+        {
+          "method": "GET",
+          "path": "/healthz",
+          "status": 200,
+          "body": {
+            "ok": true
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/api/content",
+          "status": 200,
+          "body": {
+            "episodes": [],
+            "managedChannels": [],
+            "products": []
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/native/radio/session",
+          "requestJson": {},
+          "status": 400
+        },
+        {
+          "method": "GET",
+          "path": "/api/native/radio/episode/40a7c731-e9d8-441c-b68a-391709264140",
+          "authorizationPresent": false,
+          "status": 401
+        },
+        {
+          "method": "GET",
+          "path": "/admin/",
+          "status": 303,
+          "location": "/admin/login"
+        }
+      ],
+      "limitation": "Health/content/schema/auth-rejection/redirect checks only; no published episodes available for valid token and audio acceptance"
+    },
+    "evidenceFiles": [
+      {
+        "path": "output/server-native-deployed-20261128.jpg",
+        "type": "server_deployment_screenshot",
+        "existsVerifiedInDocumentationTask": true,
+        "sizeBytes": 109327,
+        "imageContentsReviewedInDocumentationTask": false,
+        "source": "Provided evidence path; local existence checked",
+        "limitation": "Server deployment evidence, not phone, playback or UI restore acceptance"
+      }
+    ]
+  },
+  "liveContent": {
+    "status": "verified_empty",
+    "source": "Recorded actual external HTTPS GET /api/content returned 200 with empty episodes, managedChannels and products on 2026-11-28",
+    "verifiedLiveInDocumentationTask": false,
+    "lastKnownEpisodes": 0,
+    "lastKnownManagedChannels": 0,
+    "lastKnownProducts": 0,
+    "formalContentStatus": "incomplete",
+    "verifiedByExternalHttps": true
+  },
+  "devices": {
+    "ios": {
+      "availability": "unconfirmed",
+      "installedBuild": null,
+      "acceptanceStatus": "not_run",
+      "evidence": []
+    },
+    "android": {
+      "availability": "unconfirmed",
+      "installedBuild": null,
+      "acceptanceStatus": "not_run",
+      "evidence": []
+    },
+    "checklist": "device-acceptance.md",
+    "usbInventory": {
+      "source": "Recorded system_profiler USB inventory",
+      "phoneLikeUsbDevices": [],
+      "executedInDocumentationTask": false,
+      "interpretation": "No matching USB phone found in this inventory; does not establish whether the user owns or can provide phones"
+    }
+  },
+  "storeReadiness": {
+    "accountEnrollmentConfirmed": false,
+    "testDistributionConfirmed": false,
+    "submittedForReview": false,
+    "releaseApproved": false
+  },
+  "blockers": [
+    "Android SDK license review and SDK platform/build-tools installation",
+    "Verify compatible full Xcode for Intel macOS 15.7.2, user-authenticated download/install and license handling, iOS SDK and signing configuration",
+    "Successful APK/IPA builds and build-specific checks",
+    "Valid published programme session/audio verification against the activated backend",
+    "Formal published episode, metadata and rights evidence",
+    "Confirmed iPhone/Android devices and completed device acceptance",
+    "Remaining account, community/store scope, operational pages and distribution requirements in app-release-readiness.md"
+  ],
+  "documentation": {
+    "readme": "README.md",
+    "deviceAcceptance": "device-acceptance.md",
+    "releaseReadiness": "../docs/deployment/app-release-readiness.md"
+  },
+  "uiIntegration": {
+    "restore": {
+      "status": "passed_limited",
+      "result": "passed_limited",
+      "source": "Completed final scripts/check-native-ui.cjs run; actual bundled native-runtime and app VM; 10/10 passed",
+      "adapterUnitTestsReportedPassed": 26,
+      "integrationPassConfirmed": true,
+      "physicalDevicePassConfirmed": false,
+      "limitation": "Limited VM integration success including known native timer replacing storage; real WebView/native engine/device behavior unverified",
+      "scope": "VM/DOM with native bridge mocks only",
+      "vmTestsPassed": 10
+    }
+  }
+}

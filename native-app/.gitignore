@@ -1,0 +1,16 @@
+/node_modules/
+/www/
+/.toolchain/
+/android/.gradle/
+/android/local.properties
+/android/app/build/
+/android/build/
+/ios/App/Pods/
+/ios/App/build/
+/output/
+*.keystore
+*.jks
+*.mobileprovision
+*.p12
+*.xcuserstate
+

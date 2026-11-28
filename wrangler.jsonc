@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "blackstone-radio",
+  "compatibility_date": "2026-11-01",
+  "pages_build_output_dir": ".pages-dist",
+  "vars": {
+    "ADMIN_EMAILS": "chenxingfu@gmail.com"
+  },
+  "r2_buckets": [{ "binding": "RADIO_AUDIO", "bucket_name": "blackstone-radio-audio" }]
+}

@@ -1,0 +1,82 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pathToFileURL } from 'node:url';
+import { openStorage } from './vps-storage.mjs';
+import { createAuth } from './vps-auth.mjs';
+import { createListenerAuth } from './listener-auth.mjs';
+import { createNativePlayback } from './native-playback.mjs';
+import { onRequest } from '../functions/_middleware.js';
+import { json, securityHeaders } from './content.js';
+
+export function createApplication({ publicRoot, storageRoot, origin, ownerEmails, sessionSecret, listenerMailer, googleProvider }) {
+  if (new URL(origin).origin !== origin || !origin.startsWith('https://') || !ownerEmails || sessionSecret?.length < 32) throw new Error('Missing production configuration');
+  const base = fs.realpathSync(publicRoot), { db, bucket } = openStorage(storageRoot);
+  const env = { RADIO_AUDIO: bucket, ADMIN_EMAILS: ownerEmails, RADIO_SESSION_SECRET: sessionSecret, AUTH_MODE: 'password', STORE_CHECKOUT_HOSTS: process.env.STORE_CHECKOUT_HOSTS || 'buy.stripe.com' };
+  const auth = createAuth(db, env, origin);
+  const listeners = createListenerAuth(db, origin, listenerMailer, googleProvider);
+  const nativePlayback = createNativePlayback({ env, origin });
+  const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
+  function staticResponse(url) {
+    let route;
+    try { route = decodeURIComponent(url.pathname); } catch { return json({ error: 'Invalid path' }, 400); }
+    if (route === '/') route = '/index.html';
+    if (route === '/admin' || route === '/admin/') route = '/admin/index.html';
+    if (route === '/admin/login') route = '/admin/login.html';
+    if (route.split('/').some(part => part.startsWith('.'))) return json({ error: 'Not found' }, 404);
+    const file = path.resolve(base, '.' + route), type = types[path.extname(file)];
+    if (!type || !file.startsWith(base + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile() || !fs.realpathSync(file).startsWith(base + path.sep)) return json({ error: 'Not found' }, 404);
+    return new Response(Readable.toWeb(fs.createReadStream(file)), { headers: { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' } });
+  }
+  const publicLoginFiles = new Set(['/admin/login', '/admin/login.html', '/admin/login.js', '/admin/admin.css', '/admin/vendor/tabler.min.css']);
+  async function handle(request, ip = 'local') {
+    const url = new URL(request.url);
+    if (url.origin !== origin) return json({ error: 'Unknown origin' }, 421);
+    const listenerResponse = await listeners.handle(request, ip); if (listenerResponse) return listenerResponse;
+    const nativeResponse = await nativePlayback(request, ip); if (nativeResponse) return nativeResponse;
+    const authResponse = await auth.handle(request, ip); if (authResponse) return authResponse;
+    if (publicLoginFiles.has(url.pathname) && ['GET', 'HEAD'].includes(request.method)) {
+      const result = staticResponse(url);
+      for (const [key, value] of Object.entries(securityHeaders)) result.headers.set(key, value);
+      return result;
+    }
+    if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
+      try { await auth.authenticate(request); }
+      catch { return new Response(null, { status: 303, headers: { Location: '/admin/login', 'Cache-Control': 'no-store' } }); }
+    }
+    if (url.pathname === '/healthz') return json({ ok: true });
+    const result = await onRequest({ request, env, authenticate: auth.authenticate, next: async () => ['GET', 'HEAD'].includes(request.method) ? staticResponse(url) : json({ error: 'Method not allowed' }, 405) });
+    if (url.pathname === '/api/admin/content' && request.method === 'POST' && result.ok) await auth.revokeDisabled();
+    return result;
+  }
+  const server = http.createServer(async (req, res) => {
+    try {
+      if (req.headers.host !== new URL(origin).host || !req.url.startsWith('/') || req.url.startsWith('//')) { res.writeHead(421); res.end(); return; }
+      const url = new URL(req.url, origin), headers = new Headers();
+      for (const [key, value] of Object.entries(req.headers)) if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(',') : value);
+      const request = new Request(url, { method: req.method, headers, ...(!['GET', 'HEAD'].includes(req.method) ? { body: Readable.toWeb(req), duplex: 'half' } : {}) });
+      const result = await handle(request, req.headers['x-real-ip'] || req.socket.remoteAddress);
+      const responseHeaders = Object.fromEntries(result.headers);
+      if (result.headers.has('Set-Cookie')) responseHeaders['set-cookie'] = result.headers.getSetCookie();
+      res.writeHead(result.status, responseHeaders);
+      if (req.method === 'HEAD' || !result.body) { await result.body?.cancel(); res.end(); }
+      else { const stream = Readable.fromWeb(result.body); stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy()); stream.pipe(res); }
+    } catch (error) { if (!res.headersSent) res.writeHead(error.status || 503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end('{"error":"服务暂时不可用。"}'); }
+  });
+  server.requestTimeout = 15 * 60 * 1000; server.headersTimeout = 15000;
+  return { server, handle, auth, env, db };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+  process.umask(0o077);
+  const app = createApplication({ publicRoot: process.env.PUBLIC_ROOT, storageRoot: process.env.STORAGE_ROOT, origin: process.env.PUBLIC_ORIGIN, ownerEmails: process.env.ADMIN_EMAILS, sessionSecret: process.env.RADIO_SESSION_SECRET });
+  if (process.argv.includes('--owner-invite')) {
+    // Only usable from the private server console. Never served by a public endpoint.
+    const owner = process.env.ADMIN_EMAILS.split(',')[0].trim().toLowerCase();
+    console.log(app.auth.issueInvite(owner)); app.db.close();
+  } else {
+    app.server.listen(Number(process.env.PORT || 8790), '127.0.0.1', () => console.log('Blackstone service listening on loopback'));
+    for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => app.server.close(() => { app.db.close(); process.exit(0); }));
+  }
+}

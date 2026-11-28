@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>黑石 · 手机交互预览</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #111313; color: #e3e3d9; font-family: -apple-system, "PingFang SC", sans-serif; display: flex; align-items: center; justify-content: center; gap: 55px; min-height: 100dvh; padding: 28px; }
+    aside { max-width: 310px; }
+    h1 { font-family: "Songti SC", serif; font-size: 40px; font-weight: 400; letter-spacing: 4px; }
+    p { font-size: 13px; line-height: 2; color: #a7aaa3; }
+    a { color: #d7a563; }
+    iframe { border: 1px solid #454840; border-radius: 28px; width: 390px; height: 844px; max-height: calc(100dvh - 56px); background: #191b1b; box-shadow: 0 25px 90px #0007; }
+    small { font-size: 11px; color: #a7aaa3; }
+    @media (max-width: 800px) {
+      body { padding: 0; display: block; }
+      aside { display: none; }
+      iframe { border: 0; border-radius: 0; width: 100%; height: 100dvh; max-height: none; display: block; }
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <small>BLACKSTONE / V2.4</small>
+    <h1>就知道你睡不着</h1>
+    <p>手机交互预览<br>2秒品牌开场 → 电台 → 社区交流</p>
+    <p>小程序开场2秒自动进入，网页版保留原有双栏播放器。这里以网页呈现手机端设计。<br>原生微信小程序源码已另附，需导入微信开发者工具预览。</p>
+    <p><a href="index.html" target="_blank" rel="noopener">打开完整版网页 ↗</a></p>
+  </aside>
+  <iframe title="黑石手机端交互预览"></iframe>
+  <script>
+    const screen = new URLSearchParams(location.search).get('screen');
+    const hash = ['account', 'publish', 'radio', 'community'].includes(screen) ? '#' + screen : '';
+    document.querySelector('iframe').src = 'index.html?preview=mini&v=community-return-v1' + hash;
+  </script>
+</body>
+</html>

@@ -1,0 +1,451 @@
+{
+  "schema_version": 1,
+  "programme": {
+    "id": "blackstone-001",
+    "title_zh": "秋夜的回声",
+    "host": {
+      "zh": "暗地",
+      "en": "Noir"
+    },
+    "track_ids": [
+      "rock-1",
+      "rock-2",
+      "rock-3",
+      "rock-4",
+      "rock-5",
+      "rock-8",
+      "rock-9",
+      "rock-10",
+      "rock-6",
+      "rock-12",
+      "rock-19",
+      "rock-11",
+      "rock-13",
+      "rock-7"
+    ],
+    "sequence_approved": true,
+    "required_narration_asset_ids": [
+      "n-opening",
+      "n-satie-intro",
+      "n-closing"
+    ],
+    "note": "Confirmed 14 tracks, Satie first, later second Bob Dylan removed. Full programme remains incomplete."
+  },
+  "assets": {
+    "rock-1": {
+      "kind": "music",
+      "title": "Gymnopédie No. 1",
+      "artist": "Erik Satie",
+      "path": "试听台/outputs/黑石试听台/第一期音源/已下载/01_Gymnopedie_No_1_Kevin_MacLeod_CC-BY-4.0.mp3",
+      "sha256": "8cba6bb3da51066ad39520ec218a327bb6222d8fb32bc52f28a1e90b67756f70",
+      "source_evidence": [
+        {
+          "path": "试听台/outputs/黑石试听台/第一期音源/来源与使用署名.md",
+          "sha256": "fc0edcf54afed88cdb4b4fbd37844edd977582ba182e62c0c031ddb07cc30495"
+        },
+        {
+          "path": "试听台/work/incompetech-track.html",
+          "sha256": "0aaccc3d496fc4ae189e27e3fe2d4f5216266e3bcccf2e0ba77fb1b57a28fa94"
+        },
+        {
+          "path": "试听台/work/incompetech-pieces.json",
+          "sha256": "54802ad340562624b9d1c9c97aa9f005e2b9bf79001f8a1a07ed857e68b2164a"
+        }
+      ],
+      "note": "User requested this downloaded CC BY 4.0 recording. Available for authorized local Satie/Noir edits; retain attribution and record actual edits.",
+      "rights_status": "documented_CC_BY_4_0_attribution_required",
+      "local_use": "authorized_by_user"
+    },
+    "rock-2": {
+      "kind": "music",
+      "title": "So Fell Autumn Rain",
+      "artist": "Lake of Tears",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Complete audio and usage-rights evidence missing; never substitute another track.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "rock-3": {
+      "kind": "music",
+      "title": "In Joy and Sorrow",
+      "artist": "HIM",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Complete audio and usage-rights evidence missing; never substitute another track.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "rock-4": {
+      "kind": "music",
+      "title": "The End of the World",
+      "artist": "John Mellencamp",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Complete audio and usage-rights evidence missing; never substitute another track.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "rock-5": {
+      "kind": "music",
+      "title": "Downtown Train",
+      "artist": "Tom Waits",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Complete audio and usage-rights evidence missing; never substitute another track.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "rock-8": {
+      "kind": "music",
+      "title": "Grace Kelly Blues",
+      "artist": "Eels",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Complete audio and usage-rights evidence missing; never substitute another track.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "rock-9": {
+      "kind": "music",
+      "title": "Dance Me To The End Of Love",
+      "artist": "Leonard Cohen",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Complete audio and usage-rights evidence missing; never substitute another track.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "rock-10": {
+      "kind": "music",
+      "title": "Mondo Bongo",
+      "artist": "Joe Strummer / The Mescaleros",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Complete audio and usage-rights evidence missing; never substitute another track.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "rock-6": {
+      "kind": "music",
+      "title": "Heart of Gold",
+      "artist": "Neil Young",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Complete audio and usage-rights evidence missing; never substitute another track.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "rock-12": {
+      "kind": "music",
+      "title": "It Never Rains in Southern California",
+      "artist": "Albert Hammond",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Complete audio and usage-rights evidence missing; never substitute another track.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "rock-19": {
+      "kind": "music",
+      "title": "California Dreamin' (Single Version)",
+      "artist": "The Mamas & The Papas",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Complete audio and usage-rights evidence missing; never substitute another track.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "rock-11": {
+      "kind": "music",
+      "title": "Give Me One Reason",
+      "artist": "Tracy Chapman",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Complete audio and usage-rights evidence missing; never substitute another track.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "rock-13": {
+      "kind": "music",
+      "title": "Blowin' In the Wind",
+      "artist": "Bob Dylan",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Complete audio and usage-rights evidence missing; never substitute another track.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "rock-7": {
+      "kind": "music",
+      "title": "Imagine",
+      "artist": "John Lennon",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Complete audio and usage-rights evidence missing; never substitute another track.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "n-opening": {
+      "kind": "narration",
+      "title": "opening",
+      "text_zh_draft": "晚上好。如果你也还没睡，欢迎收听黑石电台第一期。",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Corresponding full-script recording is missing. Existing short Noir audio may be used for local audition without further approval.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "n-satie-intro": {
+      "kind": "narration",
+      "title": "track-intro",
+      "text_zh_draft": "第一首，听萨蒂的《第一号裸体舞曲》。",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Corresponding full-script recording is missing. Existing short Noir audio may be used for local audition without further approval.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "n-closing": {
+      "kind": "narration",
+      "title": "closing",
+      "text_zh_draft": "刚才最后一首，是列侬的《Imagine》。谢谢你陪我把黑石电台第一期听完。要是快睡着了，就不用回我这声晚安了。晚安。",
+      "path": null,
+      "sha256": null,
+      "source_evidence": [],
+      "note": "Corresponding full-script recording is missing. Existing short Noir audio may be used for local audition without further approval.",
+      "rights_status": "unresolved_missing_source",
+      "local_use": "awaiting_source"
+    },
+    "noir-reference": {
+      "kind": "reference",
+      "title": "Existing Noir dry recording; user-authorized local use",
+      "path": "节目制作/outputs/暗地试播_20261124/暗地_纯人声.mp3",
+      "sha256": "1fb5fb058da7d373c81f969fdce4d2f0c635543172a91fdbc708fe02667d6673",
+      "source_evidence": [],
+      "note": "User previously authorized inserting, joining and auditioning this recording with music. Not an unapproved voice; not a complete Episode 001 narration script.",
+      "rights_status": "user_authorized_existing_recording_local_use",
+      "local_use": "authorized_by_user"
+    }
+  },
+  "cues": [
+    {
+      "id": "cue-n-opening",
+      "asset_id": "n-opening",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-n-satie-intro",
+      "asset_id": "n-satie-intro",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-rock-1",
+      "asset_id": "rock-1",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-rock-2",
+      "asset_id": "rock-2",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-rock-3",
+      "asset_id": "rock-3",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-rock-4",
+      "asset_id": "rock-4",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-rock-5",
+      "asset_id": "rock-5",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-rock-8",
+      "asset_id": "rock-8",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-rock-9",
+      "asset_id": "rock-9",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-rock-10",
+      "asset_id": "rock-10",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-rock-6",
+      "asset_id": "rock-6",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-rock-12",
+      "asset_id": "rock-12",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-rock-19",
+      "asset_id": "rock-19",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-rock-11",
+      "asset_id": "rock-11",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-rock-13",
+      "asset_id": "rock-13",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-rock-7",
+      "asset_id": "rock-7",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    },
+    {
+      "id": "cue-n-closing",
+      "asset_id": "n-closing",
+      "timeline_start_seconds": null,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0,
+      "fade_out_seconds": 0
+    }
+  ],
+  "editorial_notes": [
+    "14 tracks confirmed; Satie first, later second Bob Dylan removed. Missing 13 songs remain the complete-programme blocker.",
+    "Existing Noir recording and downloaded Satie are authorized for local edits and auditions. No per-cue editorial approval receipts are required.",
+    "Full-programme narration/timing is unfinished; no unrelated replacement programme.",
+    "prepare_handoff.py must not overwrite this production manifest."
+  ],
+  "scope": "programme",
+  "overlaps": [],
+  "publication_review": {
+    "ready": false,
+    "other_13_recording_rights": "unresolved",
+    "satie_recording": "Kevin MacLeod CC BY 4.0 documented locally; attribution required",
+    "noir_local_use": "explicitly authorized by user",
+    "final_listening_review": "pending",
+    "note": "Publication status does not block authorized local drafts. No upload or publish action in this pipeline."
+  }
+}

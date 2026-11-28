@@ -1,0 +1,251 @@
+{
+  "source": "试听台/outputs/黑石试听台/第一期合成清单.json",
+  "host": {
+    "zh": "暗地",
+    "en": "Noir"
+  },
+  "voice_direction": {
+    "zh": "像正常朋友聊天的男声，有情绪、有兴趣，正常音量；不播音、不刻意压嗓或耳语。",
+    "en": "A natural male friend speaking with feeling and interest at normal volume. Conversational delivery; avoid an announcer cadence, forced low pitch or whispering."
+  },
+  "existing_voice_reference": "节目制作/outputs/暗地试播_20261124/暗地_纯人声.mp3",
+  "speech_transcription_performed": false,
+  "required_name_correction": "Use Noir rather than old An Di English name. Existing local recording use is authorized; full programme script audio is incomplete.",
+  "programme_track_count": 14,
+  "excluded_track_note": "rock-15 / Knockin' on Heaven's Door was explicitly removed by the user; no intro or audio is required for it.",
+  "complete_dry_source_measurement": {
+    "key": "noir-dry-complete",
+    "source": "节目制作/outputs/暗地试播_20261124/暗地_纯人声.mp3",
+    "source_sha256": "1fb5fb058da7d373c81f969fdce4d2f0c635543172a91fdbc708fe02667d6673",
+    "source_bytes": 379924,
+    "scope": "Entire source file, no trim or concatenation; not a full programme",
+    "decode": {
+      "command": [
+        "/Users/blackstone/Desktop/黑石电台/blackstone-v2/native-app/.toolchain/audio-python/imageio_ffmpeg/binaries/ffmpeg-macos-x86_64-v9.0.2",
+        "-hide_banner",
+        "-nostdin",
+        "-xerror",
+        "-err_detect",
+        "explode",
+        "-i",
+        "/Users/blackstone/Desktop/黑石电台/节目制作/outputs/暗地试播_20261124/暗地_纯人声.mp3",
+        "-map",
+        "0:a:0",
+        "-vn",
+        "-sn",
+        "-dn",
+        "-c:a",
+        "pcm_s16le",
+        "-f",
+        "s16le",
+        "pipe:1"
+      ],
+      "exit_code": 0,
+      "error_policy": "-xerror -err_detect explode",
+      "sample_rate_hz": 44100,
+      "channels": 2,
+      "pcm_encoding": "signed little-endian 16-bit",
+      "pcm_bytes": 2792448,
+      "decoded_frames": 698112,
+      "decoded_duration_seconds": 15.830204081632653,
+      "decoded_pcm_sha256": "bf0241216731fbd865f1a6446bee07cfa42efbe86d4f9b3fa94a1c58d21af809",
+      "pcm_saved": false,
+      "log": "noir-dry-complete-decode.log"
+    },
+    "loudness": {
+      "command": [
+        "/Users/blackstone/Desktop/黑石电台/blackstone-v2/native-app/.toolchain/audio-python/imageio_ffmpeg/binaries/ffmpeg-macos-x86_64-v9.0.2",
+        "-hide_banner",
+        "-nostdin",
+        "-xerror",
+        "-err_detect",
+        "explode",
+        "-i",
+        "/Users/blackstone/Desktop/黑石电台/节目制作/outputs/暗地试播_20261124/暗地_纯人声.mp3",
+        "-map",
+        "0:a:0",
+        "-vn",
+        "-sn",
+        "-dn",
+        "-af",
+        "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json",
+        "-f",
+        "null",
+        "-"
+      ],
+      "exit_code": 0,
+      "integrated_lufs": -17.93,
+      "true_peak_dbtp": -3.09,
+      "loudness_range_lu": 3.9,
+      "threshold_lufs": -29.29,
+      "raw_filter_result": {
+        "input_i": "-17.93",
+        "input_tp": "-3.09",
+        "input_lra": "3.90",
+        "input_thresh": "-29.29",
+        "output_i": "-16.61",
+        "output_tp": "-1.78",
+        "output_lra": "3.80",
+        "output_thresh": "-27.96",
+        "normalization_type": "dynamic",
+        "target_offset": "0.61"
+      },
+      "log": "noir-dry-complete-loudnorm.log",
+      "method": "FFmpeg loudnorm input_* measurements over complete native stereo source; true peak uses loudnorm oversampling.",
+      "interpretation": "Input measurements only. Output/target values in raw log describe a discarded null-sink analysis pass, not an exported normalized file."
+    },
+    "source_unchanged": true
+  },
+  "narrations": [
+    {
+      "source_sequence_index": 0,
+      "role": "opening",
+      "track_id": null,
+      "text_zh_existing_draft": "晚上好。如果你也还没睡，欢迎收听黑石电台第一期。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    },
+    {
+      "source_sequence_index": 1,
+      "role": "track-intro",
+      "track_id": "rock-1",
+      "text_zh_existing_draft": "第一首，听萨蒂的《第一号裸体舞曲》。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    },
+    {
+      "source_sequence_index": 3,
+      "role": "track-intro",
+      "track_id": "rock-2",
+      "text_zh_existing_draft": "刚听完萨蒂的《第一号裸体舞曲》，我想接一场秋雨。Lake of Tears，《So Fell Autumn Rain》。这首我总想把音量拧大一格。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    },
+    {
+      "source_sequence_index": 5,
+      "role": "track-intro",
+      "track_id": "rock-3",
+      "text_zh_existing_draft": "下一首是 HIM 的《In Joy and Sorrow》。我喜欢他唱歌时那点温柔。等他唱到歌名，你听一耳朵。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    },
+    {
+      "source_sequence_index": 7,
+      "role": "track-intro",
+      "track_id": "rock-4",
+      "text_zh_existing_draft": "这首歌曾由斯基特·戴维斯唱红，约翰·梅伦坎普把它收进二〇〇三年的翻唱专辑里。他的声音带着沙砾感，少了些轻盈，多了些经历过后的疲惫。标题说得很大，歌里困住人的却是一次失去。世界照常转，自己的生活忽然跟不上，这种落差，被他唱得格外近。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    },
+    {
+      "source_sequence_index": 9,
+      "role": "track-intro",
+      "track_id": "rock-5",
+      "text_zh_existing_draft": "汤姆·威茨的嗓子像砂纸，但这首歌的旋律很漂亮，收在《雨狗》里。粗粝的人声和舒展的旋律放在一起，让那种想靠近一个人的心情，多了一点笨拙和着急。听副歌，旋律往上走，他却没有把声音修饰得体面。唱得好听有很多办法，这一种，连不体面也留着。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    },
+    {
+      "source_sequence_index": 11,
+      "role": "track-intro",
+      "track_id": "rock-8",
+      "text_zh_existing_draft": "鳗鱼乐队把这首歌放在《银河雏菊》的开头。歌名有布鲁斯，听到的却有一种小型民谣的亲近感，旋律轻，人声有点倦。它的好处，是把孤独写得具体，又没有急着做成一场悲剧。你可以留意那些短短的人物片段，他们各自有点不顺，凑在一起，居然也有一点温暖。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    },
+    {
+      "source_sequence_index": 13,
+      "role": "track-intro",
+      "track_id": "rock-9",
+      "text_zh_existing_draft": "截图对应柯恩《伦敦现场》的封面，这首也是那张现场专辑的开场。低音、女声和声和摇曳的节奏，让一首歌有了两个人缓慢靠近的空间。值得听的，是他怎样用不慌不忙的句子，把浓烈的感情稳稳接住。美也在那些没有急着填上的停顿里，听完一句，再等下一句。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    },
+    {
+      "source_sequence_index": 15,
+      "role": "track-intro",
+      "track_id": "rock-10",
+      "text_zh_existing_draft": "冲撞乐队的乔·斯特拉默，到了这首歌里，把步子放慢了。打击乐、木吉他和舒展的旋律，让他沙哑的声音有了另一种温度。这首出自他和新乐队合作的第二张专辑。那种朋克歌手的锋芒还在，只是有了更宽的地方安放。听它慢慢晃起来，轻声唱，也一样能把人留住。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    },
+    {
+      "source_sequence_index": 17,
+      "role": "track-intro",
+      "track_id": "rock-6",
+      "text_zh_existing_draft": "《金子般的心》听起来朴素，原始录音的和声阵容却很讲究，琳达·朗丝黛和詹姆斯·泰勒都在里面。尼尔·杨的口琴先把路铺开，人声随后进来，带着一点薄薄的颤意。编曲没有把每个空隙填满，所以寻找和犹疑都听得见。可以留意副歌，几个人的声音怎样轻轻靠拢。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    },
+    {
+      "source_sequence_index": 19,
+      "role": "track-intro",
+      "track_id": "rock-12",
+      "text_zh_existing_draft": "这首歌的名字，像一张南加州的旅游广告，歌里的人却过得不怎么样。阿尔伯特·哈蒙德把失意写进很顺耳的旋律，和声又给它添了层晴天的颜色。它出现在一九七二年，直到现在，仍能让人先跟着点头，再听见里面的窘迫。有些流行歌的本事，就是让好听和不好过同时存在。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    },
+    {
+      "source_sequence_index": 21,
+      "role": "track-intro",
+      "track_id": "rock-19",
+      "text_zh_existing_draft": "《加州梦》里最迷人的，是几个人的和声怎样一问一答，把寒意和向往叠在一起。中间那段长笛独奏，也让这首流行歌多了另一种呼吸。它描绘的加州隔着一段距离，越冷，越让人惦记。今晚听这首单曲版，可以留意和声进来的时机，熟悉的旋律里，还有很多细小的回声。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    },
+    {
+      "source_sequence_index": 23,
+      "role": "track-intro",
+      "track_id": "rock-11",
+      "text_zh_existing_draft": "这首歌拿过一九九七年格莱美最佳摇滚歌曲奖，骨子里却是一副很稳的布鲁斯架子。查普曼没有急着把情绪唱满，吉他留出空隙，她才把话一句句放进去。那种分寸，听起来很有底气。感情里总有人忙着解释，她先把条件摆明，至于理由够不够好，听完再决定。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    },
+    {
+      "source_sequence_index": 25,
+      "role": "track-intro",
+      "track_id": "rock-13",
+      "text_zh_existing_draft": "迪伦把这首歌收在《自由自在的鲍勃·迪伦》里，木吉他和口琴，陪着一连串没有轻易解决的问题。它厉害的地方，是旋律那么容易记住，问题却很难就此忘掉。后来有许多人唱过它，今晚听的是迪伦自己的版本。那副有棱角的声音，会让熟悉的歌重新多出一点不安。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    },
+    {
+      "source_sequence_index": 27,
+      "role": "track-intro",
+      "track_id": "rock-7",
+      "text_zh_existing_draft": "这首歌太熟了，熟到容易只记住列侬，忘了洋子。他的官方网站如今把两人共同列为词曲作者，洋子的作品也给了它重要启发。钢琴写得简洁，旋律留得开，才让那么大的愿望有了一个能轻声唱出的形状。今晚再听，可以留意那几下钢琴，怎样把一句想法慢慢托起来。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    },
+    {
+      "source_sequence_index": 29,
+      "role": "closing",
+      "track_id": null,
+      "text_zh_existing_draft": "刚才最后一首，是列侬的《Imagine》。谢谢你陪我把黑石电台第一期听完。要是快睡着了，就不用回我这声晚安了。晚安。",
+      "recorded_file": null,
+      "facts_and_recording_specific_claims": "not reverified in this offline task",
+      "editorial_status": "existing_text_draft_not_yet_recorded_in_full"
+    }
+  ],
+  "voice_local_use_authorized": true,
+  "authorization_context": [
+    "让小程序试一下把之前剪辑的暗地的录音放进去",
+    "结合音乐衔接一下",
+    "连起来听一下"
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "scope": "opening_audition",
+  "programme": {
+    "id": "blackstone-001",
+    "title_zh": "Satie＋Noir 开场衔接｜内部试听，非正式整期",
+    "host": {
+      "zh": "暗地",
+      "en": "Noir"
+    },
+    "track_ids": [
+      "rock-1"
+    ],
+    "required_narration_asset_ids": [
+      "n-noir-opening"
+    ]
+  },
+  "assets": {
+    "rock-1": {
+      "kind": "music",
+      "title": "Gymnopédie No. 1",
+      "artist": "Erik Satie",
+      "path": "试听台/outputs/黑石试听台/第一期音源/已下载/01_Gymnopedie_No_1_Kevin_MacLeod_CC-BY-4.0.mp3",
+      "sha256": "8cba6bb3da51066ad39520ec218a327bb6222d8fb32bc52f28a1e90b67756f70",
+      "source_evidence": [
+        {
+          "path": "试听台/outputs/黑石试听台/第一期音源/来源与使用署名.md",
+          "sha256": "fc0edcf54afed88cdb4b4fbd37844edd977582ba182e62c0c031ddb07cc30495"
+        },
+        {
+          "path": "试听台/work/incompetech-track.html",
+          "sha256": "0aaccc3d496fc4ae189e27e3fe2d4f5216266e3bcccf2e0ba77fb1b57a28fa94"
+        },
+        {
+          "path": "试听台/work/incompetech-pieces.json",
+          "sha256": "54802ad340562624b9d1c9c97aa9f005e2b9bf79001f8a1a07ed857e68b2164a"
+        }
+      ],
+      "note": "User requested this downloaded CC BY 4.0 recording. Available for authorized local Satie/Noir edits; retain attribution and record actual edits.",
+      "rights_status": "documented_CC_BY_4_0_attribution_required",
+      "local_use": "authorized_by_user"
+    },
+    "n-noir-opening": {
+      "kind": "narration",
+      "title": "Existing Noir dry recording; user-authorized local use",
+      "path": "节目制作/outputs/暗地试播_20261124/暗地_纯人声.mp3",
+      "sha256": "1fb5fb058da7d373c81f969fdce4d2f0c635543172a91fdbc708fe02667d6673",
+      "source_evidence": [],
+      "note": "User previously authorized inserting, joining and auditioning this recording with music. Not an unapproved voice; not a complete Episode 001 narration script.",
+      "rights_status": "user_authorized_existing_recording_local_use",
+      "local_use": "authorized_by_user"
+    }
+  },
+  "cues": [
+    {
+      "id": "cue-rock-1",
+      "asset_id": "rock-1",
+      "timeline_start_seconds": 0,
+      "source_in_seconds": 0,
+      "play_full_source": false,
+      "duration_seconds": 45,
+      "gain_db": -2.5,
+      "fade_in_seconds": 1.5,
+      "fade_out_seconds": 4
+    },
+    {
+      "id": "cue-noir",
+      "asset_id": "n-noir-opening",
+      "timeline_start_seconds": 3,
+      "source_in_seconds": 0,
+      "play_full_source": true,
+      "duration_seconds": null,
+      "gain_db": 0,
+      "fade_in_seconds": 0.04,
+      "fade_out_seconds": 0.12
+    }
+  ],
+  "overlaps": [
+    {
+      "cue_ids": [
+        "cue-rock-1",
+        "cue-noir"
+      ],
+      "music_duck_db": -11,
+      "attack_seconds": 0.6,
+      "release_seconds": 1.8
+    }
+  ],
+  "publication_review": {
+    "ready": false,
+    "other_13_recording_rights": "unresolved",
+    "satie_recording": "Kevin MacLeod CC BY 4.0 documented locally; attribution required",
+    "noir_local_use": "explicitly authorized by user",
+    "final_listening_review": "pending",
+    "note": "Publication status does not block authorized local drafts. No upload or publish action in this pipeline.",
+    "sample_only": true
+  },
+  "credits": {
+    "composition": "Gymnopedie No. 1 — Erik Satie",
+    "performance_recording": "Kevin MacLeod (incompetech.com), ISRC USUAN1100787",
+    "license": "Creative Commons Attribution 4.0; original source and licence URLs retained in source_evidence attribution document",
+    "voice": "Noir / 暗地 — existing user-authorized recording",
+    "edits": "First 45 seconds of Satie; 1.5s music fade in, 4s fade out, base gain -2.5dB; complete Noir dry voice enters at 3s, with 0.04/0.12s edge fades; music ducks another 11dB with 0.6s attack/1.8s recovery."
+  },
+  "note": "Internal opening audition only, not the complete 14-track programme; no synthetic or cloned voice."
+}
