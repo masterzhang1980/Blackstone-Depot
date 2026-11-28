@@ -10,12 +10,12 @@ import { createNativePlayback } from './native-playback.mjs';
 import { onRequest } from '../functions/_middleware.js';
 import { json, securityHeaders } from './content.js';
 
-export function createApplication({ publicRoot, storageRoot, origin, ownerEmails, sessionSecret, listenerMailer, googleProvider }) {
+export function createApplication({ publicRoot, storageRoot, origin, ownerEmails, sessionSecret }) {
   if (new URL(origin).origin !== origin || !origin.startsWith('https://') || !ownerEmails || sessionSecret?.length < 32) throw new Error('Missing production configuration');
   const base = fs.realpathSync(publicRoot), { db, bucket } = openStorage(storageRoot);
   const env = { RADIO_AUDIO: bucket, ADMIN_EMAILS: ownerEmails, RADIO_SESSION_SECRET: sessionSecret, AUTH_MODE: 'password', STORE_CHECKOUT_HOSTS: process.env.STORE_CHECKOUT_HOSTS || 'buy.stripe.com' };
   const auth = createAuth(db, env, origin);
-  const listeners = createListenerAuth(db, origin, listenerMailer, googleProvider);
+  const listeners = createListenerAuth(db, origin);
   const nativePlayback = createNativePlayback({ env, origin });
   const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
   function staticResponse(url) {
@@ -57,9 +57,7 @@ export function createApplication({ publicRoot, storageRoot, origin, ownerEmails
       for (const [key, value] of Object.entries(req.headers)) if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(',') : value);
       const request = new Request(url, { method: req.method, headers, ...(!['GET', 'HEAD'].includes(req.method) ? { body: Readable.toWeb(req), duplex: 'half' } : {}) });
       const result = await handle(request, req.headers['x-real-ip'] || req.socket.remoteAddress);
-      const responseHeaders = Object.fromEntries(result.headers);
-      if (result.headers.has('Set-Cookie')) responseHeaders['set-cookie'] = result.headers.getSetCookie();
-      res.writeHead(result.status, responseHeaders);
+      res.writeHead(result.status, Object.fromEntries(result.headers));
       if (req.method === 'HEAD' || !result.body) { await result.body?.cancel(); res.end(); }
       else { const stream = Readable.fromWeb(result.body); stream.on('error', () => res.destroy()); res.on('close', () => stream.destroy()); stream.pipe(res); }
     } catch (error) { if (!res.headersSent) res.writeHead(error.status || 503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end('{"error":"服务暂时不可用。"}'); }

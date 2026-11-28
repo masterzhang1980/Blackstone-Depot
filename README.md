@@ -1,5 +1,9 @@
 # 黑石电台 V2.4
 
+## 分支与版本（2026-11-29）
+
+`main` 对应已核对的线上生产基线；后续更新从 `v1.01` 开始使用独立版本分支，依次为 `v1.02`、`v1.03`。当前分支版本见 `VERSION`，变更见 `CHANGELOG.md`，操作约定见 [版本管理](docs/deployment/versioning.md)。以下内容保留开发历史，生产状态以版本记录和实际服务器为准。
+
 ## 内容管理后台与商店（2026-11-27）
 
 新增 `/admin/` 后台：节目上传、草稿 / 发布 / 下架，实体与数字商品管理，用户角色与停用，操作记录。采用本地 Tabler CSS 和 jose，正式身份验证使用 Cloudflare Access；缺少配置时拒绝访问。后台入口与部署说明见 [内容管理说明](docs/admin/README.md)。本机启动 `node scripts/admin-local-server.mjs` 后访问 `http://127.0.0.1:8788/admin/`，仅本机可用。

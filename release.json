@@ -1,0 +1,7 @@
+{
+  "version": "legacy-20261128-listener1",
+  "status": "production-baseline",
+  "productionRelease": "20261128-listener1",
+  "baselineVerifiedOn": "2026-11-29",
+  "productionSnapshotSha256": "95a79da6b2042f1e584bd5f090959a1ea2485a9a00a56593221931287e4d3fff"
+}
