@@ -18,7 +18,7 @@ export function createListenerEmail({ env = process.env, origin, fetchImpl = glo
   const secretId = env.TENCENT_SES_SECRET_ID, secretKey = env.TENCENT_SES_SECRET_KEY;
   const region = env.TENCENT_SES_REGION || 'ap-hongkong';
   const from = env.EMAIL_FROM;
-  const templates = { verify: Number(env.TENCENT_SES_VERIFY_TEMPLATE_ID), reset: Number(env.TENCENT_SES_RESET_TEMPLATE_ID) };
+  const templates = { verify: Number(env.TENCENT_SES_VERIFY_CODE_TEMPLATE_ID), reset: Number(env.TENCENT_SES_RESET_CODE_TEMPLATE_ID) };
   // An explicitly enabled but incomplete setup must not silently disable the
   // verification gate and create accounts without proof of mailbox ownership.
   if (env.EMAIL_PROVIDER !== 'tencent' || !secretId || !secretKey || !emailPattern.test(from || '') || from.length > 254 ||
@@ -26,17 +26,14 @@ export function createListenerEmail({ env = process.env, origin, fetchImpl = glo
       !Object.values(templates).every(value => Number.isSafeInteger(value) && value > 0)) {
     throw new Error('Incomplete listener email configuration');
   }
-  async function send(purpose, email, link) {
+  async function send(purpose, email, code) {
     if (typeof email !== 'string' || email.length > 254 || !emailPattern.test(email)) throw unavailable();
-    // Never allow an external redirect or an arbitrary string in template HTML.
-    const expectedPrefix = `${origin}/#account?${purpose}=`;
-    if (typeof link !== 'string' || !link.startsWith(expectedPrefix) || !/^[0-9a-f]{64}$/.test(link.slice(expectedPrefix.length))) throw unavailable();
-    const token = link.slice(expectedPrefix.length);
-    // SES templates contain the fixed origin/path and only substitute {{token}}.
+    // Exactly six decimal digits, including leading zeroes. No URL or user HTML.
+    if (typeof code !== 'string' || !/^[0-9]{6}$/.test(code)) throw unavailable();
     const body = JSON.stringify({
       FromEmailAddress: `Blackstone Radio <${from}>`, Destination: [email],
-      Subject: purpose === 'verify' ? '验证黑石电台邮箱 / Verify your Blackstone Radio email' : '重置黑石电台密码 / Reset your Blackstone Radio password',
-      Template: { TemplateID: templates[purpose], TemplateData: JSON.stringify({ token }) },
+      Subject: purpose === 'verify' ? '黑石电台邮箱验证码 / Blackstone Radio verification code' : '黑石电台密码找回验证码 / Blackstone Radio password reset code',
+      Template: { TemplateID: templates[purpose], TemplateData: JSON.stringify({ code }) },
       TriggerType: 1, Unsubscribe: '0',
     });
     const timestamp = Math.floor(now() / 1000), date = new Date(timestamp * 1000).toISOString().slice(0, 10);
@@ -58,12 +55,12 @@ export function createListenerEmail({ env = process.env, origin, fetchImpl = glo
       if (!response.ok) throw unavailable();
       const result = (await response.json())?.Response;
       if (!result || result.Error || typeof result.MessageId !== 'string' || !result.MessageId) throw unavailable();
-      // Provider acceptance is not delivery; don't retain recipient or link.
+      // Provider acceptance is not delivery; don't retain recipient or code.
       return { accepted: true };
     } catch { throw unavailable(); }
   }
   return Object.freeze({ enabled: true,
-    verification: (email, _name, link) => send('verify', email, link),
-    passwordReset: (email, _name, link) => send('reset', email, link),
+    verification: (email, _name, code) => send('verify', email, code),
+    passwordReset: (email, _name, code) => send('reset', email, code),
   });
 }

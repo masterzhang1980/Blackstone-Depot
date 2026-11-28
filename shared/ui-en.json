@@ -755,5 +755,19 @@
   "密码已重设，请使用新密码登录。": "Password reset. Please log in with your new password.",
   "正在退出…": "Logging out…",
   "退出失败，请检查网络后重试。": "Could not log out. Check your connection and try again.",
-  "已退出登录。": "You have been logged out."
+  "已退出登录。": "You have been logged out.",
+  "请输入 6 位数字验证码。": "Enter the 6-digit verification code.",
+  "验证码不正确或已过期，请重试或重新获取。": "The code is incorrect or has expired. Try again or request a new code.",
+  "验证码错误次数已达 5 次，请重新获取验证码。": "Five incorrect attempts reached. Request a new code.",
+  "输入注册邮箱，获取 6 位数字验证码以重设密码。": "Enter your registered email to request a 6-digit password reset code.",
+  "输入邮箱中的 6 位验证码并设置新密码。": "Enter the 6-digit code from your email and set a new password.",
+  "输入邮箱中的 6 位验证码，验证后使用邮箱和密码登录。": "Enter the 6-digit code from your email, then log in with your email and password.",
+  "邮箱填错了？可修改邮箱后重新获取验证码；注册邮箱有误时也可返回注册。": "Wrong email? Edit it and request a new code. You can also return to registration to create an account with the correct address.",
+  "6 位验证码": "6-digit code",
+  "验证码 10 分钟内有效，输错 5 次后需重新获取。": "Codes expire in 10 minutes. After 5 incorrect attempts, request a new code.",
+  "重新获取验证码": "Resend code",
+  "未收到验证码？请检查垃圾邮件，60 秒后可重新获取。": "No code? Check your spam folder. You can resend after 60 seconds.",
+  "返回注册": "Back to registration",
+  "如果此邮箱可用于找回密码，你会收到 6 位数字验证码。": "If this email is eligible for recovery, you will receive a 6-digit code.",
+  "如果此邮箱需要验证，你会收到 6 位数字验证码。": "If this email needs verification, you will receive a 6-digit code."
 }

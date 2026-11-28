@@ -1,0 +1,15 @@
+黑石电台 Blackstone Radio
+
+你的密码找回验证码是：
+
+{{code}}
+
+请回到黑石电台（blkstone.net）的找回密码页面，输入以上6位数字并设置新密码。验证码10分钟内有效，仅可使用一次；重新获取后旧验证码失效。密码修改成功后，原有登录会话将退出，请使用新密码登录。
+请勿将验证码告诉他人。如果不是你本人申请，请忽略本邮件，你的密码不会改变。
+
+Your Blackstone Radio password reset code is shown above.
+Return to the password recovery screen on blkstone.net, enter the 6-digit code and choose a new password. The code expires in 10 minutes and can be used once. Requesting a new code invalidates the previous code. After a successful reset, existing sessions will be signed out.
+Do not share this code. If you did not request a reset, ignore this email. Your password will remain unchanged.
+
+黑石电台 / Blackstone Radio
+https://blkstone.net

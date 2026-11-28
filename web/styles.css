@@ -700,3 +700,11 @@ html[lang=en] .station-key{letter-spacing:0}
 .account-logout{min-height:44px;margin-top:24px}
 .profile-editor .account-logout{width:100%}
 .account-logout:disabled{opacity:.55;cursor:wait}
+
+/* Shared email-code forms for desktop and mobile account views. */
+.listener-code-input{font-variant-numeric:tabular-nums;letter-spacing:.35em;max-width:18rem}
+.listener-code-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.listener-code-actions>button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.listener-email-flow .hint{margin:0;overflow-wrap:anywhere}
+.listener-email-flow input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:480px){.listener-code-actions{align-items:stretch;flex-direction:column}.listener-code-actions>button{width:100%}}

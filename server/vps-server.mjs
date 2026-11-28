@@ -16,7 +16,7 @@ export function createApplication({ publicRoot, storageRoot, origin, ownerEmails
   const base = fs.realpathSync(publicRoot), { db, bucket } = openStorage(storageRoot, mysql);
   const env = { RADIO_AUDIO: bucket, ADMIN_EMAILS: ownerEmails, RADIO_SESSION_SECRET: sessionSecret, AUTH_MODE: 'password', STORE_CHECKOUT_HOSTS: process.env.STORE_CHECKOUT_HOSTS || 'buy.stripe.com' };
   const auth = createAuth(db, env, origin);
-  const listeners = createListenerAuth(db, origin, listenerMailer);
+  const listeners = createListenerAuth(db, origin, listenerMailer, { codeSecret: sessionSecret });
   const nativePlayback = createNativePlayback({ env, origin });
   const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
   function staticResponse(url) {

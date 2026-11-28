@@ -1,10 +1,10 @@
-import { randomBytes, randomUUID, createHash, scrypt as rawScrypt, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID, createHash, createHmac, scrypt as rawScrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { json } from './content.js';
 
 const scrypt = promisify(rawScrypt), digest = value => createHash('sha256').update(value).digest('hex');
 const cookieName = '__Host-blackstone-account', lifetime = 30 * 86400;
-const mailCooldown = 60000, tokenLifetime = { verify: 24 * 3600000, reset: 30 * 60000 };
+const mailCooldown = 60000, codeLifetime = 600000, maxCodeAttempts = 5;
 const fail = (code, status = 400) => { throw Object.assign(new Error(code), { status }); };
 const hash = (password, salt) => scrypt(password, salt, 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
 const validPassword = value => typeof value === 'string' && value.length >= 12 && value.length <= 128;
@@ -16,8 +16,14 @@ const publicUser = row => ({ id: row.id, name: row.id, displayName: row.display_
 const accountSelection = 'SELECT a.*, e.verified_at, e.verification_required FROM listener_accounts a LEFT JOIN listener_email_status e ON e.account_id=a.id';
 
 // Listener credentials/sessions cannot authorize any administrator API.
-export function createListenerAuth(db, origin, listenerMailer = { enabled: false }) {
+export function createListenerAuth(db, origin, listenerMailer = { enabled: false }, { codeSecret } = {}) {
   if (new URL(origin).origin !== origin || !origin.startsWith('https://')) throw new Error('Invalid listener origin');
+  const hasCodeSecret = typeof codeSecret === 'string' && codeSecret.trim().length >= 32;
+  if (listenerMailer.enabled && !hasCodeSecret) throw new Error('Listener email codes require codeSecret of at least 32 characters');
+  // Domain separation and challenge/account/mailbox/purpose binding prevent a
+  // database-only six-digit dictionary attack or moving hashes between rows.
+  const codeHash = (row, code) => createHmac('sha256', codeSecret)
+    .update(JSON.stringify(['blackstone-listener-email-code-v1', row.id, row.account_id, row.email, row.purpose, code])).digest('hex');
   const clients = new Map(), emails = new Map(), mailLimits = new Map(), cooldowns = new Map(); let active = 0;
   function limit(map, key, maximum, window = 15 * 60000) {
     const now = Date.now();
@@ -66,27 +72,45 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
     const result = json({ user: publicUser(row), ...(native ? { token: raw, expiresAt } : {}) }, status);
     if (!native) result.headers.set('Set-Cookie', cookie(raw)); return result;
   }
-  async function newEmailToken(row, purpose) {
-    // Caller owns a transaction: replacement and the persistent cooldown check
-    // are serialized across processes through the database transaction guard.
+  async function newEmailCode(row, purpose) {
+    if (!hasCodeSecret) fail('EMAIL_SERVICE_UNAVAILABLE', 503);
+    // Caller owns the database transaction guard. Retain retired challenges:
+    // consuming/resetting a code must never erase cooldown or hourly quota.
     const now = Date.now();
-    const latest = await db.prepare('SELECT created_at FROM listener_email_tokens WHERE account_id=? AND purpose=? ORDER BY created_at DESC LIMIT 1').get(row.id, purpose);
+    const latest = await db.prepare('SELECT * FROM listener_email_codes WHERE account_id=? AND purpose=? ORDER BY created_at DESC LIMIT 1').get(row.id, purpose);
     if (latest && now - latest.created_at < mailCooldown) return null;
-    try { limit(mailLimits, purpose + ':' + row.email, 5, 3600000); }
-    catch (error) { if (error.status === 429) return null; throw error; }
-    await db.prepare('DELETE FROM listener_email_tokens WHERE expires<=?').run(now);
+    const legacy = await db.prepare('SELECT created_at FROM listener_email_tokens WHERE account_id=? AND purpose=? ORDER BY created_at DESC LIMIT 1').get(row.id, purpose);
+    if (legacy && now - legacy.created_at < mailCooldown) return null;
+    const sends = await db.prepare('SELECT COUNT(*) AS n FROM listener_email_codes WHERE account_id=? AND purpose=? AND created_at>?').get(row.id, purpose, now - 3600000);
+    if (sends.n >= 5) return null;
+    const challenge = { id: randomUUID(), account_id: row.id, email: emailOf(row.email), purpose };
+    let raw;
+    // Avoid repeating even an already-consumed previous code. Bound retries so
+    // a broken entropy source cannot keep a transaction open indefinitely.
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const candidate = randomInt(0, 1000000).toString().padStart(6, '0');
+      if (!latest || codeHash(latest, candidate) !== latest.code_hash) { raw = candidate; break; }
+    }
+    if (!raw) return null;
+    await retireCodes(row.id, purpose);
     await db.prepare('DELETE FROM listener_email_tokens WHERE account_id=? AND purpose=?').run(row.id, purpose);
-    const raw = randomBytes(32).toString('hex');
-    await db.prepare('INSERT INTO listener_email_tokens VALUES (?,?,?,?,?)').run(digest(raw), row.id, purpose, now + tokenLifetime[purpose], now);
+    // Keep ample history for the rolling hour; old inactive accounts are only
+    // pruned when they request another code, without a background writer.
+    await db.prepare('DELETE FROM listener_email_codes WHERE account_id=? AND expires<=? AND created_at<?').run(row.id, now, now - 86400000);
+    await db.prepare('INSERT INTO listener_email_codes (id,account_id,email,purpose,code_hash,attempts,expires,created_at,invalidated_at) VALUES (?,?,?,?,?,?,?,?,?)')
+      .run(challenge.id, row.id, challenge.email, purpose, codeHash(challenge, raw), 0, now + codeLifetime, now, null);
     return raw;
+  }
+  async function retireCodes(id, purpose) {
+    await db.prepare('UPDATE listener_email_codes SET invalidated_at=? WHERE account_id=? AND invalidated_at IS NULL' + (purpose ? ' AND purpose=?' : ''))
+      .run(Date.now(), id, ...(purpose ? [purpose] : []));
   }
   async function deliver(row, purpose, raw) {
     if (!raw) return;
     try {
-      const url = `${origin}/#account?${purpose}=${raw}`;
-      await listenerMailer[purpose === 'verify' ? 'verification' : 'passwordReset'](row.email, row.display_name, url);
+      await listenerMailer[purpose === 'verify' ? 'verification' : 'passwordReset'](row.email, row.display_name, raw);
     } catch {
-      // Never log the URL, provider error or plaintext token. Keep the token's
+      // Never log the code or provider error. Keep the challenge's
       // cooldown record: provider timeouts may have occurred after delivery.
       console.error('LISTENER_EMAIL_DELIVERY_FAILED');
     }
@@ -101,12 +125,60 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
     if (allowed) mail = await db.transaction(async () => {
       const row = await db.prepare(accountSelection + ' WHERE a.email=?').get(email);
       if (!row || purpose === 'verify' && row.verified_at != null) return null;
-      return { row, raw: await newEmailToken(row, purpose) };
+      return { row, raw: await newEmailCode(row, purpose) };
     });
     if (mail) await deliver(mail.row, purpose, mail.raw);
     return json({ ok: true }, 202);
   }
+  async function completeChallenge(row, purpose, replacement) {
+    if (purpose === 'reset') {
+      await db.prepare('UPDATE listener_accounts SET salt=?,hash=? WHERE id=?').run(replacement.salt, replacement.hash, row.id);
+      await db.prepare('DELETE FROM listener_sessions WHERE account_id=?').run(row.id);
+      await db.prepare('DELETE FROM listener_email_tokens WHERE account_id=?').run(row.id);
+      await retireCodes(row.id);
+    } else {
+      await retireCodes(row.id, purpose);
+      await db.prepare('DELETE FROM listener_email_tokens WHERE account_id=? AND purpose=?').run(row.id, purpose);
+    }
+    await markVerified(row.id);
+  }
+  function validateChallenge(input) {
+    if (input.token !== undefined) {
+      if (typeof input.token !== 'string' || !/^[0-9a-f]{64}$/.test(input.token)) fail('TOKEN_INVALID_OR_EXPIRED');
+    } else {
+      if (typeof input.code !== 'string' || !/^[0-9]{6}$/.test(input.code)) fail('INVALID_CODE');
+      if (!validEmail(emailOf(input.email))) fail('INVALID_EMAIL');
+    }
+  }
   async function consume(input, purpose, replacement) {
+    validateChallenge(input);
+    if (input.token !== undefined) return consumeLegacy(input, purpose, replacement);
+    const email = emailOf(input.email);
+    const error = await db.transaction(async () => {
+      const candidate = await db.prepare('SELECT id FROM listener_accounts WHERE email=?').get(email);
+      const row = candidate && await currentAccount(candidate.id);
+      if (!row || row.email !== email || input.accountId !== undefined && input.accountId !== row.id || !hasCodeSecret) return 'CODE_INVALID_OR_EXPIRED';
+      const challenge = await db.prepare('SELECT * FROM listener_email_codes WHERE account_id=? AND email=? AND purpose=? AND invalidated_at IS NULL AND expires>? ORDER BY created_at DESC LIMIT 1')
+        .get(row.id, email, purpose, Date.now());
+      if (!challenge) return 'CODE_INVALID_OR_EXPIRED';
+      if (challenge.attempts >= maxCodeAttempts) return 'CODE_ATTEMPTS_EXCEEDED';
+      if (!timingSafeEqual(Buffer.from(challenge.code_hash, 'hex'), Buffer.from(codeHash(challenge, input.code), 'hex'))) {
+        await db.prepare('UPDATE listener_email_codes SET attempts=attempts+1 WHERE id=? AND attempts<? AND invalidated_at IS NULL AND expires>?')
+          .run(challenge.id, maxCodeAttempts, Date.now());
+        // Return the error as data. Throwing here would roll back the attempt
+        // and allow unlimited guesses, including across processes/restarts.
+        return challenge.attempts + 1 >= maxCodeAttempts ? 'CODE_ATTEMPTS_EXCEEDED' : 'CODE_INVALID_OR_EXPIRED';
+      }
+      const consumed = await db.prepare('UPDATE listener_email_codes SET invalidated_at=? WHERE id=? AND attempts<? AND invalidated_at IS NULL AND expires>?')
+        .run(Date.now(), challenge.id, maxCodeAttempts, Date.now());
+      if (consumed.changes !== 1) return 'CODE_INVALID_OR_EXPIRED';
+      await completeChallenge(row, purpose, replacement);
+      return null;
+    });
+    if (error) fail(error);
+    return json({ ok: true });
+  }
+  async function consumeLegacy(input, purpose, replacement) {
     if (typeof input.token !== 'string' || !/^[0-9a-f]{64}$/.test(input.token)) fail('TOKEN_INVALID_OR_EXPIRED');
     return db.transaction(async () => {
       const tokenHash = digest(input.token);
@@ -116,12 +188,7 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
       if (!row || input.accountId !== undefined && input.accountId !== row.id || input.email !== undefined && emailOf(input.email) !== row.email) fail('TOKEN_INVALID_OR_EXPIRED');
       const consumed = await db.prepare('DELETE FROM listener_email_tokens WHERE token_hash=? AND purpose=? AND expires>?').run(tokenHash, purpose, Date.now());
       if (consumed.changes !== 1) fail('TOKEN_INVALID_OR_EXPIRED');
-      if (purpose === 'reset') {
-        await db.prepare('UPDATE listener_accounts SET salt=?,hash=? WHERE id=?').run(replacement.salt, replacement.hash, row.id);
-        await db.prepare('DELETE FROM listener_sessions WHERE account_id=?').run(row.id);
-        await db.prepare('DELETE FROM listener_email_tokens WHERE account_id=?').run(row.id);
-      }
-      await markVerified(row.id);
+      await completeChallenge(row, purpose, replacement);
       return json({ ok: true });
     });
   }
@@ -146,7 +213,7 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
       if (source && source !== origin && !(native && ['capacitor://localhost', 'https://localhost'].includes(source))) fail('INVALID_ORIGIN', 403);
       if (!native && (![null, 'same-origin'].includes(request.headers.get('Sec-Fetch-Site')) || request.headers.get('X-Blackstone-Listener') !== '1' || source !== origin && request.method !== 'GET')) fail('INVALID_ORIGIN', 403);
       limit(clients, ip || 'unknown', 100);
-      if (route === '/api/listener/config' && request.method === 'GET') return json({ emailVerificationEnabled: Boolean(listenerMailer.enabled) });
+      if (route === '/api/listener/config' && request.method === 'GET') return json({ emailVerificationEnabled: Boolean(listenerMailer.enabled), emailVerificationMethod: 'code', emailCodeLength: 6, emailCodeExpiresIn: 600 });
       if (route === '/api/listener/session' && request.method === 'GET') return json({ user: publicUser(await account(request, native)) });
       if (request.method !== 'POST') fail('METHOD_NOT_ALLOWED', 405);
       const input = await body(request);
@@ -163,14 +230,17 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
       }
       if (route === '/api/listener/forgot-password' || route === '/api/listener/resend-verification') return await emailRequest(input, ip || 'unknown', route.endsWith('/forgot-password') ? 'reset' : 'verify');
       if (!['register', 'login', 'password', 'delete', 'verify-email', 'reset-password'].some(action => route === '/api/listener/' + action)) fail('NOT_FOUND', 404);
-      limit(emails, ip || 'unknown', 20); if (active >= 2) fail('RATE_LIMITED', 429);
+      limit(emails, ip || 'unknown', 20);
+      // Verification has no password hashing; DB serialization bounds attempts
+      // without taking either of the expensive scrypt slots.
+      if (route.endsWith('/verify-email')) return await consume(input, 'verify');
+      if (active >= 2) fail('RATE_LIMITED', 429);
       active++;
       let slotHeld = true;
       const releaseSlot = () => { if (slotHeld) { slotHeld = false; active--; } };
       try {
-        if (route.endsWith('/verify-email')) return await consume(input, 'verify');
         if (route.endsWith('/reset-password')) {
-          if (typeof input.token !== 'string' || !/^[0-9a-f]{64}$/.test(input.token)) fail('TOKEN_INVALID_OR_EXPIRED');
+          validateChallenge(input);
           if (!validPassword(input.password)) fail('INVALID_PASSWORD');
           const salt = randomBytes(16).toString('hex');
           const passwordHash = (await hash(input.password, salt)).toString('hex');
@@ -205,7 +275,7 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
             if (!listenerMailer.enabled) return issue(created, native, 201);
             await db.prepare('INSERT INTO listener_email_status VALUES (?,?,?)').run(created.id, null, 1);
             limit(mailLimits, 'ip:' + (ip || 'unknown'), 10);
-            if (mailAllowed(email, 'verify')) raw = await newEmailToken(created, 'verify');
+            if (mailAllowed(email, 'verify')) raw = await newEmailCode(created, 'verify');
             return json({ emailVerificationRequired: true, email }, 202);
           });
           // Credential work and the transaction are complete. Continue awaiting
@@ -228,8 +298,10 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
           await account(request, native);
           await db.prepare('DELETE FROM listener_sessions WHERE account_id=?').run(row.id);
           await db.prepare('DELETE FROM listener_email_tokens WHERE account_id=?').run(row.id);
+          await retireCodes(row.id);
           if (replacement) await db.prepare('UPDATE listener_accounts SET salt=?,hash=? WHERE id=?').run(replacement.salt, replacement.hash, row.id);
           else {
+            await db.prepare('DELETE FROM listener_email_codes WHERE account_id=?').run(row.id);
             await db.prepare('DELETE FROM listener_email_status WHERE account_id=?').run(row.id);
             await db.prepare('DELETE FROM listener_accounts WHERE id=?').run(row.id);
           }

@@ -12,15 +12,14 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'blackstone-listener-test-'))
 const origin = 'https://radio.example', file = path.join(temp, 'test.sqlite');
 const password = 'correct horse battery staple', changedPassword = 'a different strong password';
 const digest = value => createHash('sha256').update(value).digest('hex');
+const options = { codeSecret: 'auth-regression-explicit-secret-'.repeat(3) };
 const sent = [], mailer = { enabled: true,
-  verification: async (email, name, url) => sent.push({ purpose: 'verify', email, name, url }),
-  passwordReset: async (email, name, url) => sent.push({ purpose: 'reset', email, name, url }),
+  verification: async (email, name, code) => sent.push({ purpose: 'verify', email, name, code }),
+  passwordReset: async (email, name, code) => sent.push({ purpose: 'reset', email, name, code }),
 };
-const tokenFrom = mail => {
-  const url = new URL(mail.url);
-  assert.equal(url.origin, origin); assert.equal(url.pathname, '/'); assert.equal(url.search, '');
-  assert.match(url.hash, /^#account\?(verify|reset)=[0-9a-f]{64}$/);
-  return url.hash.split('=')[1];
+const proofFrom = mail => {
+  assert.match(mail.code, /^[0-9]{6}$/);
+  return { email: mail.email, code: mail.code };
 };
 const seed = new DatabaseSync(file);
 // Exactly the pre-v1.04 account schema and positional insert. No false backfill.
@@ -32,7 +31,7 @@ seed.prepare('INSERT INTO listener_accounts VALUES (?,?,?,?,?,?,?,?,?)').run(...
 const legacySession = 'd'.repeat(64);
 seed.prepare('INSERT INTO listener_sessions VALUES (?,?,?)').run(digest(legacySession), legacy[0], Date.now() + 3600000);
 seed.close();
-let db = openDatabase(file), auth = createListenerAuth(db, origin, mailer), sequence = 0;
+let db = openDatabase(file), auth = createListenerAuth(db, origin, mailer, options), sequence = 0;
 const call = (action, input, { method = input === undefined ? 'GET' : 'POST', cookie = '', headers = {}, ip = 'test-' + sequence++ } = {}) => auth.handle(new Request(origin + '/api/listener/' + action, {
   method, headers: { Origin: origin, 'Sec-Fetch-Site': 'same-origin', 'X-Blackstone-Listener': '1', ...(input === undefined ? {} : { 'Content-Type': 'application/json' }), ...(cookie ? { Cookie: cookie } : {}), ...headers },
   ...(input === undefined ? {} : { body: JSON.stringify(input) }),
@@ -42,7 +41,8 @@ const check = async (response, status, data) => {
   if (data) assert.deepEqual(await response.json(), data);
   return response;
 };
-const invalid = response => check(response, 400, { error: 'TOKEN_INVALID_OR_EXPIRED' });
+const invalid = response => check(response, 400, { error: 'CODE_INVALID_OR_EXPIRED' });
+const invalidLink = response => check(response, 400, { error: 'TOKEN_INVALID_OR_EXPIRED' });
 const account = (email, displayName = '夜猫子') => ({ email, password, displayName, consent: true });
 const login = async (email, suppliedPassword = password, options) => {
   const response = await call('login', { email, password: suppliedPassword }, options);
@@ -51,7 +51,7 @@ const login = async (email, suppliedPassword = password, options) => {
 const cookieFrom = response => response.headers.get('Set-Cookie').split(';')[0];
 const rowFor = email => db.prepare('SELECT * FROM listener_accounts WHERE email=?').get(email);
 try {
-  await check(await call('config'), 200, { emailVerificationEnabled: true });
+  await check(await call('config'), 200, { emailVerificationEnabled: true, emailVerificationMethod: 'code', emailCodeLength: 6, emailCodeExpiresIn: 600 });
   assert.equal((await db.prepare('PRAGMA table_info(listener_accounts)').all()).length, 9);
   assert.deepEqual(Object.values(await rowFor(legacy[1])), legacy);
   assert.equal(await db.prepare('SELECT * FROM listener_email_status WHERE account_id=?').get(legacy[0]), undefined);
@@ -66,30 +66,30 @@ try {
   await check(reg, 202, { emailVerificationRequired: true, email: 'listener@example.com' });
   assert.equal(reg.headers.has('Set-Cookie'), false); assert.equal(sent.length, 1);
   assert.equal(sent[0].email, 'listener@example.com'); assert.equal(sent[0].name, '夜猫子');
-  const verify = tokenFrom(sent[0]), listener = await rowFor('listener@example.com');
-  const stored = await db.prepare('SELECT * FROM listener_email_tokens WHERE token_hash=?').get(digest(verify));
+  const verify = proofFrom(sent[0]), listener = await rowFor('listener@example.com');
+  const stored = await db.prepare('SELECT * FROM listener_email_codes WHERE account_id=? AND purpose=?').get(listener.id, 'verify');
   assert.equal(stored.account_id, listener.id); assert.equal(stored.purpose, 'verify');
-  assert.ok(stored.expires > stored.created_at); assert.ok(!JSON.stringify(stored).includes(verify));
+  assert.ok(stored.expires > stored.created_at); assert.ok(!Object.values(stored).includes(verify.code));
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM listener_sessions WHERE account_id=?').get(listener.id)).n, 0);
   assert.equal((await db.prepare('SELECT * FROM listener_email_status WHERE account_id=?').get(listener.id)).verification_required, 1);
   await check(await call('login', account(listener.email)), 403, { error: 'EMAIL_NOT_VERIFIED' });
   await check(await call('resend-verification', { email: listener.email }), 202, { ok: true });
   assert.equal(sent.length, 1, 'registration and resend share cooldown');
-  // A fresh handler bypasses memory only: stored token enforces cross-process cooldown.
-  auth = createListenerAuth(db, origin, mailer);
+  // A fresh handler bypasses memory only: stored challenge enforces cross-process cooldown.
+  auth = createListenerAuth(db, origin, mailer, options);
   await check(await call('resend-verification', { email: listener.email }), 202);
   assert.equal(sent.length, 1);
   await check(await call('verify-email', undefined, { method: 'GET' }), 405);
-  await check(await call('verify-email?token=' + verify, undefined), 400);
-  await invalid(await call('verify-email', { token: verify, accountId: legacy[0] }));
-  await invalid(await call('verify-email', { token: verify, email: legacy[1] }));
-  await invalid(await call('reset-password', { token: verify, password: changedPassword }));
-  await invalid(await call('verify-email', { token: '0'.repeat(64) }));
-  await invalid(await call('verify-email', { token: '<invalid>' }));
-  const verified = await call('verify-email', { token: verify });
+  await check(await call('verify-email?code=' + verify.code, undefined), 400);
+  await invalid(await call('verify-email', { ...verify, accountId: legacy[0] }));
+  await invalid(await call('verify-email', { ...verify, email: legacy[1] }));
+  await invalid(await call('reset-password', { ...verify, password: changedPassword }));
+  await invalidLink(await call('verify-email', { token: '0'.repeat(64) }));
+  await invalidLink(await call('verify-email', { token: '<invalid>' }));
+  const verified = await call('verify-email', { ...verify });
   await check(verified, 200, { ok: true }); assert.equal(verified.headers.has('Set-Cookie'), false);
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM listener_sessions WHERE account_id=?').get(listener.id)).n, 0);
-  await invalid(await call('verify-email', { token: verify }));
+  await invalid(await call('verify-email', { ...verify }));
   const signedIn = await login(listener.email), cookie = cookieFrom(signedIn);
   assert.equal((await signedIn.json()).user.emailVerified, true);
   assert.match(signedIn.headers.get('Set-Cookie'), /Secure; HttpOnly; SameSite=Strict/);
@@ -107,20 +107,20 @@ try {
   await check(known, 202, { ok: true }); await check(unknown, 202, { ok: true });
   assert.deepEqual(Object.fromEntries(known.headers), Object.fromEntries(unknown.headers));
   assert.equal(sent.length, 2); assert.equal(sent[1].purpose, 'reset');
-  const reset = tokenFrom(sent[1]);
-  const resetRow = await db.prepare('SELECT * FROM listener_email_tokens WHERE token_hash=?').get(digest(reset));
-  assert.equal(resetRow.expires - resetRow.created_at, 30 * 60000);
+  const reset = proofFrom(sent[1]);
+  const resetRow = await db.prepare('SELECT * FROM listener_email_codes WHERE account_id=? AND purpose=?').get(listener.id, 'reset');
+  assert.equal(resetRow.expires - resetRow.created_at, 10 * 60000);
   for (let i = 0; i < 7; i++) {
     await check(await call('forgot-password', { email: listener.email }), 202, { ok: true });
     await check(await call('forgot-password', { email: 'unknown@example.com' }), 202, { ok: true });
   }
   assert.equal(sent.length, 2, 'cooldown and mailbox rate limiting never disclose existence');
-  await invalid(await call('verify-email', { token: reset }));
-  await invalid(await call('reset-password', { token: reset, accountId: legacy[0], password: changedPassword }));
-  await invalid(await call('reset-password', { token: reset, email: legacy[1], password: changedPassword }));
-  await check(await call('reset-password', { token: reset, password: 'short' }), 400, { error: 'INVALID_PASSWORD' });
-  await check(await call('reset-password', { token: reset, password: changedPassword }), 200, { ok: true });
-  await invalid(await call('reset-password', { token: reset, password }));
+  await invalid(await call('verify-email', { ...reset }));
+  await invalid(await call('reset-password', { ...reset, accountId: legacy[0], password: changedPassword }));
+  await invalid(await call('reset-password', { ...reset, email: legacy[1], password: changedPassword }));
+  await check(await call('reset-password', { ...reset, password: 'short' }), 400, { error: 'INVALID_PASSWORD' });
+  await check(await call('reset-password', { ...reset, password: changedPassword }), 200, { ok: true });
+  await invalid(await call('reset-password', { ...reset, password }));
   await check(await call('session', undefined, { cookie }), 401);
   await check(await call('session', undefined, { headers: { 'X-Blackstone-Client': 'ios', Authorization: 'Bearer ' + nativeData.token } }), 401);
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM listener_sessions WHERE account_id=?').get(listener.id)).n, 0);
@@ -131,38 +131,38 @@ try {
 
   // Expiry, resend replacement, reset proving ownership of a pending account.
   await check(await call('register', account('pending@example.com')), 202);
-  const pending = await rowFor('pending@example.com'), expiredVerify = tokenFrom(sent.at(-1));
-  await db.prepare('UPDATE listener_email_tokens SET expires=?,created_at=? WHERE account_id=?').run(Date.now() - 1, Date.now() - 120000, pending.id);
-  await invalid(await call('verify-email', { token: expiredVerify }));
-  auth = createListenerAuth(db, origin, mailer);
+  const pending = await rowFor('pending@example.com'), expiredVerify = proofFrom(sent.at(-1));
+  await db.prepare('UPDATE listener_email_codes SET expires=?,created_at=? WHERE account_id=?').run(Date.now() - 1, Date.now() - 120000, pending.id);
+  await invalid(await call('verify-email', { ...expiredVerify }));
+  auth = createListenerAuth(db, origin, mailer, options);
   await check(await call('resend-verification', { email: pending.email }), 202);
-  const replacedVerify = tokenFrom(sent.at(-1)); assert.notEqual(replacedVerify, expiredVerify);
-  await invalid(await call('verify-email', { token: expiredVerify }));
+  const replacedVerify = proofFrom(sent.at(-1)); assert.notEqual(replacedVerify.code, expiredVerify.code);
+  await invalid(await call('verify-email', { ...expiredVerify }));
   await check(await call('forgot-password', { email: pending.email }), 202);
-  const expiredReset = tokenFrom(sent.at(-1));
-  await db.prepare('UPDATE listener_email_tokens SET expires=?,created_at=? WHERE token_hash=?').run(Date.now() - 1, Date.now() - 120000, digest(expiredReset));
-  await invalid(await call('reset-password', { token: expiredReset, password: changedPassword }));
-  auth = createListenerAuth(db, origin, mailer);
+  const expiredReset = proofFrom(sent.at(-1));
+  await db.prepare('UPDATE listener_email_codes SET expires=?,created_at=? WHERE account_id=? AND purpose=?').run(Date.now() - 1, Date.now() - 120000, pending.id, 'reset');
+  await invalid(await call('reset-password', { ...expiredReset, password: changedPassword }));
+  auth = createListenerAuth(db, origin, mailer, options);
   await check(await call('forgot-password', { email: pending.email }), 202);
-  const pendingReset = tokenFrom(sent.at(-1));
-  await check(await call('reset-password', { token: pendingReset, password: changedPassword }), 200);
+  const pendingReset = proofFrom(sent.at(-1));
+  await check(await call('reset-password', { ...pendingReset, password: changedPassword }), 200);
   assert.equal((await (await login(pending.email, changedPassword)).json()).user.emailVerified, true);
-  await invalid(await call('verify-email', { token: replacedVerify }));
+  await invalid(await call('verify-email', { ...replacedVerify }));
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM listener_email_tokens WHERE account_id=?').get(pending.id)).n, 0);
 
   // Unexpired resend rotates its purpose only; unknown/verified remain uniform.
   await check(await call('register', account('rotate@example.com')), 202);
-  const rotate = await rowFor('rotate@example.com'), oldVerify = tokenFrom(sent.at(-1));
-  await db.prepare('UPDATE listener_email_tokens SET created_at=? WHERE account_id=?').run(Date.now() - 120000, rotate.id);
-  auth = createListenerAuth(db, origin, mailer);
+  const rotate = await rowFor('rotate@example.com'), oldVerify = proofFrom(sent.at(-1));
+  await db.prepare('UPDATE listener_email_codes SET created_at=? WHERE account_id=?').run(Date.now() - 120000, rotate.id);
+  auth = createListenerAuth(db, origin, mailer, options);
   await check(await call('resend-verification', { email: rotate.email }), 202);
-  const newVerify = tokenFrom(sent.at(-1)); assert.notEqual(newVerify, oldVerify);
-  await invalid(await call('verify-email', { token: oldVerify }));
-  await check(await call('verify-email', { token: newVerify }), 200);
+  const newVerify = proofFrom(sent.at(-1)); assert.notEqual(newVerify.code, oldVerify.code);
+  await invalid(await call('verify-email', { ...oldVerify }));
+  await check(await call('verify-email', { ...newVerify }), 200);
 
   // Feature-off preserves legacy/no-required access; pending accounts stay blocked.
   mailer.enabled = false;
-  await check(await call('config'), 200, { emailVerificationEnabled: false });
+  await check(await call('config'), 200, { emailVerificationEnabled: false, emailVerificationMethod: 'code', emailCodeLength: 6, emailCodeExpiresIn: 600 });
   const disabled = await call('register', account('disabled@example.com'));
   await check(disabled, 201); assert.equal((await disabled.json()).user.emailVerified, false);
   await check(await call('session', undefined, { cookie: cookieFrom(disabled) }), 200);
@@ -181,7 +181,7 @@ try {
 
   // Provider failures have the same forgot response and retain cooldown.
   const failing = { enabled: true, verification: async () => { throw new Error('fixture-provider-error'); }, passwordReset: async () => { throw new Error('fixture-provider-error'); } };
-  auth = createListenerAuth(db, origin, failing);
+  auth = createListenerAuth(db, origin, failing, options);
   const deliveryLogs = [], originalError = console.error;
   console.error = (...args) => deliveryLogs.push(args);
   try {
@@ -191,18 +191,18 @@ try {
   } finally { console.error = originalError; }
   assert.deepEqual(deliveryLogs, [['LISTENER_EMAIL_DELIVERY_FAILED'], ['LISTENER_EMAIL_DELIVERY_FAILED']]);
   await check(await call('login', account('delivery-failure@example.com')), 403);
-  auth = createListenerAuth(db, origin, mailer);
+  auth = createListenerAuth(db, origin, mailer, options);
   for (let i = 0; i < 10; i++) await check(await call('forgot-password', { email: `unknown-${i}@example.com` }, { ip: 'mail-flood' }), 202);
   const limited = await call('forgot-password', { email: legacy[1] }, { ip: 'mail-flood' });
   await check(limited, 429); assert.equal(limited.headers.get('Retry-After'), '900');
   await check(await call('verify-email', { token: '1'.repeat(64) }, { headers: { Origin: 'https://evil.example' } }), 403);
 
   // Restarts preserve legacy and pending distinctions, and old INSERT VALUES works.
-  await db.close(); db = openDatabase(file); auth = createListenerAuth(db, origin, mailer);
+  await db.close(); db = openDatabase(file); auth = createListenerAuth(db, origin, mailer, options);
   assert.equal((await (await login(legacy[1])).json()).user.emailVerified, false);
   assert.deepEqual(Object.values(await rowFor(legacy[1])), legacy);
   await check(await call('login', account('flag-pending@example.com')), 403);
   await db.prepare('INSERT INTO listener_accounts VALUES (?,?,?,?,?,?,?,?,?)').run('rollback-id', 'rollback@example.com', '回滚用户', 'legacy-salt', legacyHash, '', 'stone', 123, 'old');
   assert.equal((await (await login('rollback@example.com')).json()).user.emailVerified, false);
-  console.log('PASS: real SQLite listener handler: flag/config, pending registration, explicit verification, hash-only one-time tokens, expiry/purpose/account checks, resend/cooldown, uniform recovery/provider failures, web/native session revocation, legacy/profile/restart/rollback compatibility, IP/mailbox limits and origin protection.');
+  console.log('PASS: real SQLite listener handler: flag/config, pending registration, explicit verification, HMAC-only one-time codes, expiry/purpose/account checks, resend/cooldown, uniform recovery/provider failures, web/native session revocation, legacy/profile/restart/rollback compatibility, IP/mailbox limits and origin protection.');
 } finally { await db.close(); fs.rmSync(temp, { recursive: true, force: true }); }
