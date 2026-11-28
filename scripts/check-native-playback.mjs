@@ -325,7 +325,7 @@ try {
   const content = await response.json();
   assert.equal(content.episodes.find(e => e.id === episodeId).title, 'Published');
   assert(!JSON.stringify(content).includes('uploads/'));
-  const setup = new URL(app.auth.issueInvite('owner@example.com')).hash.slice('#setup='.length);
+  const setup = new URL(await app.auth.issueInvite('owner@example.com')).hash.slice('#setup='.length);
   response = await app.handle(request('/api/auth/activate', { method: 'POST', headers: { Origin: origin, 'X-Blackstone-Admin': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ token: setup, password: 'test-native-admin-password' }) }));
   assert.equal(response.status, 200);
   response = await app.handle(request('/api/auth/login', { method: 'POST', headers: { Origin: origin, 'X-Blackstone-Admin': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'owner@example.com', password: 'test-native-admin-password' }) }));
@@ -347,5 +347,5 @@ try {
   }
   assert.equal((await app.handle(new Request('https://foreign.example' + sessionPath, { method: 'POST' }))).status, 421);
   console.log('PASS: VPS routing, native HTTP content, genuine admin/browser cookie isolation, existing web denial, private files and host checks.');
-} finally { app?.db.close(); fs.rmSync(temp, { recursive: true, force: true }); }
+} finally { await app?.db.close(); fs.rmSync(temp, { recursive: true, force: true }); }
 console.log('PASS: all native playback checks. No deployment performed.');

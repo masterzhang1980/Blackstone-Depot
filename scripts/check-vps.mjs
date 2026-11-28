@@ -4,8 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApplication } from '../server/vps-server.mjs';
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'blackstone-vps-test-'));
+const mysql = process.env.BLACKSTONE_TEST_MYSQL_CONFIG ? JSON.parse(fs.readFileSync(process.env.BLACKSTONE_TEST_MYSQL_CONFIG, 'utf8')) : undefined;
 const origin='https://radio.example',owner='owner@example.com',password='test-only-password-not-production';
-let app=createApplication({publicRoot:path.resolve('.pages-dist'),storageRoot:temp,origin,ownerEmails:owner,sessionSecret:'test-secret-'.repeat(5)});
+let app=createApplication({publicRoot:path.resolve('.pages-dist'),storageRoot:temp,origin,ownerEmails:owner,mysql,sessionSecret:'test-secret-'.repeat(5)});
 const call=(route,{method='GET',body,cookie='',ip='test',headers={}}={})=>app.handle(new Request(origin+route,{method,headers:{Origin:origin,'X-Blackstone-Admin':'1',...(body?{'Content-Type':'application/json'}:{}),...(cookie?{Cookie:cookie}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})}),ip);
 const post=(route,body,cookie='',ip='test')=>call(route,{method:'POST',body,cookie,ip});
 const login=async(email,pass=password)=>{const r=await post('/api/auth/login',{email,password:pass});assert.equal(r.status,200);const value=r.headers.get('Set-Cookie');assert.match(value,/Secure; HttpOnly; SameSite=Strict/);return value.split(';')[0];};
@@ -15,7 +16,7 @@ try{
   assert.equal((await call('/admin/login')).status,200);
   assert.equal((await call('/.env')).status,404);
   assert.equal((await call('/assets/example.mp3')).status,404);
-  const setup=new URL(app.auth.issueInvite(owner)).hash.slice('#setup='.length);
+  const setup=new URL(await app.auth.issueInvite(owner)).hash.slice('#setup='.length);
   assert.equal((await post('/api/auth/activate',{token:setup,password:'short'})).status,400);
   const results=await Promise.all([post('/api/auth/activate',{token:setup,password}),post('/api/auth/activate',{token:setup,password})]);
   assert.deepEqual(results.map(x=>x.status).sort(),[200,403]);
@@ -54,9 +55,9 @@ try{
   assert.equal((await call('/api/admin/session',{cookie:ownerCookie})).status,401);
   ownerCookie=await login(owner,password+'new');
   await post('/api/auth/logout',{},ownerCookie);assert.equal((await call('/api/admin/session',{cookie:ownerCookie})).status,401);
-  app.db.close();app=createApplication({publicRoot:path.resolve('.pages-dist'),storageRoot:temp,origin,ownerEmails:owner,sessionSecret:'test-secret-'.repeat(5)});
+  await app.db.close();app=createApplication({publicRoot:path.resolve('.pages-dist'),storageRoot:temp,origin,ownerEmails:owner,mysql,sessionSecret:'test-secret-'.repeat(5)});
   ownerCookie=await login(owner,password+'new');assert.equal((await call('/api/admin/session',{cookie:ownerCookie})).status,200);
   for(let i=0;i<20;i++)await post('/api/auth/activate',{token:'invalid',password},'', 'throttle-test');
   assert.equal((await post('/api/auth/login',{email:owner,password},'', 'throttle-test')).status,429);
   console.log('PASS: VPS password login, single-use/replay and concurrent invitation rejection, CSRF, roles, upload, publishing, private audio ranges, suspend/reactivate revocation, password change/logout, durable storage and conditional writes, login throttling.');
-}finally{app.db.close();fs.rmSync(temp,{recursive:true,force:true});}
+}finally{await app.db.close();fs.rmSync(temp,{recursive:true,force:true});}

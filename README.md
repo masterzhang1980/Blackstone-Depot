@@ -1,5 +1,7 @@
 # 黑石电台 V2.4
 
+生产发布版本为 `v1.02`（2026-11-29）：电台已使用 MySQL，数据库实际位于 20GB 数据盘 `/data/mysql`，应用文件存储位于 `/data/blackstone`。迁移与回滚说明见 [MySQL 数据盘部署](docs/deployment/mysql-data-disk.md)。标题中的 V2.4 为历史产品名称，发布版本以 `VERSION` 为准。
+
 ## 分支与版本（2026-11-29）
 
 `main` 对应已核对的线上生产基线；后续更新从 `v1.01` 开始使用独立版本分支，依次为 `v1.02`、`v1.03`。当前分支版本见 `VERSION`，变更见 `CHANGELOG.md`，操作约定见 [版本管理](docs/deployment/versioning.md)。以下内容保留开发历史，生产状态以版本记录和实际服务器为准。
