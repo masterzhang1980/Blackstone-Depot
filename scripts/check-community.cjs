@@ -1,6 +1,9 @@
 // Domain invariants shared by the website and native mini program.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const model=require('../shared/community');
+// The application is ESM, while this shared browser file exposes a CommonJS factory.
+const sharedModule={exports:{}};
+new Function('module','exports',fs.readFileSync(path.join(__dirname,'../shared/community.js'),'utf8'))(sharedModule,sharedModule.exports);
+const model=sharedModule.exports;
 for(const target of ['web','miniprogram/data'])assert.equal(fs.readFileSync(path.join(__dirname,'../',target,'community.js'),'utf8'),fs.readFileSync(path.join(__dirname,'../shared/community.js'),'utf8'));
 const image='data:image/jpeg;base64,/9j/AA==',now=Date.parse('2026-11-24T20:00:00+08:00');
 let posts=model.normalize([{id:'legacy',text:'旧留言\n正文',author:'旧朋友',likes:3,replies:[{author:'另一位',text:'回复还在'}],images:[image,'javascript:alert(1)','data:image/svg+xml;base64,AA==']},{id:'other',channel:'jazz',text:'另一版块',likes:2}]);

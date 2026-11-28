@@ -685,5 +685,19 @@ module.exports = {
   "请选择其他目标版块。": "Choose a different destination board.",
   "目标版块本机存储已满，请先整理帖子。": "The destination board is full on this device. Make space first.",
   "存储空间不足，帖子未移动。": "Storage is full. The topic was not moved.",
-  "帖子及图片、回复已移动到": "Topic, images and replies moved to "
+  "帖子及图片、回复已移动到": "Topic, images and replies moved to ",
+  "注册成功，先完善个人资料吧。你也可以稍后在个人中心修改。": "Account created. Make yourself at home: add your profile now, or return to My account later.",
+  "昵称最多16字，简介最多60字。": "Display name: up to 16 characters. Bio: up to 60.",
+  "资料保存到账号，登录后可在不同设备查看。": "Your profile is saved to your account and available on other devices after login.",
+  "编辑个人资料": "Edit profile",
+  "退出登录": "Log out",
+  "请检查资料：昵称1–16字，简介最多60字，不能包含换行或控制字符。": "Use 1–16 characters for your name and up to 60 for your bio, without line breaks or control characters.",
+  "登录已过期，请重新登录后保存资料。": "Your session has expired. Log in again to save your profile.",
+  "保存中…": "Saving…",
+  "资料已保存。": "Profile saved.",
+  "夜色头像": "Night avatar",
+  "黑石头像": "Blackstone avatar",
+  "回声头像": "Echo avatar",
+  "微光头像": "Dusk avatar",
+  "账号信息跨设备同步；收藏、留言及收听记录仍保存在本机": "Your profile syncs across devices; favorites, posts and listening history remain on this device."
 };

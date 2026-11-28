@@ -1,8 +1,9 @@
 {
-  "version": "v1.02",
-  "status": "deployed",
-  "deployedRelease": "v1.02-mysql-20261129",
+  "version": "v1.03",
+  "status": "release-candidate",
   "productionRelease": "20261128-listener1",
   "baselineVerifiedOn": "2026-11-29",
-  "productionSnapshotSha256": "95a79da6b2042f1e584bd5f090959a1ea2485a9a00a56593221931287e4d3fff"
+  "productionSnapshotSha256": "95a79da6b2042f1e584bd5f090959a1ea2485a9a00a56593221931287e4d3fff",
+  "productionBaseline": "v1.02-mysql-20261129",
+  "targetRelease": "v1.03-profile-20261129"
 }
