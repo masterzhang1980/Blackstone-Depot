@@ -747,5 +747,8 @@ module.exports = {
   "如果此邮箱可用于找回密码，你会收到重设密码邮件。": "If this email is eligible for recovery, you will receive a password reset email.",
   "如果此邮箱需要验证，你会收到验证邮件。": "If this email needs verification, you will receive a verification email.",
   "邮箱验证成功，请使用邮箱和密码登录。": "Email verified. Please log in with your email and password.",
-  "密码已重设，请使用新密码登录。": "Password reset. Please log in with your new password."
+  "密码已重设，请使用新密码登录。": "Password reset. Please log in with your new password.",
+  "正在退出…": "Logging out…",
+  "退出失败，请检查网络后重试。": "Could not log out. Check your connection and try again.",
+  "已退出登录。": "You have been logged out."
 };

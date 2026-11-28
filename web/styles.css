@@ -695,3 +695,8 @@ html[lang=en] .station-key{letter-spacing:0}
 .listener-email-status p,.auth-feedback{overflow-wrap:anywhere}
 .listener-email-flow button:disabled,.listener-email-status button:disabled,#listener-auth-form button:disabled{opacity:.55;cursor:wait}
 .auth-feedback:empty{display:none}
+
+/* v1.05 visible account sign-out */
+.account-logout{min-height:44px;margin-top:24px}
+.profile-editor .account-logout{width:100%}
+.account-logout:disabled{opacity:.55;cursor:wait}
