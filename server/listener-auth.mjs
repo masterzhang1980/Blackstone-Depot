@@ -1,6 +1,7 @@
 import { randomBytes, randomInt, randomUUID, createHash, createHmac, scrypt as rawScrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { json } from './content.js';
+import { normalizeAvatar } from './listener-avatar.mjs';
 
 const scrypt = promisify(rawScrypt), digest = value => createHash('sha256').update(value).digest('hex');
 const cookieName = '__Host-blackstone-account', lifetime = 30 * 86400;
@@ -16,7 +17,7 @@ const publicUser = row => ({ id: row.id, name: row.id, displayName: row.display_
 const accountSelection = 'SELECT a.*, e.verified_at, e.verification_required FROM listener_accounts a LEFT JOIN listener_email_status e ON e.account_id=a.id';
 
 // Listener credentials/sessions cannot authorize any administrator API.
-export function createListenerAuth(db, origin, listenerMailer = { enabled: false }, { codeSecret } = {}) {
+export function createListenerAuth(db, origin, listenerMailer = { enabled: false }, { codeSecret, avatarBucket } = {}) {
   if (new URL(origin).origin !== origin || !origin.startsWith('https://')) throw new Error('Invalid listener origin');
   const hasCodeSecret = typeof codeSecret === 'string' && codeSecret.trim().length >= 32;
   if (listenerMailer.enabled && !hasCodeSecret) throw new Error('Listener email codes require codeSecret of at least 32 characters');
@@ -192,13 +193,13 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
       return json({ ok: true });
     });
   }
-  async function body(request) {
+  async function body(request, maximum = 4096) {
     if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get('Content-Type') || '') || request.headers.has('Content-Encoding')) fail('INVALID_CONTENT_TYPE', 415);
-    if (Number(request.headers.get('Content-Length')) > 4096) fail('REQUEST_TOO_LARGE', 413);
+    if (Number(request.headers.get('Content-Length')) > maximum) fail('REQUEST_TOO_LARGE', 413);
     const reader = request.body?.getReader(); if (!reader) fail('INVALID_REQUEST');
     let size = 0; const chunks = [];
     try { for (;;) { const { done, value } = await reader.read(); if (done) break; size += value.length;
-      if (size > 4096) { await reader.cancel(); fail('REQUEST_TOO_LARGE', 413); } chunks.push(value); }
+      if (size > maximum) { await reader.cancel(); fail('REQUEST_TOO_LARGE', 413); } chunks.push(value); }
     } finally { reader.releaseLock(); }
     let data; try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { fail('INVALID_REQUEST'); }
     if (!data || typeof data !== 'object' || Array.isArray(data)) fail('INVALID_REQUEST'); return data;
@@ -210,22 +211,43 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
     const native = request.headers.get('X-Blackstone-Client') === 'ios' || request.headers.get('X-Blackstone-Client') === 'android';
     try {
       if (url.search) fail('INVALID_REQUEST');
+      // Public immutable image URLs contain 96 random bits; no account IDs or
+      // private storage paths. Only a currently selected avatar can be read.
+      if (/^\/api\/listener\/avatar\/[A-Za-z0-9_-]{16}$/.test(route) && request.method === 'GET') {
+        const token = route.split('/').pop();
+        if (!avatarBucket || !await db.prepare('SELECT id FROM listener_accounts WHERE avatar=? LIMIT 1').get(token)) fail('NOT_FOUND', 404);
+        const image = await avatarBucket.get('avatars/' + token + '.png');
+        if (!image) fail('NOT_FOUND', 404);
+        return new Response(image.body, { headers: { 'Content-Type': 'image/png', 'Content-Length': String(image.size), 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache', 'Content-Security-Policy': "default-src 'none'" } });
+      }
+
       if (source && source !== origin && !(native && ['capacitor://localhost', 'https://localhost'].includes(source))) fail('INVALID_ORIGIN', 403);
       if (!native && (![null, 'same-origin'].includes(request.headers.get('Sec-Fetch-Site')) || request.headers.get('X-Blackstone-Listener') !== '1' || source !== origin && request.method !== 'GET')) fail('INVALID_ORIGIN', 403);
       limit(clients, ip || 'unknown', 100);
       if (route === '/api/listener/config' && request.method === 'GET') return json({ emailVerificationEnabled: Boolean(listenerMailer.enabled), emailVerificationMethod: 'code', emailCodeLength: 6, emailCodeExpiresIn: 600 });
       if (route === '/api/listener/session' && request.method === 'GET') return json({ user: publicUser(await account(request, native)) });
       if (request.method !== 'POST') fail('METHOD_NOT_ALLOWED', 405);
-      const input = await body(request);
+      if (route === '/api/listener/profile') await account(request, native);
+      const input = await body(request, route === '/api/listener/profile' ? 1604096 : 4096);
       if (route === '/api/listener/logout') {
         await db.prepare('DELETE FROM listener_sessions WHERE token=?').run(digest(rawToken(request, native)));
         const result = json({ ok: true }); if (!native) result.headers.set('Set-Cookie', cookie('', 0)); return result;
       }
       if (route === '/api/listener/profile') {
         const row = await account(request, native), name = typeof input.displayName === 'string' ? input.displayName.trim() : row.display_name;
-        const bio = typeof input.bio === 'string' ? input.bio.trim() : row.bio, avatar = input.avatar ?? row.avatar;
-        if (!name || name.length > 16 || bio.length > 60 || /[\u0000-\u001f\u007f]/.test(name + bio) || !['stone', 'night', 'echo', 'dusk'].includes(avatar)) fail('INVALID_PROFILE');
-        await db.prepare('UPDATE listener_accounts SET display_name=?,bio=?,avatar=? WHERE id=?').run(name, bio, avatar, row.id);
+        const bio = typeof input.bio === 'string' ? input.bio.trim() : row.bio; let avatar = input.avatar ?? row.avatar;
+        if (!name || name.length > 16 || bio.length > 60 || /[\u0000-\u001f\u007f]/.test(name + bio) || !(typeof avatar === 'string' && (['stone', 'night', 'echo', 'dusk'].includes(avatar) || avatar === row.avatar))) fail('INVALID_PROFILE');
+        if (input.avatarImage !== undefined) {
+          if (!avatarBucket) fail('SERVICE_UNAVAILABLE', 503);
+          const image = normalizeAvatar(input.avatarImage);
+          avatar = randomBytes(12).toString('base64url');
+          const stored = await avatarBucket.put('avatars/' + avatar + '.png', image, { onlyIf: { etagDoesNotMatch: '*' }, httpMetadata: { contentType: 'image/png' } });
+          if (!stored) fail('SERVICE_UNAVAILABLE', 503);
+        }
+        await db.transaction(async () => {
+          await account(request, native);
+          await db.prepare('UPDATE listener_accounts SET display_name=?,bio=?,avatar=? WHERE id=?').run(name, bio, avatar, row.id);
+        });
         return json({ user: publicUser({ ...row, display_name: name, bio, avatar }) });
       }
       if (route === '/api/listener/forgot-password' || route === '/api/listener/resend-verification') return await emailRequest(input, ip || 'unknown', route.endsWith('/forgot-password') ? 'reset' : 'verify');

@@ -10,7 +10,7 @@ export function openStorage(directory, mysql) {
   const blobDir = path.join(directory, 'blobs');
   fs.mkdirSync(blobDir, { recursive: true, mode: 0o700 });
   const db = openDatabase(path.join(directory, 'private.sqlite'), mysql);
-  const validKey = key => /^(cms\/(state\.json|history\/[0-9a-z.-]+\.json)|uploads\/[0-9a-f-]{36}\.(mp3|jpg|png|webp)|blackstone\/001\.mp3)$/.test(key);
+  const validKey = key => /^(cms\/(state\.json|history\/[0-9a-z.-]+\.json)|avatars\/[A-Za-z0-9_-]{16}\.png|uploads\/[0-9a-f-]{36}\.(mp3|jpg|png|webp)|blackstone\/001\.mp3)$/.test(key);
   const lookup = async key => {
     if (!validKey(key)) throw Object.assign(new Error('Invalid object key'), { status: 404 });
     return await db.prepare('SELECT * FROM objects WHERE `key`=?').get(key);
