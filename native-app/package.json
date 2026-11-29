@@ -10,8 +10,11 @@
     "check:bundle": "node scripts/check-bundle.mjs",
     "check:ui": "node ../scripts/check-native-ui.cjs",
     "android:debug": "sh scripts/android-build.sh assembleDebug",
+    "downloads:package": "node scripts/package-downloads.mjs",
+    "ios:archive": "sh scripts/ios-archive.sh",
     "ios": "cap open ios",
-    "android": "cap open android"
+    "android": "cap open android",
+    "android:release": "sh scripts/android-build.sh assembleRelease && node scripts/sign-android.mjs"
   },
   "dependencies": {
     "@capacitor/android": "8.6.3",
@@ -24,5 +27,7 @@
     "@capacitor/cli": "8.6.3",
     "esbuild": "0.28.2"
   },
-  "engines": {"node": ">=22"}
+  "engines": {
+    "node": ">=22"
+  }
 }

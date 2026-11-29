@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "asOfDate": "2026-11-28",
+  "asOfDate": "2026-11-29",
   "timezone": "Asia/Shanghai",
   "project": "blackstone-radio-app",
-  "scope": "Documentation snapshot of local checks and reported release blockers; not an automated live monitor",
+  "scope": "Local verification snapshot; v1.08 website/Android distribution in preparation; iOS and device acceptance incomplete",
   "overallStatus": "blocked_before_device_acceptance",
   "releaseReady": false,
   "evidencePolicy": {
@@ -58,7 +58,7 @@
         "ios/App/App/Info.plist",
         "android/app/build.gradle"
       ],
-      "limitation": "Source registration/configuration inspected; complete platform compilation and device behavior unverified",
+      "limitation": "Android full debug build/lint passed; iOS SDK build and both physical-device behaviors unverified",
       "iosInstallerFileReferences": {
         "status": "passed_limited",
         "evidence": "scripts/install-native.mjs",
@@ -113,7 +113,8 @@
         "pbxPlutilPassed": true,
         "limitation": "Sync, byte equality and PBX syntax checks only; no platform compilation, signing or physical-device acceptance"
       }
-    }
+    },
+    "iosMinimumOS": "17.0"
   },
   "commands": {
     "workingDirectory": "native-app",
@@ -140,10 +141,10 @@
       "targetSdk": 36,
       "minSdk": 24,
       "wrapper": "scripts/android-build.sh",
-      "licenseStatus": "blocked",
-      "licenseDetail": "Pending user license review/acceptance; no license accepted in this documentation update",
-      "sdkPlatform36Installed": false,
-      "buildToolsInstalled": false,
+      "licenseStatus": "accepted_by_user_authorization",
+      "licenseDetail": "User explicitly approved installation and SDK license acceptance on 2026-11-29",
+      "sdkPlatform36Installed": true,
+      "buildToolsInstalled": true,
       "evidence": [
         "scripts/android-build.sh",
         "android/variables.gradle",
@@ -428,15 +429,15 @@
   ],
   "builds": {
     "androidApk": {
-      "status": "blocked",
-      "successfulArtifact": null,
-      "reason": "SDK license/platform/build-tools pending",
+      "status": "passed",
+      "successfulArtifact": "android/app/build/outputs/apk/debug/app-debug.apk",
+      "reason": null,
       "expectedPathAfterSuccessfulBuild": "android/app/build/outputs/apk/debug/app-debug.apk"
     },
     "androidLint": {
-      "status": "blocked",
+      "status": "passed",
       "command": "sh scripts/android-build.sh :app:lintDebug",
-      "successfulCompletionConfirmed": false
+      "successfulCompletionConfirmed": true
     },
     "iosIpa": {
       "status": "blocked",
@@ -446,6 +447,12 @@
     "storeSignedRelease": {
       "status": "not_run",
       "successfulArtifact": null
+    },
+    "androidRelease": {
+      "status": "in_progress",
+      "command": "pnpm android:release",
+      "signingIdentity": "Private local identity outside the repository; reused for updates",
+      "deviceAccepted": false
     }
   },
   "deployment": {
@@ -454,7 +461,7 @@
     "productionSuccessConfirmed": true,
     "sshAttemptedInThisWork": false,
     "deploymentAttemptedInThisWork": false,
-    "thisWorkScope": "Documentation task only; reported remote activity is recorded separately",
+    "thisWorkScope": "v1.08 introduction/download page being prepared; v1.07 remains production baseline",
     "archive": {
       "status": "reported_uploaded",
       "filename": "blackstone-release-native-20261128.tar.gz",
@@ -613,9 +620,8 @@
     "releaseApproved": false
   },
   "blockers": [
-    "Android SDK license review and SDK platform/build-tools installation",
     "Verify compatible full Xcode for Intel macOS 15.7.2, user-authenticated download/install and license handling, iOS SDK and signing configuration",
-    "Successful APK/IPA builds and build-specific checks",
+    "Successful iOS archive, legitimate signing/export and installation distribution setup",
     "Valid published programme session/audio verification against the activated backend",
     "Formal published episode, metadata and rights evidence",
     "Confirmed iPhone/Android devices and completed device acceptance",
@@ -638,5 +644,17 @@
       "scope": "VM/DOM with native bridge mocks only",
       "vmTestsPassed": 10
     }
+  },
+  "latestUpdate": {
+    "date": "2026-11-29",
+    "productionBaseline": "v1.07-large-email-20261129",
+    "iosMembership": "User confirms not enrolled",
+    "androidDebugBuild": "passed",
+    "androidFullLint": "passed",
+    "nativeAdapterTests": 26,
+    "nativeUiVmTests": 10,
+    "iosLimitedAssertions": 126,
+    "realDeviceAcceptance": false,
+    "websiteDeployment": "pending"
   }
 }

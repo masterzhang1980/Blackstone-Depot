@@ -529,6 +529,7 @@ window.BlackstoneWords = {
   "先听黑石电台": "Listen to Blackstone Radio",
   "当前为本机体验；正式账号登录服务尚未接入。": "This preview uses a local profile, not a live account.",
   "© 2026 BLACKSTONE 黑石 · 页面设计与原创内容": "© 2026 BLACKSTONE · Design and original content",
+  "下载 App": "Get the app",
   "版权与内容说明": "Credits & copyright",
   "法律与隐私": "Legal & privacy",
   "关于黑石": "About Blackstone",

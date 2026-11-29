@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "version": "v1.08",
+  "android": { "available": false, "minimumOS": "7.0" },
+  "ios": { "available": false, "minimumOS": "17.0" }
+}

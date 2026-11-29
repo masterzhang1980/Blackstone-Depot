@@ -708,3 +708,4 @@ html[lang=en] .station-key{letter-spacing:0}
 .listener-email-flow .hint{margin:0;overflow-wrap:anywhere}
 .listener-email-flow input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media(max-width:480px){.listener-code-actions{align-items:stretch;flex-direction:column}.listener-code-actions>button{width:100%}}
+.native-app .app-download-link{display:none}

@@ -62,7 +62,7 @@ async function session(runtime, options = {}) {
     return elements.get(name);
   };
   const main = element('main'), app = element('blackstone-app');
-  app.querySelector = selector => ['#upload-form', '#review-form'].includes(selector) ? null : element(selector);
+  app.querySelector = selector => ['#upload-form', '#review-form', '#listener-code-form'].includes(selector) ? null : element(selector);
   app.querySelectorAll = selector => selector === '[data-action="play"]' ? [element('play-button')] : [];
   let address = new URL('capacitor://localhost/index.html'+(options.hash || ''));
   const location = {
@@ -101,7 +101,13 @@ async function session(runtime, options = {}) {
     fetch: async url => {throw new Error('Unexpected WebView HTTP request: '+url);},
     localStorage: {getItem: key => values[key] ?? null, setItem: (key, value) => {values[key] = value;}},
     setTimeout(callback, delay) {const key = ++nextID; timers.set(key, {callback, at: clock+delay}); return key;},
-    clearTimeout: key => timers.delete(key), setInterval(callback) {interval = callback; return 1;},
+    clearTimeout: key => timers.delete(key), setInterval(callback) {
+      // Playback and email cooldown now have separate interval callbacks.
+      // A later cooldown interval must not replace the playback tick in this harness.
+      const previous = interval;
+      interval = previous ? () => {previous(); callback();} : callback;
+      return ++nextID;
+    },
     scrollTo() {}, addEventListener: (name, callback) => on('window:'+name, callback),
     dispatchEvent(event) {emit('window:'+event.type, event); return true;},
     __nativeTestBridge: {Capacitor: {isNativePlatform: () => true, getPlatform: () => 'android'},
@@ -114,6 +120,10 @@ async function session(runtime, options = {}) {
             if (options.contentGate) await options.contentGate;
             return options.contentFails ? {status: 503} : {status: 200, data: clone(content)};
           }
+          if (url.pathname === '/api/listener/config') return {status: 200, data: {
+            emailVerificationEnabled: true, emailVerificationMethod: 'code', emailCodeLength: 6, emailCodeExpiresIn: 600,
+          }};
+          if (url.pathname === '/api/listener/session') return {status: 200, data: {user: null}};
           assert.equal(url.pathname, '/api/native/radio/session'); assert.equal(request.method, 'POST');
           return {status: 200, data: {url: 'https://blkstone.net/api/native/radio/episode/'+request.data.episodeId,
             authorization: 'mock-native-session', expiresAt: clock+3600000}};

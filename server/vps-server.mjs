@@ -8,6 +8,7 @@ import { createAuth } from './vps-auth.mjs';
 import { createListenerAuth } from './listener-auth.mjs';
 import { createListenerEmail } from './listener-email.mjs';
 import { createNativePlayback } from './native-playback.mjs';
+import { createAppDownloads } from './app-downloads.mjs';
 import { onRequest } from '../functions/_middleware.js';
 import { json, securityHeaders } from './content.js';
 
@@ -18,11 +19,13 @@ export function createApplication({ publicRoot, storageRoot, origin, ownerEmails
   const auth = createAuth(db, env, origin);
   const listeners = createListenerAuth(db, origin, listenerMailer, { codeSecret: sessionSecret });
   const nativePlayback = createNativePlayback({ env, origin });
+  const appDownloads = createAppDownloads(base);
   const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
   function staticResponse(url) {
     let route;
     try { route = decodeURIComponent(url.pathname); } catch { return json({ error: 'Invalid path' }, 400); }
     if (route === '/') route = '/index.html';
+    if (route === '/app' || route === '/app/') route = '/app.html';
     if (route === '/admin' || route === '/admin/') route = '/admin/index.html';
     if (route === '/admin/login') route = '/admin/login.html';
     if (route.split('/').some(part => part.startsWith('.'))) return json({ error: 'Not found' }, 404);
@@ -34,6 +37,7 @@ export function createApplication({ publicRoot, storageRoot, origin, ownerEmails
   async function handle(request, ip = 'local') {
     const url = new URL(request.url);
     if (url.origin !== origin) return json({ error: 'Unknown origin' }, 421);
+    const download = appDownloads(request); if (download) return download;
     const listenerResponse = await listeners.handle(request, ip); if (listenerResponse) return listenerResponse;
     const nativeResponse = await nativePlayback(request, ip); if (nativeResponse) return nativeResponse;
     const authResponse = await auth.handle(request, ip); if (authResponse) return authResponse;

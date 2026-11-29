@@ -1,10 +1,10 @@
 {
-  "version": "v1.07",
-  "status": "release-candidate",
+  "version": "v1.08",
+  "status": "mobile-development",
   "productionRelease": "20261128-listener1",
   "baselineVerifiedOn": "2026-11-29",
   "productionSnapshotSha256": "95a79da6b2042f1e584bd5f090959a1ea2485a9a00a56593221931287e4d3fff",
-  "productionBaseline": "v1.06-codes-20261129",
-  "targetRelease": "v1.07-large-email-20261129",
+  "productionBaseline": "v1.07-large-email-20261129",
+  "targetRelease": "v1.08-mobile-20261129",
   "emailRollout": "large-code-html-templates-approved"
 }

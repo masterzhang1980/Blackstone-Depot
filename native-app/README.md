@@ -1,5 +1,16 @@
 # 黑石电台原生 App
 
+## 2026-11-29 v1.08 最新状态
+
+本节更新优先于下方 2026-11-28 的历史快照。SDK 许可经用户明确授权接受，Android SDK 36、构建工具和设备工具已安装。Android 首次完整 assembleDebug 和 lintDebug 均成功，APK 已生成；正在固定源码后构建专用发布签名的内测包和官网介绍/下载页。两平台真机验收尚未完成，线上暂无正式节目。
+
+iOS 最低系统已设为 17.0。完整 Xcode 缺失，官方 Xcode 下载入口要求本人 Apple 账号登录；用户确认尚未开通开发者会员。目前无 IPA，官网 iOS 安装入口保持未开放。不能把工程、语法检查或未签名 archive 当作可安装 IPA。
+
+官网发布、最终安装包哈希与实际部署提交以 `output/mobile-v1.08/` 发布证据为准。原生包版本仍为 0.1.0，v1.08 为项目发布批次编号。以下保留前次核对内容供追溯，不代表当前生产仍处于旧发布目录。
+
+安卓交付命令（在 native-app 目录）：`pnpm sync`、`pnpm android:release`、`pnpm downloads:package`。发布密钥保存在仓库外 `~/.config/blackstone/android-signing/`，目录权限 0700、密钥/口令文件 0600；需安全备份整个目录，后续更新沿用该身份。密钥与口令不上传官网或 Git。
+
+
 状态日期：2026-11-28，上海时间。iOS / Android 的 Capacitor 8 工程和原生播放接入已生成；服务器 `20261128-native1` 已激活，本轮本机及公网基础检查通过。没有成功构建的 APK / IPA，也没有已确认的手机安装或后台播放验收。正式内容未齐，公网内容接口确认节目等数组为空。
 
 [机器可读验证状态](verification-status.json)记录本地检查、证据范围及阻塞；[手机验收表](device-acceptance.md)用于安装包产生后的实际验收；[发布准备总表](../docs/deployment/app-release-readiness.md)还包括账号、内容和运营要求。修改代码后需重跑相关检查，不能仅依据旧状态标记通过。
