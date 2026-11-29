@@ -771,5 +771,12 @@ window.BlackstoneWords = {
   "未收到验证码？请检查垃圾邮件，60 秒后可重新获取。": "No code? Check your spam folder. You can resend after 60 seconds.",
   "返回注册": "Back to registration",
   "如果此邮箱可用于找回密码，你会收到 6 位数字验证码。": "If this email is eligible for recovery, you will receive a 6-digit code.",
-  "如果此邮箱需要验证，你会收到 6 位数字验证码。": "If this email needs verification, you will receive a 6-digit code."
+  "如果此邮箱需要验证，你会收到 6 位数字验证码。": "If this email needs verification, you will receive a 6-digit code.",
+  "购物车": "Shopping cart",
+  "购物车正在准备中": "Your shopping cart is coming soon",
+  "你可以先逛逛黑石商店，查看商品与购买方式。": "Explore the Blackstone Store for products and ways to buy.",
+  "逛逛黑石商店 ↗": "Explore the store ↗",
+  "← 返回个人中心": "← Back to my account",
+  "我们都是宇宙中的音乐尘埃": "We are all musical stardust in the universe",
+  "黑石精选频道": "Blackstone Select Channel"
 };
