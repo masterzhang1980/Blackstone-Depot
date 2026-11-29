@@ -509,7 +509,7 @@ window.BlackstoneWords = {
   "原生微信小程序源码已另附，需导入微信开发者工具预览。": "Open the native project in WeChat DevTools to preview it.",
   "打开完整版网页": "Open desktop site",
   "黑石手机端交互预览": "Blackstone mobile preview",
-  "黑石精选": "Picks",
+  "黑石精选": "Select",
   "爵士": "Jazz",
   "电子嘻哈": "Beats",
   "复古流行": "Retro",
@@ -813,5 +813,5 @@ window.BlackstoneWords = {
   "逛逛黑石商店 ↗": "Explore the store ↗",
   "← 返回个人中心": "← Back to my account",
   "我们都是宇宙中的音乐尘埃": "We are all musical stardust in the universe",
-  "黑石精选频道": "Blackstone Select Channel"
+  "黑石精选频道": "Blackstone Select"
 };
