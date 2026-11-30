@@ -1080,30 +1080,6 @@
       "reserveIds": [],
       "currentEpisodeId": "001",
       "cover": "blackstone-covers/channel-instrumental.png"
-    },
-    {
-      "id": "reading",
-      "name": "读书频道",
-      "en": "READING AFTER DARK",
-      "number": "06",
-      "mood": "听文字经过夜晚",
-      "title": "夜读片刻",
-      "description": "夜深了，还有些文字愿意陪你醒着。听一段故事，或一句恰好说中心事的话，不急着翻到结尾。首期朗读正在准备。",
-      "color": "#9eafc5",
-      "face": "#28303b",
-      "paper": "#dce3ec",
-      "ink": "#344457",
-      "bg": "#181e27",
-      "line": "#435269",
-      "mobileOnly": true,
-      "episode": "第001期",
-      "status": "筹备中 · 音频未接入",
-      "tracks": [],
-      "picks": [],
-      "episodes": [],
-      "reserveIds": [],
-      "currentEpisodeId": "001",
-      "cover": "blackstone-covers/channel-reading.png"
     }
   ]
 };});

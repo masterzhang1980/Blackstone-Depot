@@ -16,7 +16,7 @@ export function installListeningDock({audio,episode,english,togglePlayback}) {
     if(audio.ended||!audio.src)started=false;
     bar.hidden=!started||!row||location.hash.startsWith('#radio');
     document.documentElement.classList.toggle('native-has-dock',!bar.hidden);
-    const names={blackstone:['黑石精选','Select'],jazz:['爵士','Jazz'],hiphop:['电子嘻哈','Electronic / Hip-hop'],retro:['复古流行','Retro'],instrumental:['纯音乐','Instrumental'],reading:['读书','Reading']};
+    const names={blackstone:['黑石精选','Select'],jazz:['爵士','Jazz'],hiphop:['电子嘻哈','Electronic / Hip-hop'],retro:['复古流行','Retro'],instrumental:['纯音乐','Instrumental']};
     const station=names[row?.channel]?.[en?1:0]||(en?'Blackstone':'黑石电台');
     const label=row?(en?station+' · Episode '+row.number:station+' · 第'+row.number+'期'):(en?'Now playing':'正在播放');
     title.textContent=label;sheet.querySelector('h2').textContent=label;

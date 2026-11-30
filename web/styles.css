@@ -497,7 +497,7 @@ dialog{color:var(--text);background:var(--bg);border:1px solid var(--line);borde
 .phone-preview .frequency-caption{display:none}
 .phone-preview .receiver .frequency-track{margin-top:0}
 
-/* Six mobile channel entries fit together, starting with the main station. */
+/* Five music channel entries fit together, starting with the main station. */
 .phone-preview .channel-selection .station-keys{display:flex;justify-content:space-between;gap:0;overflow:visible}
 .phone-preview .channel-selection .channel-key-group{flex:0 0 auto;min-width:0}
 .phone-preview .channel-selection .station-key{padding:8px 5px;min-width:44px;min-height:44px;font-size:clamp(10.5px,3vw,12px);letter-spacing:0}
@@ -653,7 +653,8 @@ html[lang=en] .station-key{letter-spacing:0}
 .phone-preview .mini-bottom-nav>[data-bottom-page=community] img{width:22px;height:22px}
 @media(max-width:760px){
  .board-nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:0 0 26px;padding:0;overflow:visible}
- .board-nav a{grid-column:span 2;justify-content:center;min-width:0;min-height:44px;box-sizing:border-box;padding:10px 6px;font-size:12px;line-height:1.6;white-space:normal;text-align:center}
+ .board-nav a{grid-column:span 3;justify-content:center;min-width:0;min-height:44px;box-sizing:border-box;padding:10px 6px;font-size:12px;line-height:1.6;white-space:normal;text-align:center}
+ .board-nav a:first-child{grid-column:1 / -1}
  .board-nav a.board-special{grid-column:span 3;min-height:48px;margin-top:4px;background:#ffffff03}
  .board-nav a.events-board{padding:10px 6px;color:#b6afa5}
  .board-nav a.selected{background:#ed75200c;border-color:#b57442;color:#ffad72}

@@ -2,7 +2,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const names = {blackstone:'黑石精选',jazz:'爵士',hiphop:'电子嘻哈',retro:'复古流行',instrumental:'纯音乐',reading:'读书'};
+  const names = {blackstone:'黑石精选',jazz:'爵士',hiphop:'电子嘻哈',retro:'复古流行',instrumental:'纯音乐'};
   const roles = {administrator:'管理员',editor:'节目编辑',store_manager:'商店管理',moderator:'版主',creator:'创作者',listener:'听众'};
   let session, data = {episodes:[],products:[],users:[],audit:[],revision:null}, view = 'overview', editing = null, busy = false;
   let uploads = {}, uploading = 0, search = '';

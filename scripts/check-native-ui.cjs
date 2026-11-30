@@ -162,6 +162,20 @@ async function session(runtime, options = {}) {
 (async () => {
   const runtime = await bundleRuntime();
   const check = (name, run) => test(name, {timeout: 3000}, run);
+  await check('retired reading links fall back to Select and never expose a reading board', async () => {
+    const app = await session(runtime, {hash: '#radio?channel=reading', content: {episodes: [], managedChannels: []}});
+    assert.equal(app.channel(), 'blackstone');
+    assert.equal(app.catalog.channels.length, 5);
+    assert.doesNotMatch(app.html(), /读书|READING AFTER DARK|data-id="reading"/);
+    app.route('#radio?channel=jazz'); await app.settle();
+    app.route('#radio?channel=reading'); await app.settle();
+    assert.equal(app.channel(), 'blackstone');
+    app.route('#community?channel=jazz'); await app.settle();
+    app.route('#community?channel=reading'); await app.settle();
+    assert.match(app.html(), /aria-current="page"[^>]*><span>黑石精选/);
+    assert.doesNotMatch(app.html(), /channel=reading|读书/);
+    assert.equal((app.html().match(/class="[^"]*board-moderator"/g) || []).length, 7);
+  });
   await check('cold startup adopts a playing older episode without native writes or browser checkpoints', async () => {
     const oldCheckpoint = JSON.stringify({'guest:blackstone:001': {position: 9, fingerprint: id+':published'}});
     const app = await session(runtime, {state: live(), saved: {'blackstone-v2-playback-positions': oldCheckpoint,

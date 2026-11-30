@@ -1,6 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from './vendor/jose/dist/webapi/index.js';
 
-export const CHANNELS = ['blackstone', 'jazz', 'hiphop', 'retro', 'instrumental', 'reading'];
+export const CHANNELS = ['blackstone', 'jazz', 'hiphop', 'retro', 'instrumental'];
 const stateKey = 'cms/state.json';
 export const ROLE_PERMISSIONS = {
   administrator: ['episodes', 'products', 'users', 'audit'],
@@ -172,9 +172,9 @@ export async function upload(request, env, actor) {
 export function publicData(data, env) {
   const image = key => key ? `/api/content/image/${key.split('/')[1]}` : '';
   return {
-    episodes: data.episodes.filter(r => r.published).map(r => { const p = r.published; return { id: r.id, channel: p.channel, number: p.number, title: p.title, titleEn: p.titleEn, description: p.description, descriptionEn: p.descriptionEn, host: p.host, hostEn: p.hostEn, cover: image(p.coverKey), audio: `/api/radio/episode/${r.id}`, fingerprint: r.id + ':' + p.publishedAt, publishedAt: p.publishedAt }; }),
+    episodes: data.episodes.filter(r => r.published && CHANNELS.includes(r.published.channel)).map(r => { const p = r.published; return { id: r.id, channel: p.channel, number: p.number, title: p.title, titleEn: p.titleEn, description: p.description, descriptionEn: p.descriptionEn, host: p.host, hostEn: p.hostEn, cover: image(p.coverKey), audio: `/api/radio/episode/${r.id}`, fingerprint: r.id + ':' + p.publishedAt, publishedAt: p.publishedAt }; }),
     // A managed, unpublished channel must not fall back to the old public sample.
-    managedChannels: [...new Set(data.episodes.filter(r => r.wasPublished || r.published).map(r => r.draft.channel))],
+    managedChannels: [...new Set(data.episodes.filter(r => r.wasPublished || r.published).map(r => r.draft.channel).filter(channel => CHANNELS.includes(channel)))],
     products: data.products.filter(r => r.published).map(r => { const p = r.published; let checkout = ''; try { checkout = checkoutURL(p.checkoutUrl, env); } catch {} return { id: r.id, title: p.title, titleEn: p.titleEn, description: p.description, descriptionEn: p.descriptionEn, type: p.type, price: p.price, currency: p.currency, availability: p.availability, fulfillment: p.fulfillment, fulfillmentEn: p.fulfillmentEn, cover: image(p.coverKey), checkoutUrl: p.availability === 'available' ? checkout : '' }; }),
   };
 }

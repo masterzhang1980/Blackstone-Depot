@@ -1,6 +1,6 @@
 /* Shared local community model. Publishing permissions require a production server. */
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.BlackstoneCommunity=factory();})(typeof window!=='undefined'?window:this,function(){
- const channelIds=['blackstone','jazz','hiphop','retro','instrumental','reading'];
+ const channelIds=['blackstone','jazz','hiphop','retro','instrumental'];
  const boards=[...channelIds,'collection','events'];
  const imageOK=src=>typeof src==='string'&&src.length<=320000&&/^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(src);
  const ticketURL=value=>typeof value==='string'&&/^https?:\/\/[a-zA-Z0-9.-]+(?::[0-9]{1,5})?(?:[/?#][^\s<>"'\\]*)?$/.test(value)?value:'';

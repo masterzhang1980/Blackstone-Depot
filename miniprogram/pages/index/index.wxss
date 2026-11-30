@@ -379,6 +379,7 @@
 .forum-player-toggle{width:68rpx;height:68rpx;min-height:68rpx;margin:0;padding:0;border:1rpx solid #74624f;border-radius:50%;background:#ff6b1a;color:#191b1b;font-size:25rpx;line-height:68rpx}
 .forum-board-grid{width:100%;margin:30rpx 0 48rpx}
 .forum-board-grid .forum-board-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16rpx;padding:0}
-.forum-board-grid .forum-board-tabs button{grid-column:span 2;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-width:0;min-height:88rpx;padding:20rpx 12rpx;font-size:24rpx;line-height:1.6;white-space:normal;text-align:center}
+.forum-board-grid .forum-board-tabs button{grid-column:span 3;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-width:0;min-height:88rpx;padding:20rpx 12rpx;font-size:24rpx;line-height:1.6;white-space:normal;text-align:center}
+.forum-board-grid .forum-board-tabs button:first-child{grid-column:1 / -1}
 .forum-board-grid .forum-board-tabs .board-special{grid-column:span 3;min-height:96rpx;margin-top:8rpx;background:#ffffff03}
 .forum-board-grid .forum-board-tabs .selected{color:#ffad72;border-color:#b57442;background:#ed75200c}
