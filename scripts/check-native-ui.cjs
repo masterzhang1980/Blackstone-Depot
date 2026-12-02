@@ -28,7 +28,7 @@ async function bundleRuntime() {
       builder.onResolve({filter: /^@capacitor\/(core|app|share)$/}, args => ({path: args.path, namespace: 'bridge'}));
       builder.onLoad({filter: /.*/, namespace: 'bridge'}, args => ({contents:
         args.path === '@capacitor/core'
-          ? 'export const {Capacitor,CapacitorHttp,registerPlugin}=globalThis.__nativeTestBridge;'
+          ? 'export const {Capacitor,CapacitorHttp,registerPlugin,SystemBars}=globalThis.__nativeTestBridge;'
           : args.path === '@capacitor/app'
             ? 'export const {App}=globalThis.__nativeTestBridge;'
             : 'export const {Share}=globalThis.__nativeTestBridge;'}));
@@ -38,7 +38,7 @@ async function bundleRuntime() {
 
 async function session(runtime, options = {}) {
   // Minimal session harness copied from check-web-playback.cjs; each VM owns its catalog/DOM.
-  const elements = new Map(), listeners = new Map(), calls = [], requests = [], children = [];
+  const elements = new Map(), listeners = new Map(), calls = [], requests = [], children = [], systemBars = [];
   const values = {...options.saved}, timers = new Map();
   let nextID = 0, interval, clock = now, nativeListener;
   let state = options.state ? clone(options.state) : {episodeId: '', position: 0, duration: 0, paused: true, loaded: false, sleepDeadline: 0};
@@ -128,7 +128,7 @@ async function session(runtime, options = {}) {
           return {status: 200, data: {url: 'https://blkstone.net/api/native/radio/episode/'+request.data.episodeId,
             authorization: 'mock-native-session', expiresAt: clock+3600000}};
         }, async get() {throw new Error('Fixtures have no remote cover art');},
-      }, App: {addListener(name, callback) {on('native:'+name, callback);}, minimizeApp() {}}, Share: {async share() {}},
+      }, SystemBars: {async hide() {systemBars.push('hidden');}}, App: {addListener(name, callback) {on('native:'+name, callback);}, minimizeApp() {}}, Share: {async share() {}},
     },
   });
   context.window = context;
@@ -144,7 +144,7 @@ async function session(runtime, options = {}) {
     for (let i = 0; i < 20 && !interval; i++) await turn();
     assert.ok(interval, 'app startup must reach routing and playback tick'); await settle();
   };
-  const result = {calls, requests, values, audio: context.BlackstoneNative.audio, catalog: context.BlackstoneCatalog,
+  const result = {calls, requests, values, systemBars, audio: context.BlackstoneNative.audio, catalog: context.BlackstoneCatalog,
     nativeState: () => state, html: () => main.innerHTML, hash: () => location.hash,
     page: () => app.dataset.page, channel: () => app.dataset.channel, ready, settle,
     mutations: () => calls.filter(([name]) => name !== 'getState'),
@@ -162,6 +162,19 @@ async function session(runtime, options = {}) {
 (async () => {
   const runtime = await bundleRuntime();
   const check = (name, run) => test(name, {timeout: 3000}, run);
+  await check('fullscreen is applied before routing and restored on foreground on every app page', async () => {
+    const app = await session(runtime, {state: live()});
+    assert.deepEqual(app.systemBars, ['hidden']);
+    for (const page of ['home', 'radio', 'community', 'store', 'account', 'messages', 'publish', 'cart', 'legal', 'about']) {
+      app.route('#'+page); await app.settle();
+      assert.equal(app.page(), page);
+      const beforeForeground = clone(app.mutations());
+      app.foreground(); await app.settle();
+      assert.equal(app.systemBars.at(-1), 'hidden');
+      assert.deepEqual(app.mutations(), beforeForeground, 'restoring fullscreen must preserve playback');
+    }
+    assert.equal(app.systemBars.length, 11);
+  });
   await check('retired reading links fall back to Select and never expose a reading board', async () => {
     const app = await session(runtime, {hash: '#radio?channel=reading', content: {episodes: [], managedChannels: []}});
     assert.equal(app.channel(), 'blackstone');

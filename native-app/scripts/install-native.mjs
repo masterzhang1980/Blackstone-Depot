@@ -7,11 +7,12 @@ import {execFileSync} from 'node:child_process';
 const root=fileURLToPath(new URL('../',import.meta.url)),r=file=>path.join(root,file);
 const require=createRequire(import.meta.url),cliRequire=createRequire(require.resolve('@capacitor/cli/package.json'));
 const xcode=cliRequire('xcode');
+const appVersion=JSON.parse(await fs.readFile(r('package.json'),'utf8')).version;
 // Source-set references keep the Android implementation single and reviewable.
 const gradle=r('android/app/build.gradle');let android=await fs.readFile(gradle,'utf8');
 const include="apply from: '../../android-support/integration/blackstone-player.gradle'";
 if(!android.includes(include))android+='\n'+include+'\n';
-android=android.replace('versionName "1.0"','versionName "0.1.0"');
+android=android.replace(/versionName "[^"]+"/,`versionName "${appVersion}"`);
 await fs.writeFile(gradle,android);
 await fs.copyFile(r('android-support/integration/MainActivity.java.snippet'),r('android/app/src/main/java/net/blkstone/radio/MainActivity.java'));
 const appDir=r('ios/App/App'),sources=r('plugins/blackstone-player/ios/Sources/BlackstonePlayerPlugin');
@@ -33,7 +34,7 @@ for(const [id,file] of Object.entries(project.pbxFileReferenceSection()))if(!id.
   for(const key of Object.keys(file))if(file[key]===undefined||file[key]==='undefined')delete file[key];
   if(String(file.path||'').includes('PrivacyInfo.xcprivacy'))file.lastKnownFileType='text.xml';
 }
-for(const [id,config] of Object.entries(project.pbxXCBuildConfigurationSection()))if(!id.endsWith('_comment')&&config.buildSettings?.MARKETING_VERSION)config.buildSettings.MARKETING_VERSION='0.1.0';
+for(const [id,config] of Object.entries(project.pbxXCBuildConfigurationSection()))if(!id.endsWith('_comment')&&config.buildSettings?.MARKETING_VERSION)config.buildSettings.MARKETING_VERSION=appVersion;
 await fs.writeFile(projectPath,project.writeSync());
 // Use standard XML/plist parsers rather than fragile text substitutions.
 execFileSync('/usr/bin/python3',['-c',String.raw`
@@ -49,6 +50,6 @@ for child in support:
    if not any(old.tag==item.tag and old.get(a+'name')==item.get(a+'name') for old in app):app.append(copy.deepcopy(item))
  elif not any(old.tag==child.tag and old.get(a+'name')==child.get(a+'name') for old in manifest):manifest.insert(0,copy.deepcopy(child))
 tree.write(dest,encoding='utf-8',xml_declaration=True)
-dest=root/'ios/App/App/Info.plist';data=plistlib.loads(dest.read_bytes());data['UIBackgroundModes']=['audio'];data['CFBundleLocalizations']=['zh-Hans','en'];data['CFBundleDevelopmentRegion']='en';dest.write_bytes(plistlib.dumps(data,sort_keys=False))
+dest=root/'ios/App/App/Info.plist';data=plistlib.loads(dest.read_bytes());data['UIStatusBarHidden']=True;data['UIBackgroundModes']=['audio'];data['CFBundleLocalizations']=['zh-Hans','en'];data['CFBundleDevelopmentRegion']='en';dest.write_bytes(plistlib.dumps(data,sort_keys=False))
 `,root],{stdio:'inherit'});
 console.log('Installed native background playback, platform registration, permissions and iOS privacy manifest.');

@@ -17,7 +17,7 @@
  }
  captureEmailLink();
  const catalog=window.BlackstoneCatalog;
- const episodeNotes=window.BlackstoneEpisodeNotes||{},miniPreview=new URLSearchParams(location.search).get('preview')==='mini';
+ const episodeNotes=window.BlackstoneEpisodeNotes||{},miniPreview=new URLSearchParams(location.search).get('preview')==='mini'||!!window.BlackstoneNative||!!window.matchMedia?.('(max-width:700px), (max-width:1200px) and (pointer:coarse)').matches;
  const availableChannels=catalog.channels;
  const stationShortName=c=>c.name.replace(/频道$/,'');
  const root=document.getElementById('blackstone-app'),main=document.getElementById('main');
@@ -215,13 +215,28 @@
   else content='<div class="messages-empty">'+accountIcon('chat-circle-dots')+'<h2>暂时没有新消息</h2><p>节目更新、黑石的来信，会出现在这里。</p></div>';
   return pageShell('BLACKSTONE / 消息','消息','',content+(!messageFeed.connected?'<p class="hint message-service-note">站内消息后台待接入。</p>':''));
  }
+ function leaveFocusFullscreen(){
+  if((document.fullscreenElement||document.webkitFullscreenElement)!==root)return;
+  const exit=document.exitFullscreen||document.webkitExitFullscreen;
+  try{Promise.resolve(exit?.call(document)).catch(()=>{});}catch{}
+ }
  function toggleSimpleMode(){
   if(!miniPreview)return;
-  if(state.simpleMode){state.simpleMode=false;render();return;}
+  if(state.simpleMode){state.simpleMode=false;leaveFocusFullscreen();render();$('.mini-bottom-nav [data-action="simple-mode"]')?.focus?.();return;}
   if(channelLocked()){authRequired('radio?channel='+current().id);return;}
   state.simpleMode=true;state.mobileArchive=null;
+  // Keep this call inside the user's click; unsupported browsers retain the focus layout.
+  if(!native){const enter=root.requestFullscreen||root.webkitRequestFullscreen;try{Promise.resolve(enter?.call(root,{navigationUI:'hide'})).catch(()=>{});}catch{}}
   if(state.page==='radio'){render();window.scrollTo({top:0,behavior:'instant'});}else location.hash='radio?channel='+current().id;
+  $('.simple-exit')?.focus?.({preventScroll:true});
  }
+ function focusFullscreenChanged(){
+  const active=(document.fullscreenElement||document.webkitFullscreenElement)===root;
+  if(active&&!state.simpleMode){leaveFocusFullscreen();return;}
+  // Rotation and browser controls can leave fullscreen; retain the listening layout.
+ }
+ document.addEventListener('fullscreenchange',focusFullscreenChanged);
+ document.addEventListener('webkitfullscreenchange',focusFullscreenChanged);
  function home(){return `<section class="brand-splash" aria-label="黑石电台品牌开场"><img class="splash-sky" src="assets/splash-night-sky.png" alt="" aria-hidden="true"><div class="splash-enter"><div class="splash-identity"><img src="assets/brand-tile-v4.svg" class="splash-stone" alt="一块巨大的近圆形黑石，旁边站着一个微小人影"><strong>黑石电台</strong><small>BLACKSTONE RADIO</small><div class="splash-message"><h1>就知道你睡不着</h1></div></div></div></section>`;}
  function creatorModule(){const list=drafts.filter(d=>d.channel===current().id&&d.creator===state.user?.name);if(!list.length)return '';return `<section class="creator-module" aria-label="创作者节目">${list.map(d=>`<article class="creator-draft"><span class="creator-account">@${escape(d.creator===state.user?.id?listenerName():d.creator)}</span><h3>${draftField(d,'title')}</h3><p class="hint">${draftField(d,'description')}</p><small>本机草稿 · 音频未上传 · 尚未公开</small></article>`).join('')}</section>`;}
  function mobileRadio(){const c=current(),stationName=c.id==='blackstone'?(english()?'Select':'黑石精选频道'):c.name;return `
@@ -463,7 +478,7 @@
   const moderatorLocale = !miniPreview && c.id === 'blackstone'
    ? ` data-original="${escape(moderator)}" data-en="Noir"`
    : '';
-  return `<div class="forum-preview-heading"><p class="forum-signature"><span class="forum-board-title">${escape(name)}</span><span class="forum-signature-divider">-</span><span class="forum-moderator">版主：<span translate="no"${moderatorLocale}>${escape(moderator)}</span></span></p><a class="forum-entry" href="${boardHref(c.id)}">进入版块 ↗</a></div><section class="forum-preview">${list.length?list.map(topicRow).join(''):'<p class="empty-state">这里还很安静。听到什么，想起什么，都可以聊聊。</p>'}</section>`;}
+  return `<div class="forum-preview-heading"><p class="forum-signature"><span class="forum-board-title">${escape(name)}</span><span class="forum-signature-divider">-</span><span class="forum-moderator">版主：<span translate="no"${moderatorLocale}>${escape(moderator)}</span></span></p><a class="forum-entry" href="${boardHref(c.id)}">进入社区 ↗</a></div><section class="forum-preview">${list.length?list.map(topicRow).join(''):'<p class="empty-state">这里还很安静。听到什么，想起什么，都可以聊聊。</p>'}</section>`;}
  function topicComposer(admin=false){const d=forumDraft(),isEvent=state.communityChannel==='events';if(isEvent&&!admin)return '';if(!state.user)return `<p class="hint"><a href="#account" data-return="${escape(location.hash.slice(1))}">登录 / 注册</a>后，可以发帖和回复。</p>`;return `<form id="topic-form" class="form-stack" data-board="${state.communityChannel}"><h2>${isEvent?'发布演出信息':'写一篇帖子'}</h2><label class="field">${isEvent?'演出名称':'标题'}<input name="title" maxlength="60" required value="${escape(d.title)}" placeholder="${isEvent?'哪一场，值得出门？':'给这段话起个名字'}"></label>${isEvent?`<div class="event-fields"><label class="field">演出时间（北京时间）<input type="datetime-local" name="when" required value="${escape(d.when)}"></label><label class="field">城市与场地<input name="venue" maxlength="120" required value="${escape(d.venue)}"></label><label class="field">演出阵容<input name="lineup" maxlength="200" required value="${escape(d.lineup)}"></label><label class="field">购票链接（选填）<input name="ticket" type="url" value="${escape(d.ticket)}" maxlength="1000" placeholder="https://"></label></div>`:''}<label class="field">${isEvent?'演出介绍':'正文'}<textarea name="text" maxlength="3000" rows="6" required placeholder="${isEvent?'写下演出介绍、入场须知或推荐理由。':'可以是听歌感受、唱片发现，或者一段现场记忆。'}">${escape(d.text)}</textarea></label>${imageGrid(d.images,true)}<div class="composer-tools"><label class="image-picker line-button">＋ 添加图片 <small>${d.images.length}/3</small><input id="topic-images" type="file" multiple accept="image/jpeg,image/png,image/webp" ${state.imageBusy||d.images.length>=3?'disabled':''}></label><span class="hint">JPG / PNG / WebP · 每张不超过 6MB</span></div><div class="button-row"><button class="primary-button" type="submit" ${state.imageBusy?'disabled':''}>${state.imageBusy?'图片处理中…':isEvent?'保存演出信息':'发布帖子'} ↗</button><button class="quiet-button" type="button" data-action="forum-compose">收起</button></div></form>`;}
  function thread(post){return `<a class="quiet-button" href="${boardHref(post.channel)}">← 返回版块</a><article class="forum-thread" data-post-id="${escape(post.id)}"><div class="post-meta">${post.pinnedAt?'<span class="pinned-label">热帖置顶</span>':''}<span translate="no">@${escape(authorName(post))} · ${escape(post.date)}</span></div><h2 translate="no">${escape(post.title)}</h2>${eventDetails(post)}<p class="thread-body" translate="no">${escape(post.text)}</p>${imageGrid(post.images)}<div class="post-actions"><button class="quiet-button" type="button" data-like="${escape(post.id)}" aria-pressed="${post.liked}">${post.liked?'♥':'♡'} ${post.likes}</button>${post.author===state.user?.name&&post.channel!=='events'?`<button class="quiet-button" type="button" data-delete="${escape(post.id)}">删除我的帖子</button>`:''}<button class="quiet-button" type="button" data-report="${escape(post.id)}">举报</button></div></article>${post.channel==='events'?'':`<section class="thread-replies"><h2>${post.replies.length} 条回复</h2>${post.replies.length?post.replies.map(r=>`<article class="reply"><strong translate="no">@${escape(authorName(r))}</strong><p translate="no">${escape(r.text)}</p></article>`).join(''):'<p class="hint">还没有回复，说说你听到的。</p>'}${state.user?`<form class="reply-form" data-post="${escape(post.id)}"><label class="field">回复<textarea name="text" maxlength="300" required rows="3" placeholder="认真回应，也认真听。">${escape(state.replyDrafts[post.id]||'')}</textarea></label><button class="line-button" type="submit">发送回复 ↗</button></form>`:`<a class="line-button" href="#account" data-return="community?channel=${post.channel}&post=${encodeURIComponent(post.id)}">登录后回复 ↗</a>`}</section>`}`;}
 
@@ -481,6 +496,7 @@
   const navOffset=$('#mobile-channel-scroll')?.scrollLeft||0;
   root.dataset.page=state.page;root.dataset.channel=state.page==='home'?'blackstone':current().id;
   root.classList.remove('has-player');root.classList.toggle('is-simple',miniPreview&&state.page==='radio'&&state.simpleMode&&!channelLocked());
+  if(!root.classList.contains('is-simple'))leaveFocusFullscreen();
   main.innerHTML=({home,radio,book,account,publish,store,cart,legal,stats,about,messages,community,'community-admin':communityAdmin}[state.page]||home)();header();updateDock();
   syncLanguage();restoreEmailDraft();
   const nav=$('#mobile-channel-scroll');if(nav)nav.scrollLeft=navOffset;
@@ -720,7 +736,7 @@
  root.addEventListener('input',event=>{if(['listener-auth-form','listener-email-form','listener-code-form'].includes(event.target.form?.id)&&!state.authBusy){const field=event.target.name;if(field==='email')changeAuthEmail(event.target.value);if(event.target.form.id==='listener-code-form'&&['code','password','confirmPassword'].includes(field))emailDraft[field]=event.target.value;if(field==='displayName')state.authDisplayName=event.target.value;if(field==='consent')state.authConsent=event.target.checked;}const t=event.target;if(t.closest('#topic-form')&&['title','text','when','venue','lineup','ticket'].includes(t.name))forumDraft()[t.name]=t.value;const reply=t.closest('.reply-form');if(reply)state.replyDrafts[reply.dataset.post]=t.value;});
  document.addEventListener('click',event=>{if(!event.target.closest('.episode-menu'))root.querySelectorAll('.episode-menu').forEach(d=>d.open=false);});
  root.addEventListener('keydown',event=>{if(event.target.matches?.('[data-action=publication-kind]')&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();state.publicationKind=event.key==='Home'?'text':event.key==='End'?'radio':state.publicationKind==='text'?'radio':'text';state.editingProgram=null;render();$('#publication-'+state.publicationKind)?.focus();}});
- document.addEventListener('keydown',event=>{if(event.key==='Escape'&&state.accountMenu){state.accountMenu=false;render();return;}if(event.key==='Escape')root.querySelectorAll('.episode-menu').forEach(d=>{if(d.open){d.open=false;d.querySelector('summary').focus();}});});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&state.simpleMode){toggleSimpleMode();return;}if(event.key==='Escape'&&state.accountMenu){state.accountMenu=false;render();return;}if(event.key==='Escape')root.querySelectorAll('.episode-menu').forEach(d=>{if(d.open){d.open=false;d.querySelector('summary').focus();}});});
  root.addEventListener('change',event=>{
   const target=event.target;
   if(target.id==='profile-avatar-file'){prepareAvatar(target.files[0]);target.value='';return;}
@@ -768,7 +784,7 @@
  }
  window.addEventListener('hashchange',route);
  window.addEventListener('pagehide',()=>{closeSeekControls();savePlayback();if(!native){playRequest++;audio.pause();}});
- if(new URLSearchParams(location.search).get('preview')==='mini')root.classList.add('phone-preview');
+ if(miniPreview)root.classList.add('phone-preview');
  async function loadManagedContent(){
   if(!window.BlackstoneContent)return;
   const content=await window.BlackstoneContent.load();

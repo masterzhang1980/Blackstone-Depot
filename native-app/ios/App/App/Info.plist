@@ -75,5 +75,7 @@
 		<string>zh-Hans</string>
 		<string>en</string>
 	</array>
+	<key>UIStatusBarHidden</key>
+	<true/>
 </dict>
 </plist>

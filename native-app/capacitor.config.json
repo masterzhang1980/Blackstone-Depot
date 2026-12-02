@@ -9,6 +9,7 @@
     "iosScheme": "capacitor"
   },
   "loggingBehavior": "none",
+  "plugins": {"SystemBars": {"hidden": true, "style": "DARK", "insetsHandling": "css", "initialViewportFitValueHint": "cover", "animation": "NONE"}},
   "ios": {"contentInset": "never", "backgroundColor": "#191b1b", "loggingBehavior": "none"},
   "android": {"backgroundColor": "#191b1b", "allowMixedContent": false, "loggingBehavior": "none"}
 }

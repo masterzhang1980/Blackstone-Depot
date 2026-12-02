@@ -510,11 +510,55 @@ dialog{color:var(--text);background:var(--bg);border:1px solid var(--line);borde
 .phone-preview .mini-bottom-nav>button:focus-visible{outline:2px solid #ff6b1a;outline-offset:-2px}
 .phone-preview .message-dot{position:absolute;right:calc(50% - 19px);top:10px;width:6px;height:6px;border-radius:50%;background:#ff823d}
 .simple-exit{display:none}
-#blackstone-app.phone-preview.is-simple{min-height:100dvh;padding-bottom:0!important}
+#blackstone-app.phone-preview.is-simple{min-height:100svh;min-height:100dvh;padding:0!important;background:#191b1b}
 #blackstone-app.phone-preview.is-simple .site-header,#blackstone-app.phone-preview.is-simple .site-footer,#blackstone-app.phone-preview.is-simple .mini-bottom-nav,#blackstone-app.phone-preview.is-simple .radio-page>:not(.receiver):not(.simple-exit){display:none}
-.phone-preview.is-simple #main{min-height:100dvh;display:flex;align-items:center;justify-content:center}
-.phone-preview.is-simple .radio-page{width:100%;max-width:520px;padding:70px 18px calc(32px + env(safe-area-inset-bottom,0px))}
-.phone-preview.is-simple .simple-exit{display:block;position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:18px;min-height:44px;padding:10px 0;background:transparent;color:#c5b6a5;font-size:11px;z-index:55}
+.phone-preview.is-simple #main{min-height:100svh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:calc(62px + var(--safe-area-inset-top,env(safe-area-inset-top,0px))) max(20px,var(--safe-area-inset-right,env(safe-area-inset-right,0px))) calc(28px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))) max(20px,var(--safe-area-inset-left,env(safe-area-inset-left,0px)))}
+.phone-preview.is-simple .radio-page{width:100%;max-width:560px;min-width:0;padding:0;margin:0}
+.phone-preview.is-simple .simple-exit{display:flex;align-items:center;justify-content:center;position:fixed;top:calc(8px + var(--safe-area-inset-top,env(safe-area-inset-top,0px)));right:max(16px,var(--safe-area-inset-right,env(safe-area-inset-right,0px)));min-width:88px;min-height:44px;padding:10px 12px;border:1px solid #ffffff18;border-radius:24px;background:#191b1bee;color:#c5b6a5;font-size:11px;line-height:1.5;z-index:55}
+.phone-preview.is-simple .simple-exit:focus-visible{outline:2px solid #ff9a64;outline-offset:3px}
+.phone-preview.is-simple .receiver{width:100%;padding:clamp(14px,3.5vw,24px);border-radius:20px}
+.phone-preview.is-simple .receiver .dial{padding:clamp(20px,5vw,32px);border-radius:12px}
+.phone-preview.is-simple .receiver .player-heading{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}
+.phone-preview.is-simple .receiver .player-heading .station-name{font-size:clamp(20px,5.4vw,30px);line-height:1.4}
+.phone-preview.is-simple .receiver .player-heading .station-identity{grid-template-rows:auto 32px;gap:8px}
+.phone-preview.is-simple .receiver .player-heading .station-en{font-size:11px;line-height:16px}
+.phone-preview.is-simple .receiver .episode-meta{grid-template-rows:46px 44px;gap:6px}
+.phone-preview.is-simple .receiver .player-heading .station-reading-line{height:46px;grid-template-rows:24px 20px}
+.phone-preview.is-simple .receiver .episode-meta>.episode-time-toggle{min-height:44px;font-size:11px}
+.phone-preview.is-simple .episode-timeline{margin:24px 0 20px}
+.phone-preview.is-simple .timeline-actions{justify-content:center}
+.phone-preview.is-simple .timeline-actions .play-circle{top:0;width:68px;height:68px;min-width:68px;font-size:22px;border-width:6px}
+.phone-preview.is-simple .receiver .frequency-dial{margin-top:16px}
+.phone-preview.is-simple .receiver .frequency-track{height:68px}
+.phone-preview.is-simple .channel-playback-feedback:empty{display:none}
+#blackstone-app:fullscreen{width:100%;height:100%;overflow:auto;background:#191b1b}
+#blackstone-app::backdrop{background:#191b1b}
+@media(orientation:landscape){
+ .phone-preview.is-simple #main{padding-top:calc(58px + var(--safe-area-inset-top,env(safe-area-inset-top,0px)));padding-bottom:calc(16px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
+ .phone-preview.is-simple .radio-page{max-width:1040px}
+ .phone-preview.is-simple .receiver{padding:14px 20px;border-radius:18px}
+ .phone-preview.is-simple .receiver .dial{padding:16px 26px}
+ .phone-preview.is-simple .receiver .player-heading{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+ .phone-preview.is-simple .receiver .player-heading .station-name{font-size:clamp(22px,3.6vw,32px)}
+ .phone-preview.is-simple .receiver .player-heading .station-identity{grid-template-rows:auto auto;gap:4px}
+ .phone-preview.is-simple .receiver .episode-meta{grid-template-rows:42px 32px;gap:0}
+ .phone-preview.is-simple .receiver .episode-meta>.episode-time-toggle{min-height:32px}
+ .phone-preview.is-simple .episode-timeline{margin:4px 0 8px}
+ .phone-preview.is-simple .timeline-actions .play-circle{width:60px;height:60px;min-width:60px}
+ .phone-preview.is-simple .receiver .frequency-dial{margin-top:8px}
+ .phone-preview.is-simple .receiver .frequency-track{height:48px}
+}
+@media(orientation:landscape) and (max-height:360px){
+ .phone-preview.is-simple #main{padding-top:calc(52px + var(--safe-area-inset-top,env(safe-area-inset-top,0px)));padding-bottom:calc(8px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
+ .phone-preview.is-simple .receiver{padding:8px 14px}
+ .phone-preview.is-simple .receiver .dial{padding:10px 20px}
+ .phone-preview.is-simple .receiver .episode-meta{grid-template-rows:40px 28px}
+ .phone-preview.is-simple .episode-timeline{margin:0 0 4px}
+ .phone-preview.is-simple .timeline-actions .play-circle{width:48px;height:48px;min-width:48px;font-size:18px}
+ .phone-preview.is-simple .receiver .frequency-dial{margin-top:4px}
+ .phone-preview.is-simple .receiver .frequency-track{height:44px}
+}
+@media(prefers-reduced-motion:reduce){.phone-preview.is-simple .frequency-needle{animation:none}}
 .messages-empty{padding:65px 12px;text-align:center}
 .messages-empty img{width:36px;height:36px;opacity:.6;margin-bottom:15px}
 .messages-empty h2{font-size:18px;font-weight:500}.messages-empty p{font-size:12px;line-height:1.8;color:var(--muted)}
