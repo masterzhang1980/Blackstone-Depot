@@ -1,10 +1,10 @@
 {
-  "version": "v1.15",
-  "status": "mobile-release-candidate",
-  "productionRelease": "v1.14-music-only-20261130",
+  "version": "v1.16",
+  "status": "release-ready",
+  "productionRelease": "v1.16-mobile-sharing-20261202",
   "baselineVerifiedOn": "2026-12-02",
-  "productionBaseline": "v1.14-music-only-20261130",
-  "targetRelease": "v1.15-mobile-fullscreen-20261202",
+  "productionBaseline": "v1.15-mobile-fullscreen-20261202",
+  "targetRelease": "v1.16-mobile-sharing-20261202",
   "emailRollout": "large-code-html-templates-approved",
   "forumList": "compact-preview",
   "forumBoardModerator": "configured-nickname-or-unassigned",
@@ -20,6 +20,8 @@
   "searchReadiness": "static-introduction-canonical-robots-sitemap",
   "channelScope": "five-music-channels-reading-retired",
   "mobileFocus": "portrait-landscape-fullscreen",
-  "androidVersionName": "0.1.1",
-  "androidVersionCode": 2
+  "androidVersionName": "0.1.2",
+  "androidVersionCode": 3,
+  "mobileSharing": "wechat-android-image-intent-web-share-and-qr-poster",
+  "wechatOfficialCards": "not-configured"
 }

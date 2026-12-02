@@ -781,3 +781,18 @@ html[lang=en] .station-key{letter-spacing:0}
 
 /* Visible HTML introduction while the interactive application loads. */
 .station-introduction{max-width:760px;margin:48px auto;padding:24px;line-height:1.8}.station-introduction h1{font-size:clamp(32px,7vw,56px)}.station-introduction a{color:#eaa566}
+
+/* Mobile sharing keeps the link and poster available without external image services. */
+#share-dialog{box-sizing:border-box;padding:28px;overscroll-behavior:contain;max-height:calc(100dvh - 24px)}
+#share-dialog h2{font-size:23px;margin:12px 0 18px}#share-dialog [hidden]{display:none!important}
+#share-dialog .close-dialog{width:44px;height:44px;margin:-12px -12px 0 0}
+#share-dialog .share-card{padding:16px 0;margin-bottom:12px}#share-dialog .share-card h3{font-size:24px;margin:12px 0}
+#share-dialog .share-card p{font-size:13px;margin:0}#share-dialog .share-options{display:flex;gap:8px;margin:14px 0}
+#share-dialog .share-options button{flex:1;min-height:48px;font-size:13px;white-space:nowrap}
+#share-dialog [data-share="wechat"]{border-color:#7d9d80}#share-dialog [data-share="timeline"]{border-color:var(--accent)}
+#share-poster-image{display:block;width:min(100%,240px);height:auto;margin:18px auto;border-radius:5px;-webkit-touch-callout:default}
+.share-link-label{display:block;font-size:11px;color:var(--muted);margin:18px 0 8px}.share-link-row{display:flex;gap:8px}
+#share-link{flex:1;min-width:0;width:100%;font-size:16px;padding:10px;background:var(--face);color:var(--text);border:1px solid var(--line);border-radius:4px}
+.share-link-row button{flex-shrink:0;min-height:46px;padding:10px;border:1px solid var(--line);border-radius:4px;background:var(--face);font-size:12px;color:var(--text)}
+#share-feedback{min-height:38px;margin:14px 0 0;line-height:1.8}
+@media(max-height:450px) and (orientation:landscape){#share-dialog{max-width:640px}#share-poster-image{width:180px}}

@@ -7,6 +7,7 @@ import {installListeningDock} from './listening-dock.js';
 const origin='https://blkstone.net';
 if(!Capacitor.isNativePlatform())throw new Error('This build requires the native Blackstone App.');
 const platform=Capacitor.getPlatform(),plugin=registerPlugin('BlackstonePlayer');
+const sharing=platform==='android'?registerPlugin('BlackstoneShare'):null;
 const fullscreen=()=>SystemBars.hide().catch(()=>{});
 fullscreen();
 let listenerToken='';
@@ -76,6 +77,7 @@ window.BlackstoneNative={audio,
       episodes:episodes.map(ep=>({...ep,cover:asset(ep.cover)})),products:data.products.map(p=>({...p,cover:asset(p.cover)}))};
   },
   share:async payload=>Share.share({title:payload.title,text:payload.text,url:payload.url,dialogTitle:'Blackstone Radio'}),
+  ...(sharing?{sharePoster:payload=>sharing.sharePoster(payload),savePoster:png=>sharing.savePoster({png}),copyText:text=>sharing.copyText({text})}:{}),
   sleep:deadline=>audio.setSleepTimer(deadline),
 };
 const defaultRadioRoute=!location.hash;

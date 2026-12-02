@@ -573,9 +573,15 @@
   activateProgram(false);await startCurrentProgram();
  }
  if(native)window.addEventListener('blackstone-toggle-playback',()=>play());
- function radioShareURL(){const url=new URL(native?'https://blkstone.net/':location.href);url.hash='radio?channel='+current().id;return url.href;}
- function openShare(){const c=current();$('#share-card').innerHTML=`<small>BLACKSTONE / ${escape(periodLabel(c))}</small><h3>${escape(c.name)}</h3><p>${escape(c.title)}<br>幸好还有音乐，一起听十分钟，晚点再睡吧<br>全天开放，随时点播。</p>`;$('#share-feedback').textContent=ui(protectedPlayback?'只分享电台的收听页面。':'只分享当前电台的收听入口。此处为本机预览，尚未部署。');locale.apply($('#share-dialog'),english());$('#share-dialog').showModal();}
- async function share(kind){const feedback=$('#share-feedback');if(!['wechat','timeline','system'].includes(kind))return;if(kind==='wechat'||kind==='timeline'){feedback.textContent=ui('正式微信分享服务尚未接入，请在已发布小程序内分享当前电台。此处未向他人发送内容。');return;}if(!native&&(!navigator.share||['localhost','127.0.0.1',''].includes(location.hostname))){feedback.textContent=ui('本机预览暂不支持对外分享，正式部署后可分享当前电台。');return;}try{await (native?.share||navigator.share.bind(navigator))({title:current().name,text:"幸好还有音乐，一起听十分钟，晚点再睡吧",url:radioShareURL()});feedback.textContent=ui('已结束系统分享面板。');}catch{feedback.textContent=ui('分享已取消或暂时不可用。');}}
+ let stationSharing;
+ function openShare(){
+  const c=current();
+  $('#share-card').innerHTML=`<small>BLACKSTONE / ${escape(periodLabel(c))}</small><h3>${escape(c.name)}</h3><p>${escape(c.title)}<br>幸好还有音乐，一起听十分钟，晚点再睡吧<br>全天开放，随时点播。</p>`;
+  stationSharing ||= window.BlackstoneSharing.create({root,native,ui});
+  stationSharing.open({id:c.id,name:c.name,title:c.title,period:periodLabel(c),episode:c.currentEpisodeId});
+  locale.apply($('#share-dialog'),english());$('#share-dialog').showModal();
+ }
+ function share(kind){return stationSharing?.share(kind);}
  function checkSleep(){if(!state.sleepDeadline||Date.now()<state.sleepDeadline)return false;state.sleepDeadline=0;state.sleepExpired=true;storage.set('sleep-deadline',0);resumeOnVisible=false;savePlayback();playRequest++;audio.pause();announce('定时已结束，已暂停并保存收听进度。');if(state.page==='account'&&state.accountPanel==='sleep')render();return true;}
  function clearAudioCache(){savePlayback();detachAudio();for(const source of programSources.values())URL.revokeObjectURL(source.url);programSources.clear();removedPreview=true;announce('已释放本次音频，收藏、草稿和进度保留。');render();}
  function deleteLocalAccount(){if(!state.user||!state.deleteConfirm)return;const name=state.user.name;delete messageReads[name];storage.set('message-reads',messageReads);state.selectedMessage=null;savePlayback();detachAudio();favorites=favorites.filter(f=>f.owner!==name);listenHistory=listenHistory.filter(h=>h.owner!==name);posts=posts.filter(p=>p.author!==name).map(p=>({...p,replies:p.replies.filter(r=>r.author!==name)}));drafts=drafts.filter(d=>d.creator!==name);applications=applications.filter(a=>a.creator!==name);for(const key of Object.keys(playbackPositions))if(key.startsWith(name+':'))delete playbackPositions[key];for(const [key,value] of Object.entries({favorites,'listen-history':listenHistory,posts,drafts,'creator-applications':applications,'playback-positions':playbackPositions,user:null,'review-draft':storage.get('review-draft',null)?.creator===name?null:storage.get('review-draft',null)}))storage.set(key,value);state.user=null;state.unlocked=false;state.publishFile=null;state.result=null;state.reviewResult=null;state.publishValues={title:'',description:'',channel:'jazz'};state.deleteConfirm=false;state.accountPanel='overview';render();announce('当前本机身份及关联内容已删除。');}

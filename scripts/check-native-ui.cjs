@@ -111,7 +111,7 @@ async function session(runtime, options = {}) {
     scrollTo() {}, addEventListener: (name, callback) => on('window:'+name, callback),
     dispatchEvent(event) {emit('window:'+event.type, event); return true;},
     __nativeTestBridge: {Capacitor: {isNativePlatform: () => true, getPlatform: () => 'android'},
-      registerPlugin: name => {assert.equal(name, 'BlackstonePlayer'); return plugin;},
+      registerPlugin: name => {if(name==='BlackstoneShare')return {async sharePoster(){},async savePoster(){},async copyText(){}};assert.equal(name, 'BlackstonePlayer'); return plugin;},
       CapacitorHttp: {
         async request(request) {
           requests.push(clone(request));

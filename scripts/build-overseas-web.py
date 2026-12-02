@@ -15,6 +15,7 @@ html = (web / 'index.html').read_text()
 static = re.findall(r'(?:src|href)="([^"#?]+)(?:\?[^"#]*)?"', html)
 files = {name for name in static if '/' not in name and Path(name).suffix in {'.css', '.js'}}
 files.update({'robots.txt', 'sitemap.xml', 'app.html', 'app-download.css', 'app-download.js', 'app-release.json'})
+files.add('assets/qrcode-LICENSE.txt')
 image_formats = {'.png', '.svg', '.jpg', '.jpeg', '.webp', '.avif', '.ico'}
 files.update(str(path.relative_to(web)) for path in (web / 'assets').rglob('*')
              if path.is_file() and path.suffix.lower() in image_formats and 'continuous-test' not in path.parts)
