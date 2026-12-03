@@ -1,0 +1,20 @@
+{
+  "version": "v1.17",
+  "publishedAt": "2026-12-03",
+  "notes": {
+    "zh": [
+      "新增黑石新闻、原创发布两个板块，原创作品可添加原创标签。",
+      "社区帖子、回复和站内信保存到账号，跨设备查看。",
+      "新增社区举报和敏感词审核，版主按指定板块管理。",
+      "仅管理员可发送个人及群发站内信。",
+      "App 增加新版本提示、手动检查和官方下载入口。"
+    ],
+    "en": [
+      "Added Blackstone News and Original Releases boards with an optional Original label.",
+      "Community posts, replies and inbox messages sync with your account.",
+      "Added reporting, word moderation and board-specific moderator permissions.",
+      "Only administrators can send personal or broadcast inbox messages.",
+      "Added update notices, manual checks and official downloads."
+    ]
+  }
+}

@@ -1,11 +1,13 @@
 import { createRemoteJWKSet, jwtVerify } from './vendor/jose/dist/webapi/index.js';
 
 export const CHANNELS = ['blackstone', 'jazz', 'hiphop', 'retro', 'instrumental'];
+export const BOARDS = [...CHANNELS, 'collection', 'news', 'originals', 'events'];
+export const moderatorBoards = user => user?.role === 'moderator' && Array.isArray(user.boards) ? [...new Set(user.boards.filter(board => BOARDS.includes(board)))] : [];
 const stateKey = 'cms/state.json';
 export const ROLE_PERMISSIONS = {
-  administrator: ['episodes', 'products', 'users', 'audit'],
+  administrator: ['episodes', 'products', 'users', 'audit', 'community', 'listeners', 'messages', 'words'],
   editor: ['episodes'], store_manager: ['products'],
-  listener: [], creator: [], moderator: [],
+  listener: [], creator: [], moderator: ['community'],
 };
 export const owners = env => (env.ADMIN_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 export function visibleState(data, actor) {
@@ -41,7 +43,8 @@ export async function authenticate(request, env) {
     const { data } = await readState(env);
     const user = (data.users || []).find(u => u.email === email);
     if (!user || user.status !== 'active' || !ROLE_PERMISSIONS[user.role]?.length) fail('此账户没有管理权限或已停用。', 403);
-    return { email, role: user.role, owner: false };
+    if (user.role === 'moderator' && !moderatorBoards(user).length) fail('尚未分配管理板块。', 403);
+    return { email, role: user.role, owner: false, ...(user.role === 'moderator' ? { boards: moderatorBoards(user) } : {}) };
   } catch (e) { if (e.status) throw e; fail('管理员登录已失效，请重新登录。', 401); }
 }
 function bucket(env) { if (!env.RADIO_AUDIO) fail('私有存储尚未配置。', 503); return env.RADIO_AUDIO; }
@@ -110,7 +113,8 @@ export async function mutate(request, env, actor) {
       if (email === actor.email || record?.email === actor.email) fail('不能修改自己的管理权限。', 403);
       if (rows.some(u => u.id !== body.id && u.email === email)) fail('该邮箱已存在。');
       if (record && record.email !== email) fail('已保存的身份邮箱不可更改。');
-      draft = { email, role: fields.role, status: fields.status, displayName: text(fields.displayName, 80), notes: text(fields.notes, 500) };
+      if (fields.role === 'moderator' && (!Array.isArray(fields.boards) || !fields.boards.length || fields.boards.some(board => !BOARDS.includes(board)))) fail('请为版主选择至少一个有效板块。');
+      draft = { email, role: fields.role, status: fields.status, displayName: text(fields.displayName, 80), notes: text(fields.notes, 500), boards: moderatorBoards(fields) };
     } else draft = validate(body.kind, body.data, env);
     if (body.kind === 'episodes' && rows.some(row => row.id !== body.id && row.draft.channel === draft.channel && row.draft.number === draft.number)) fail('同一频道的期号不能重复。');
     if (record && body.kind === 'episodes' && (draft.channel !== record.draft.channel || draft.number !== record.draft.number)) fail('已保存节目的频道与期号不可变更，请新建节目。');
@@ -189,11 +193,12 @@ export async function handleContent(context) {
       if (request.method !== 'GET') {
         if (request.headers.get('Origin') !== url.origin || request.headers.get('X-Blackstone-Admin') !== '1' || ![null, 'same-origin'].includes(request.headers.get('Sec-Fetch-Site'))) fail('请求来源验证失败。', 403);
       }
-      if (path === '/api/admin/session' && request.method === 'GET') return json({ ...actor, authMode: env.AUTH_MODE || 'cloudflare', permissions: ROLE_PERMISSIONS[actor.role], owners: actor.owner ? owners(env) : [], listenerAuthReady: false, storageReady: !!env.RADIO_AUDIO, checkoutHosts: (env.STORE_CHECKOUT_HOSTS || 'buy.stripe.com').split(',') });
+      if (path === '/api/admin/session' && request.method === 'GET') return json({ ...actor, authMode: env.AUTH_MODE || 'cloudflare', permissions: ROLE_PERMISSIONS[actor.role], owners: actor.owner ? owners(env) : [], listenerAuthReady: env.AUTH_MODE === 'password', storageReady: !!env.RADIO_AUDIO, checkoutHosts: (env.STORE_CHECKOUT_HOSTS || 'buy.stripe.com').split(',') });
       if (path === '/api/admin/content' && request.method === 'GET') { const state = await readState(env); return json({ ...visibleState(state.data, actor), revision: state.etag }); }
       if (path === '/api/admin/content' && request.method === 'POST') return await mutate(request, env, actor);
       if (path === '/api/admin/upload' && request.method === 'POST') return await upload(request, env, actor);
       if (path.startsWith('/api/admin/asset/') && request.method === 'GET') {
+        if (!['episodes', 'products'].some(p => ROLE_PERMISSIONS[actor.role]?.includes(p))) fail('当前角色不能读取媒体素材。', 403);
         const key = `uploads/${path.slice('/api/admin/asset/'.length)}`; if (!assetPattern.test(key)) fail('文件不存在。', 404);
         const object = await bucket(env).get(key); if (!object) fail('文件不存在。', 404);
         return new Response(object.body, { headers: { ...securityHeaders, 'Content-Type': object.httpMetadata.contentType, 'Content-Disposition': 'inline' } });

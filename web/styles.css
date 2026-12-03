@@ -796,3 +796,13 @@ html[lang=en] .station-key{letter-spacing:0}
 .share-link-row button{flex-shrink:0;min-height:46px;padding:10px;border:1px solid var(--line);border-radius:4px;background:var(--face);font-size:12px;color:var(--text)}
 #share-feedback{min-height:38px;margin:14px 0 0;line-height:1.8}
 @media(max-height:450px) and (orientation:landscape){#share-dialog{max-width:640px}#share-poster-image{width:180px}}
+
+/* Android release prompts stay outside the uninterrupted listening view. */
+.app-update-banner[hidden],.is-simple .app-update-banner{display:none!important}
+.app-update-banner{max-width:1280px;margin:12px auto;padding:16px 20px;border:1px solid #7b5634;border-radius:7px;background:#2a2923;color:var(--text);display:flex;justify-content:space-between;align-items:center;gap:20px;box-sizing:border-box}
+.app-update-banner p{font-size:12px;color:var(--muted);line-height:1.8;margin:5px 0 0}.app-update-banner strong{font-size:14px;font-weight:500}.app-update-banner .button-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:0}
+.app-update-settings{border-bottom:1px solid var(--line);padding:0 0 24px;margin-bottom:24px}.app-update-settings h2{font-size:18px}.app-update-settings>p,.update-notes{font-size:13px;line-height:1.9}.update-notes{padding-left:20px}.app-update-settings .line-button{margin-top:15px}
+@media(max-width:700px){.app-update-banner{margin:10px 16px;display:block}.app-update-banner .button-row{margin-top:12px}.app-update-banner .primary-button{min-height:44px;padding:12px 16px}}
+@media(orientation:landscape) and (max-height:450px){.app-update-banner{padding:10px 16px;display:flex}.app-update-banner .button-row{margin-top:0}}
+
+.original-label{display:inline-block;padding:2px 7px;border:1px solid #a67d53;border-radius:3px;font-size:10px;line-height:1.6;color:#e7ba8c;margin-right:7px}

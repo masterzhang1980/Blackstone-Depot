@@ -16,13 +16,20 @@ const signature = execFileSync(path.join(tools, 'apksigner'), ['verify', '--verb
 const metadata = execFileSync(path.join(tools, 'aapt2'), ['dump', 'badging', apk], {env, encoding: 'utf8'});
 if (!metadata.includes("package: name='net.blkstone.radio'") || !/(?:minSdkVersion|sdkVersion):'24'/i.test(metadata)) throw new Error('Unexpected package identity/minimum SDK');
 if (metadata.includes('application-debuggable')) throw new Error('Public APK must not be debuggable');
+const packageMetadata = /package: name='net\.blkstone\.radio' versionCode='(\d+)' versionName='([^']+)'/.exec(metadata);
+if (!packageMetadata || !/^\d+\.\d+\.\d+$/.test(packageMetadata[2])) throw new Error('Invalid APK version metadata');
+const versionCode = Number(packageMetadata[1]), versionName = packageMetadata[2];
+const releaseConfig = JSON.parse(fs.readFileSync(path.join(repo, 'release.json'), 'utf8'));
+if (versionCode !== releaseConfig.androidVersionCode || versionName !== releaseConfig.androidVersionName) throw new Error('APK version does not match pinned release configuration');
+const notes = JSON.parse(fs.readFileSync(path.join(repo, 'release-notes.json'), 'utf8'));
+if (notes.version !== version || !/^\d{4}-\d{2}-\d{2}$/.test(notes.publishedAt) || !['zh', 'en'].every(lang => Array.isArray(notes.notes?.[lang]) && notes.notes[lang].every(item => typeof item === 'string' && item.trim()))) throw new Error('Invalid release notes');
 const bytes = fs.readFileSync(apk);
 const output = path.join(root, 'output/distribution');
 fs.mkdirSync(output, {recursive: true});
 const filename = `blackstone-${version}-android.apk`;
 fs.copyFileSync(apk, path.join(output, filename));
-const manifest = {schemaVersion: 1, version,
-  android: {available: true, minimumOS: '7.0', url: '/downloads/' + filename,
+const manifest = {schemaVersion: 1, version, publishedAt: notes.publishedAt, notes: notes.notes,
+  android: {available: true, versionCode, versionName, minimumOS: '7.0', url: '/downloads/' + filename,
     bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), buildType: 'release'},
   ios: {available: false, minimumOS: '17.0'},
 };

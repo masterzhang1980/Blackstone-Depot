@@ -28,11 +28,14 @@
     document.getElementById('android-checksum').hidden = !ready;
     if (ready) {
       link.href = row.url;
-      document.getElementById('android-meta').textContent = `${release.version} · ${(row.bytes / 1048576).toFixed(1)} MB · Android ${row.minimumOS}+ · ${text('内测版', 'Beta')}`;
+      document.getElementById('android-meta').textContent = `${row.versionName || release.version} · ${(row.bytes / 1048576).toFixed(1)} MB · Android ${row.minimumOS}+ · ${text('内测版', 'Beta')}`;
       document.querySelector('#android-checksum code').textContent = 'SHA-256\n' + row.sha256;
     } else link.removeAttribute('href');
     document.getElementById('download-feedback').textContent = failed
       ? text('暂时无法获取下载信息，请稍后刷新。你也可以先使用网页版。', 'Downloads are temporarily unavailable. Please refresh later or use the web player.') : '';
+    const notes = release?.notes?.[lang] || [];
+    const update = document.getElementById('release-notes');
+    if (update) update.innerHTML = ready && notes.length ? `<strong>${text('本次更新','What’s new')}</strong><ul>${notes.map(line => `<li>${line.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</li>`).join('')}</ul>` : '';
   }
   document.getElementById('language').addEventListener('click', () => {
     lang = lang === 'en' ? 'zh' : 'en';

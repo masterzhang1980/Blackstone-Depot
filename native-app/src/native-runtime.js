@@ -8,6 +8,7 @@ const origin='https://blkstone.net';
 if(!Capacitor.isNativePlatform())throw new Error('This build requires the native Blackstone App.');
 const platform=Capacitor.getPlatform(),plugin=registerPlugin('BlackstonePlayer');
 const sharing=platform==='android'?registerPlugin('BlackstoneShare'):null;
+const updates=platform==='android'?registerPlugin('BlackstoneUpdate'):null;
 const fullscreen=()=>SystemBars.hide().catch(()=>{});
 fullscreen();
 let listenerToken='';
@@ -43,7 +44,10 @@ const audio=new NativeAudio({plugin,metadata:id=>{
   if(ticket?.url!==`${origin}/api/native/radio/episode/${episodeId}`||typeof ticket.authorization!=='string'||!Number.isFinite(ticket.expiresAt)||ticket.expiresAt<=Date.now())throw new Error('Invalid playback session.');
   return ticket;
 }});
-window.BlackstoneNative={audio,
+window.BlackstoneNative={audio,platform,
+  getAppInfo:()=>App.getInfo(),
+  fetchAppRelease:()=>request('/app-release.json'),
+  openUpdateDownload:url=>updates?updates.openDownload({url}):Promise.reject(new Error('Android only')),
   async listenerRequest(path,method='GET',data){
     const response=await CapacitorHttp.request({url:origin+path,method,data,
       headers:{Accept:'application/json','Content-Type':'application/json','X-Blackstone-Client':platform,...(listenerToken?{Authorization:'Bearer '+listenerToken}:{})},
@@ -86,7 +90,7 @@ if(!address.hash)address.hash='radio?channel=blackstone';
 history.replaceState(null,'',address);
 document.documentElement.classList.add('native-app');
 installListeningDock({audio,episode:id=>episodes.find(ep=>ep.id===id),english:()=>document.documentElement.lang==='en',togglePlayback:()=>window.dispatchEvent(new Event('blackstone-toggle-playback'))});
-App.addListener('appStateChange',async({isActive})=>{if(isActive){fullscreen();await audio.refresh().catch(()=>{});}});
+App.addListener('appStateChange',async({isActive})=>{if(isActive){fullscreen();window.dispatchEvent(new Event('blackstone-app-active'));await audio.refresh().catch(()=>{});}});
 App.addListener('backButton',()=>{
   const open=document.querySelector('dialog[open]');
   if(open){open.close();return;}

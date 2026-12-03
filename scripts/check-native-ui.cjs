@@ -111,7 +111,7 @@ async function session(runtime, options = {}) {
     scrollTo() {}, addEventListener: (name, callback) => on('window:'+name, callback),
     dispatchEvent(event) {emit('window:'+event.type, event); return true;},
     __nativeTestBridge: {Capacitor: {isNativePlatform: () => true, getPlatform: () => 'android'},
-      registerPlugin: name => {if(name==='BlackstoneShare')return {async sharePoster(){},async savePoster(){},async copyText(){}};assert.equal(name, 'BlackstonePlayer'); return plugin;},
+      registerPlugin: name => {if(name==='BlackstoneUpdate')return {async openDownload(payload){calls.push(['download',payload]);}};if(name==='BlackstoneShare')return {async sharePoster(){},async savePoster(){},async copyText(){}};assert.equal(name, 'BlackstonePlayer'); return plugin;},
       CapacitorHttp: {
         async request(request) {
           requests.push(clone(request));
@@ -123,12 +123,14 @@ async function session(runtime, options = {}) {
           if (url.pathname === '/api/listener/config') return {status: 200, data: {
             emailVerificationEnabled: true, emailVerificationMethod: 'code', emailCodeLength: 6, emailCodeExpiresIn: 600,
           }};
+          if (url.pathname === '/api/community')return {status:200,data:{posts:[],moderators:{},hasMore:false}};
+          if(url.pathname==='/app-release.json')return {status:200,data:{schemaVersion:1,version:'v1.17',android:{available:true,versionName:'0.1.3',versionCode:4,url:'/downloads/blackstone-v1.17-android.apk',bytes:1024,sha256:'a'.repeat(64),minimumOS:'7.0',buildType:'release'}}};
           if (url.pathname === '/api/listener/session') return {status: 200, data: {user: null}};
           assert.equal(url.pathname, '/api/native/radio/session'); assert.equal(request.method, 'POST');
           return {status: 200, data: {url: 'https://blkstone.net/api/native/radio/episode/'+request.data.episodeId,
             authorization: 'mock-native-session', expiresAt: clock+3600000}};
         }, async get() {throw new Error('Fixtures have no remote cover art');},
-      }, SystemBars: {async hide() {systemBars.push('hidden');}}, App: {addListener(name, callback) {on('native:'+name, callback);}, minimizeApp() {}}, Share: {async share() {}},
+      }, SystemBars: {async hide() {systemBars.push('hidden');}}, App: {async getInfo(){return {id:'net.blkstone.radio',version:'0.1.3',build:'4'};},addListener(name, callback) {on('native:'+name, callback);}, minimizeApp() {}}, Share: {async share() {}},
     },
   });
   context.window = context;
@@ -187,7 +189,7 @@ async function session(runtime, options = {}) {
     app.route('#community?channel=reading'); await app.settle();
     assert.match(app.html(), /aria-current="page"[^>]*><span>黑石精选/);
     assert.doesNotMatch(app.html(), /channel=reading|读书/);
-    assert.equal((app.html().match(/class="[^"]*board-moderator"/g) || []).length, 7);
+    assert.equal((app.html().match(/class="[^"]*board-moderator"/g) || []).length, 9);
   });
   await check('cold startup adopts a playing older episode without native writes or browser checkpoints', async () => {
     const oldCheckpoint = JSON.stringify({'guest:blackstone:001': {position: 9, fingerprint: id+':published'}});

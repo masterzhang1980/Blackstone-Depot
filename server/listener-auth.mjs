@@ -2,6 +2,7 @@ import { randomBytes, randomInt, randomUUID, createHash, createHmac, scrypt as r
 import { promisify } from 'node:util';
 import { json } from './content.js';
 import { normalizeAvatar } from './listener-avatar.mjs';
+import { assertAccountAllowed } from './community-schema.mjs';
 
 const scrypt = promisify(rawScrypt), digest = value => createHash('sha256').update(value).digest('hex');
 const cookieName = '__Host-blackstone-account', lifetime = 30 * 86400;
@@ -48,7 +49,7 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
   async function account(request, native) {
     const raw = rawToken(request, native); if (!/^[0-9a-f]{64}$/.test(raw)) fail('LOGIN_REQUIRED', 401);
     const row = await db.prepare(accountSelection + ' JOIN listener_sessions s ON a.id=s.account_id WHERE s.token=? AND s.expires>?').get(digest(raw), Date.now());
-    if (!row) fail('LOGIN_REQUIRED', 401); return row;
+    if (!row) fail('LOGIN_REQUIRED', 401); await assertAccountAllowed(db, row.id); return row;
   }
   // Called only inside a transaction. The MySQL locking read observes the latest
   // committed password even if another request reset it during scrypt work.
@@ -58,6 +59,7 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
   async function recheck(row) {
     const current = await currentAccount(row.id);
     if (!current || current.hash !== row.hash || current.salt !== row.salt) fail('INVALID_CREDENTIALS', 401);
+    await assertAccountAllowed(db, current.id);
     return current;
   }
   async function markVerified(id) {
@@ -66,6 +68,7 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
     else await db.prepare('INSERT INTO listener_email_status VALUES (?,?,?)').run(id, Date.now(), 0);
   }
   async function issue(row, native, status = 200) {
+    await assertAccountAllowed(db, row.id);
     const raw = randomBytes(32).toString('hex'), expiresAt = Date.now() + lifetime * 1000;
     await db.prepare('DELETE FROM listener_sessions WHERE expires<=?').run(Date.now());
     await db.prepare('DELETE FROM listener_sessions WHERE account_id=? AND token NOT IN (SELECT token FROM (SELECT token FROM listener_sessions WHERE account_id=? ORDER BY expires DESC LIMIT 9) AS retained)').run(row.id, row.id);
@@ -335,5 +338,5 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
       if (error.status === 429) result.headers.set('Retry-After', '900'); return result;
     }
   }
-  return { handle };
+  return { handle, authenticate: request => account(request, ['android', 'ios'].includes(request.headers.get('X-Blackstone-Client'))) };
 }

@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseSync } from 'node:sqlite';
 import { realpathSync } from 'node:fs';
+import { communitySqliteSchema, communityMysqlSchema } from './community-schema.mjs';
 
 // Separate handles in one event loop must share the queue. Otherwise a second
 // synchronous BEGIN IMMEDIATE blocks the first handle from reaching COMMIT.
@@ -48,6 +49,7 @@ export const mysqlSchema = [
   'CREATE TABLE IF NOT EXISTS listener_sessions (token CHAR(64) PRIMARY KEY, account_id CHAR(36) NOT NULL, expires BIGINT NOT NULL, INDEX listener_session_account(account_id)) ENGINE=InnoDB',
   ...listenerEmailMysqlSchema,
   ...listenerEmailCodesMysqlSchema,
+  ...communityMysqlSchema,
 ];
 
 // A transaction owns one connection across awaits. SQLite operations also queue
@@ -55,7 +57,7 @@ export const mysqlSchema = [
 export function openDatabase(file, mysql) {
   const context = new AsyncLocalStorage();
   const sqlite = mysql ? null : new DatabaseSync(file);
-  if (sqlite) sqlite.exec(sqliteSchema);
+  if (sqlite) sqlite.exec(sqliteSchema + communitySqliteSchema);
   const queueKey = sqlite && String(file) !== ':memory:' && String(file) !== '' ? realpathSync(file) : null;
   const queue = (queueKey && sqliteQueues.get(queueKey)) || { tail: Promise.resolve(), users: 0 };
   queue.users++;

@@ -9,6 +9,7 @@ import { createListenerAuth } from './listener-auth.mjs';
 import { createListenerEmail } from './listener-email.mjs';
 import { createNativePlayback } from './native-playback.mjs';
 import { createAppDownloads } from './app-downloads.mjs';
+import { createCommunity } from './community.mjs';
 import { onRequest } from '../functions/_middleware.js';
 import { json, securityHeaders } from './content.js';
 
@@ -18,6 +19,7 @@ export function createApplication({ publicRoot, storageRoot, origin, ownerEmails
   const env = { RADIO_AUDIO: bucket, ADMIN_EMAILS: ownerEmails, RADIO_SESSION_SECRET: sessionSecret, AUTH_MODE: 'password', STORE_CHECKOUT_HOSTS: process.env.STORE_CHECKOUT_HOSTS || 'buy.stripe.com' };
   const auth = createAuth(db, env, origin);
   const listeners = createListenerAuth(db, origin, listenerMailer, { codeSecret: sessionSecret, avatarBucket: bucket });
+  const community = createCommunity({ db, env, origin, auth, listeners });
   const nativePlayback = createNativePlayback({ env, origin });
   const appDownloads = createAppDownloads(base);
   const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
@@ -38,6 +40,7 @@ export function createApplication({ publicRoot, storageRoot, origin, ownerEmails
     const url = new URL(request.url);
     if (url.origin !== origin) return json({ error: 'Unknown origin' }, 421);
     const download = appDownloads(request); if (download) return download;
+    const communityResponse = await community.handle(request, ip); if (communityResponse) return communityResponse;
     const listenerResponse = await listeners.handle(request, ip); if (listenerResponse) return listenerResponse;
     const nativeResponse = await nativePlayback(request, ip); if (nativeResponse) return nativeResponse;
     const authResponse = await auth.handle(request, ip); if (authResponse) return authResponse;

@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
     @Override public void onCreate(Bundle savedInstanceState) {
         registerPlugin(BlackstonePlayerPlugin.class);
         registerPlugin(BlackstoneSharePlugin.class);
+        registerPlugin(BlackstoneUpdatePlugin.class);
         super.onCreate(savedInstanceState);
         getWindow().setBackgroundDrawable(new ColorDrawable(Color.rgb(25, 27, 27)));
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
