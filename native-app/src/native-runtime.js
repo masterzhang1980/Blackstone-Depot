@@ -63,7 +63,7 @@ window.BlackstoneNative={audio,platform,
     if(!state)return null;
     const episode=episodes.find(row=>row.id===state.episodeId);
     if(!episode){await audio.stop();return null;}
-    if(defaultRadioRoute)history.replaceState(null,'','#radio?channel='+encodeURIComponent(episode.channel)+'&episode='+encodeURIComponent(episode.number));
+    if(defaultRadioRoute)this.startupRadioRoute='#radio?channel='+encodeURIComponent(episode.channel)+'&episode='+encodeURIComponent(episode.number);
     return {state,episode};
   },
   async fetchContent(){
@@ -86,7 +86,7 @@ window.BlackstoneNative={audio,platform,
 };
 const defaultRadioRoute=!location.hash;
 const address=new URL(location.href);address.searchParams.set('preview','mini');
-if(!address.hash)address.hash='radio?channel=blackstone';
+if(!address.hash)address.hash='home';
 history.replaceState(null,'',address);
 document.documentElement.classList.add('native-app');
 installListeningDock({audio,episode:id=>episodes.find(ep=>ep.id===id),english:()=>document.documentElement.lang==='en',togglePlayback:()=>window.dispatchEvent(new Event('blackstone-toggle-playback'))});

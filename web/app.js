@@ -591,10 +591,10 @@
   const previousPage=state.page;rememberForm();const raw=location.hash.slice(1)||'home',[page,query='']=raw.split('?');const params=new URLSearchParams(query);
   let next=['home','radio','book','account','publish','store','cart','legal','stats','about','messages','community','community-admin'].includes(page)?page:'home';
   if(serverCommunity){communitySequence++;communityLoading=false;communityError='';if(['community','book'].includes(next))posts=posts.filter(p=>p.channel!==(params.get('channel')||state.communityChannel));}
-  if(!miniPreview&&next==='home')next='radio';
+  if(!native&&next==='home')next='radio';
   if(next==='radio'){
    const requestedChannel=params.get('channel');
-   const channelId=!miniPreview&&page==='home'?'blackstone':requestedChannel==='white-noise'?'instrumental':requestedChannel==='reading'?'blackstone':requestedChannel;
+   const channelId=!native&&page==='home'?'blackstone':requestedChannel==='white-noise'?'instrumental':requestedChannel==='reading'?'blackstone':requestedChannel;
    const n=catalog.channels.findIndex(c=>c.id===channelId);
    if(!state.entered){setChannel(n>=0?n:0,false);state.entered=true;}
    else if(n>=0&&n!==state.channel)setChannel(n,true);
@@ -602,7 +602,7 @@
    const requestedEpisode=params.get('episode'),entries=episodeEntries(catalog.channels[state.channel]);state.episodeId=entries.some(ep=>ep.id===requestedEpisode)?requestedEpisode:(catalog.channels[state.channel].currentEpisodeId||entries[0]?.id||null);
   }
   if(['community','community-admin','book'].includes(next)){const requested=params.get('channel');const oldBoard=state.communityChannel;state.communityChannel=communityModel.boards.includes(requested)?requested:requested==='reading'?'blackstone':state.page===next?state.communityChannel:current().id;state.topicId=params.get('post')||null;state.forumComposer=false;if(!['community','book'].includes(previousPage)||oldBoard!==state.communityChannel){state.forumSort='hot';}}
-  if(['radio','community','book'].includes(previousPage)&&!['radio','community','book'].includes(next)&&!native){savePlayback();playRequest++;audio.pause();}closeSeekControls();clearTimeout(splashTimer);state.mobileArchive=null;state.accountMenu=false;if(next!=='radio'||channelLocked())state.simpleMode=false;if(next==='messages')state.selectedMessage=null;state.page=next;render();if(serverCommunity){if(['community','book'].includes(next))loadCommunity();if(next==='messages')loadInbox();if(next==='account'&&['notes','publications'].includes(state.accountPanel))loadMine();}if(next==='radio')activateProgram(!nativeRestored&&!(['community','book'].includes(previousPage)&&loadedProgramKey===programKey()));nativeRestored=false;if(miniPreview&&next==='home')splashTimer=setTimeout(()=>{if(state.page==='home')location.replace('#radio?channel=blackstone');},2000);window.scrollTo({top:0,behavior:'instant'});
+  if(['radio','community','book'].includes(previousPage)&&!['radio','community','book'].includes(next)&&!native){savePlayback();playRequest++;audio.pause();}closeSeekControls();clearTimeout(splashTimer);state.mobileArchive=null;state.accountMenu=false;if(next!=='radio'||channelLocked())state.simpleMode=false;if(next==='messages')state.selectedMessage=null;state.page=next;render();if(serverCommunity){if(['community','book'].includes(next))loadCommunity();if(next==='messages')loadInbox();if(next==='account'&&['notes','publications'].includes(state.accountPanel))loadMine();}if(next==='radio'){activateProgram(!nativeRestored&&!(['community','book'].includes(previousPage)&&loadedProgramKey===programKey()));nativeRestored=false;}if(native&&next==='home')splashTimer=setTimeout(()=>{if(state.page==='home')location.replace(native.startupRadioRoute||'#radio?channel=blackstone');},2000);window.scrollTo({top:0,behavior:'instant'});
  }
  function closeSeekControls(){clearTimeout(seekTimer);state.seekOpen=false;seekDragging=false;const panel=$('#seek-controls'),toggle=$('[data-action="seek-toggle"]');if(panel){if(panel.contains?.(document.activeElement))toggle?.focus();panel.hidden=true;}toggle?.setAttribute('aria-expanded','false');}
  function scheduleSeekClose(delay=6000){clearTimeout(seekTimer);if(state.seekOpen&&!seekDragging)seekTimer=setTimeout(()=>closeSeekControls(),delay);}
@@ -894,7 +894,8 @@
    if(!selected.episodes.some(ep=>ep.id===state.episodeId))state.episodeId=selected.currentEpisodeId;
    if(state.page==='radio')activateProgram(false);
   }
-  render();
+  // Initial content loading must not briefly render the brand page before routing.
+  if(state.page!=='home')render();
  }
  if(!native)audio.volume=.6;
  const startApp=async()=>{
