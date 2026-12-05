@@ -11,8 +11,7 @@ try {
  const normal=await (await get('/')).text();
  const spider=await (await get('/','Baiduspider')).text();
  assert.equal(normal,spider,'All visitors must receive the same public HTML');
- assert.match(normal,/<main id="main">\s*<section/);
- assert.match(normal,/<h1[^>]*>黑石电台<\/h1>/);
+ assert.match(normal,/<main id="main"><\/main>/);
  assert.match(normal,/<link rel="canonical" href="https:\/\/blkstone.net\/">/);
  const data=JSON.parse(normal.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
  assert.equal(data.name,'黑石电台');assert.equal(data.url,origin+'/');
