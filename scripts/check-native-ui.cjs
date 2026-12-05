@@ -275,7 +275,8 @@ async function session(runtime, options = {}) {
     const oldCheckpoint = JSON.stringify({'guest:blackstone:001': {position: 9, fingerprint: id+':published'}});
     const app = await session(runtime, {hash: '', inspectSplash: true, state: live(), saved: {'blackstone-v2-playback-positions': oldCheckpoint,
       'blackstone-v2-sleep-deadline': JSON.stringify(now-10000)}});
-    assert.equal(app.page(), 'home'); app.tick(2000); await app.settle();
+    assert.equal(app.page(), 'home'); assert.equal(app.dock().hidden, true, 'restored playback controls must not overlay the splash');
+    app.tick(2000); await app.settle();
     assert.match(app.hash(), /#radio\?channel=blackstone&episode=001$/);
     assert.equal(app.audio.currentTime, 73); assert.equal(app.audio.paused, false); assert.equal(app.audio.volume, .42);
     assert.equal(app.page(), 'radio'); assert.deepEqual(app.mutations(), []);

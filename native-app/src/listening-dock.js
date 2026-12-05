@@ -14,7 +14,7 @@ export function installListeningDock({audio,episode,english,togglePlayback}) {
     if(lastEpisode!==audio._episodeId){started=false;lastEpisode=audio._episodeId;}
     if(!audio.paused)started=true;
     if(audio.ended||!audio.src)started=false;
-    bar.hidden=!started||!row||location.hash.startsWith('#radio');
+    bar.hidden=!started||!row||location.hash.startsWith('#radio')||location.hash.split('?')[0]==='#home';
     document.documentElement.classList.toggle('native-has-dock',!bar.hidden);
     const names={blackstone:['黑石精选','Select'],jazz:['爵士','Jazz'],hiphop:['电子嘻哈','Electronic / Hip-hop'],retro:['复古流行','Retro'],instrumental:['纯音乐','Instrumental']};
     const station=names[row?.channel]?.[en?1:0]||(en?'Blackstone':'黑石电台');
