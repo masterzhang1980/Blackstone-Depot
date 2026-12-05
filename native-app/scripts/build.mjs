@@ -8,6 +8,8 @@ const root=fileURLToPath(new URL('../',import.meta.url)),web=path.resolve(root,'
 await fs.rm(out,{recursive:true,force:true});
 await fs.mkdir(out,{recursive:true});
 const html=await fs.readFile(path.join(web,'index.html'),'utf8');
+const splash=html.match(/<template id="brand-splash-template">([\s\S]*?)<\/template>/)?.[1];
+if(!splash?.includes('brand-splash'))throw new Error('Missing initial App splash');
 const refs=[...html.matchAll(/(?:src|href)="([^"#?]+)(?:\?[^"#]*)?"/g)].map(m=>m[1]);
 const allowed=new Set(refs.filter(name=>!name.includes('/')&&/\.(js|css)$/.test(name)));
 for(const name of allowed)await fs.copyFile(path.join(web,name),path.join(out,name));
@@ -24,6 +26,10 @@ async function images(relative='assets'){
 await images();
 await build({entryPoints:[path.join(root,'src/native-runtime.js')],bundle:true,format:'iife',target:['safari16','chrome120'],outfile:path.join(out,'native-runtime.js'),minify:false});
 await fs.writeFile(path.join(out,'index.html'),html
+  // First paint must already be the brand screen, before any bridge or network request.
+  .replace('<html lang="zh-CN">','<html lang="zh-CN" class="native-app">')
+  .replace('<div id="blackstone-app" data-channel="blackstone">','<div id="blackstone-app" data-channel="blackstone" data-page="home" class="phone-preview">')
+  .replace('<main id="main"></main>',`<main id="main">${splash}</main>`)
   .replace('<head>','<head>\n<meta name="blackstone-playback" content="protected">\n<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: https://blkstone.net; connect-src \'self\' https://blkstone.net; media-src \'none\'; object-src \'none\'; base-uri \'self\'; form-action \'none\'">')
   .replace(/(<script defer src="app\.js[^>]+>)/,'<script defer src="native-runtime.js"></script>\n$1')
   .replace('</head>','<link rel="stylesheet" href="native.css">\n</head>'));

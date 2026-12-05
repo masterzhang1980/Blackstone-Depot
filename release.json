@@ -1,10 +1,10 @@
 {
-  "version": "v1.18",
+  "version": "v1.19",
   "status": "release-candidate",
-  "productionRelease": "v1.17-homepage-20261205-f5ab170",
+  "productionRelease": "v1.18-startup-20261205",
   "baselineVerifiedOn": "2026-12-05",
-  "productionBaseline": "v1.17-homepage-20261205-f5ab170",
-  "targetRelease": "v1.18-startup-20261205",
+  "productionBaseline": "v1.18-startup-20261205",
+  "targetRelease": "v1.19-startup-20261205",
   "emailRollout": "large-code-html-templates-approved",
   "forumList": "compact-preview",
   "forumBoardModerator": "configured-nickname-or-unassigned",
@@ -20,13 +20,12 @@
   "searchReadiness": "direct-radio-canonical-robots-sitemap",
   "channelScope": "five-music-channels-reading-retired",
   "mobileFocus": "portrait-landscape-fullscreen",
-  "androidVersionName": "0.1.4",
-  "androidVersionCode": 5,
+  "androidVersionName": "0.1.5",
+  "androidVersionCode": 6,
   "mobileSharing": "wechat-android-image-intent-web-share-and-qr-poster",
   "wechatOfficialCards": "not-configured",
   "appUpdatePrompt": "android-in-app-version-check-and-download",
   "communityManagement": "server-persisted-scoped-moderation-admin-inbox",
   "webEntry": "direct-radio-all-viewport-sizes",
-  "nativeEntry": "brand-splash-2000ms-then-radio",
-  "includesPendingRelease": "v1.17-community-admin"
+  "nativeEntry": "first-paint-brand-splash-2000ms-network-independent"
 }

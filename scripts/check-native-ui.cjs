@@ -62,6 +62,7 @@ async function session(runtime, options = {}) {
     return elements.get(name);
   };
   const main = element('main'), app = element('blackstone-app');
+  element('brand-splash-template').innerHTML = read('web/index.html').match(/<template id="brand-splash-template">([\s\S]*?)<\/template>/)[1];
   Object.assign(element('audio'), {paused: true, currentTime: 0, duration: NaN, src: '',
     pause() {this.paused = true;}, load() {}, play() {this.paused = false; return Promise.resolve();}});
   app.querySelector = selector => ['#upload-form', '#review-form', '#listener-code-form'].includes(selector) ? null : element(selector);
@@ -130,6 +131,7 @@ async function session(runtime, options = {}) {
             if (options.contentGate) await options.contentGate;
             return options.contentFails ? {status: 503} : {status: 200, data: clone(content)};
           }
+          if (url.pathname === '/api/listener/config' && options.authGate) await options.authGate;
           if (url.pathname === '/api/listener/config') return {status: 200, data: {
             emailVerificationEnabled: true, emailVerificationMethod: 'code', emailCodeLength: 6, emailCodeExpiresIn: 600,
           }};
@@ -167,7 +169,7 @@ async function session(runtime, options = {}) {
     visibility(hidden) {document.hidden = hidden; emit('document:visibilitychange');},
     foreground() {emit('native:appStateChange', {isActive: true});},
     dock: () => children.find(child => child.className === 'native-listening-dock'),
-    tick(ms = 1000) {clock += ms; interval();
+    tick(ms = 1000) {clock += ms; interval?.();
       for (const [id, timer] of [...timers]) if (timer.at <= clock && timers.delete(id)) timer.callback();
     },
   };
@@ -209,6 +211,31 @@ async function session(runtime, options = {}) {
       authGate: new Promise(resolve => {release = resolve;})});
     await app.settle(); assert.doesNotMatch(app.html(), /brand-splash/);
     release(); await app.ready(); assert.equal(app.page(), 'radio');
+  });
+  await check('native splash starts before content and login, and exits at 2000ms while both are pending', async () => {
+    let releaseContent, releaseAuth;
+    const app = await session(runtime, {inspectSplash: true, deferReady: true,
+      contentGate: new Promise(resolve => {releaseContent = resolve;}),
+      authGate: new Promise(resolve => {releaseAuth = resolve;})});
+    assert.equal(app.page(), 'home'); assert.match(app.html(), /brand-splash/);
+    assert.doesNotMatch(app.html(), /radio-language|site-footer/);
+    app.tick(1999); await app.settle(); assert.equal(app.page(), 'home');
+    app.tick(1); await app.settle(); assert.equal(app.page(), 'radio');
+    assert.deepEqual(app.mutations(), [], 'network wait cannot change native playback');
+    releaseContent(); releaseAuth(); await app.ready();
+    assert.equal(app.page(), 'radio'); assert.doesNotMatch(app.html(), /brand-splash/);
+  });
+  await check('late content restores the paused episode after the two-second transition without replay or another splash', async () => {
+    let release;
+    const app = await session(runtime, {inspectSplash: true, deferReady: true,
+      state: live({paused: true}), contentGate: new Promise(resolve => {release = resolve;}),
+      saved: {'blackstone-v2-sleep-deadline': JSON.stringify(now-10000)}});
+    await app.settle(); app.tick(2000); await app.settle();
+    assert.equal(app.page(), 'radio'); assert.deepEqual(app.mutations(), []);
+    release(); await app.ready();
+    assert.match(app.hash(), /#radio\?channel=blackstone&episode=001$/);
+    assert.equal(app.audio.currentTime, 73); assert.equal(app.audio.paused, true);
+    assert.deepEqual(app.mutations(), []); assert.doesNotMatch(app.html(), /brand-splash/);
   });
   await check('App startup splash preserves a restored paused episode and does not start playback', async () => {
     const app = await session(runtime, {hash: '', inspectSplash: true, state: live({paused: true})});

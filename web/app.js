@@ -128,6 +128,7 @@
  const programSources=new Map();
  let playbackPositions=storage.get('playback-positions',{});if(!playbackPositions||Array.isArray(playbackPositions)||typeof playbackPositions!=='object')playbackPositions={};
  let loadedProgramKey=null,pendingSeek=null,playRequest=0,resumeOnVisible=false,playbackFeedback='',nativeRestored=false;
+ let nativeContentReady=!native,nativeStartupTarget=null;
  const programKey=(index=state.channel)=>{const c=catalog.channels[index];return c.id+':'+(c.managedContent?(state.episodeId||c.currentEpisodeId||'unpublished'):c.episode);};
  const defaultProgram=protectedPlayback
   ?{url:'/api/radio/blackstone-001',name:'黑石精选 · 第001期',fingerprint:'blackstone-001',protected:true}
@@ -286,7 +287,7 @@
  }
  document.addEventListener('fullscreenchange',focusFullscreenChanged);
  document.addEventListener('webkitfullscreenchange',focusFullscreenChanged);
- function home(){return `<section class="brand-splash" aria-label="黑石电台品牌开场"><img class="splash-sky" src="assets/splash-night-sky.png" alt="" aria-hidden="true"><div class="splash-enter"><div class="splash-identity"><img src="assets/brand-tile-v4.svg" class="splash-stone" alt="一块巨大的近圆形黑石，旁边站着一个微小人影"><strong>黑石电台</strong><small>BLACKSTONE RADIO</small><div class="splash-message"><h1>就知道你睡不着</h1></div></div></div></section>`;}
+ function home(){return document.getElementById('brand-splash-template').innerHTML;}
  function creatorModule(){const list=drafts.filter(d=>d.channel===current().id&&d.creator===state.user?.name);if(!list.length)return '';return `<section class="creator-module" aria-label="创作者节目">${list.map(d=>`<article class="creator-draft"><span class="creator-account">@${escape(d.creator===state.user?.id?listenerName():d.creator)}</span><h3>${draftField(d,'title')}</h3><p class="hint">${draftField(d,'description')}</p><small>本机草稿 · 音频未上传 · 尚未公开</small></article>`).join('')}</section>`;}
  function mobileRadio(){const c=current(),stationName=c.id==='blackstone'?(english()?'Select':'黑石精选频道'):c.name;return `
   <section class="radio-page"><button type="button" class="simple-exit" data-action="simple-mode" aria-label="退出简洁">退出简洁 ↗</button>${channelKeys()}
@@ -587,6 +588,7 @@
  function setChannel(n,active){closeSeekControls();if(!catalog.channels[n])return;state.mobileArchive=null;const changed=state.channel!==n;if(changed){savePlayback();detachAudio();}state.channel=n;state.reply=null;state.notesExpanded=false;state.composer=false;state.collection='current';state.expanded=false;metrics.views[n]++;if(active&&changed)metrics.switches++;}
 
  function route(){
+  if(nativeStartupTarget!==location.hash)nativeStartupTarget=null;
   if(captureEmailLink()){state.authFeedback='';state.accountPanel='profile';}
   const previousPage=state.page;rememberForm();const raw=location.hash.slice(1)||'home',[page,query='']=raw.split('?');const params=new URLSearchParams(query);
   let next=['home','radio','book','account','publish','store','cart','legal','stats','about','messages','community','community-admin'].includes(page)?page:'home';
@@ -602,7 +604,7 @@
    const requestedEpisode=params.get('episode'),entries=episodeEntries(catalog.channels[state.channel]);state.episodeId=entries.some(ep=>ep.id===requestedEpisode)?requestedEpisode:(catalog.channels[state.channel].currentEpisodeId||entries[0]?.id||null);
   }
   if(['community','community-admin','book'].includes(next)){const requested=params.get('channel');const oldBoard=state.communityChannel;state.communityChannel=communityModel.boards.includes(requested)?requested:requested==='reading'?'blackstone':state.page===next?state.communityChannel:current().id;state.topicId=params.get('post')||null;state.forumComposer=false;if(!['community','book'].includes(previousPage)||oldBoard!==state.communityChannel){state.forumSort='hot';}}
-  if(['radio','community','book'].includes(previousPage)&&!['radio','community','book'].includes(next)&&!native){savePlayback();playRequest++;audio.pause();}closeSeekControls();clearTimeout(splashTimer);state.mobileArchive=null;state.accountMenu=false;if(next!=='radio'||channelLocked())state.simpleMode=false;if(next==='messages')state.selectedMessage=null;state.page=next;render();if(serverCommunity){if(['community','book'].includes(next))loadCommunity();if(next==='messages')loadInbox();if(next==='account'&&['notes','publications'].includes(state.accountPanel))loadMine();}if(next==='radio'){activateProgram(!nativeRestored&&!(['community','book'].includes(previousPage)&&loadedProgramKey===programKey()));nativeRestored=false;}if(native&&next==='home')splashTimer=setTimeout(()=>{if(state.page==='home')location.replace(native.startupRadioRoute||'#radio?channel=blackstone');},2000);window.scrollTo({top:0,behavior:'instant'});
+  if(['radio','community','book'].includes(previousPage)&&!['radio','community','book'].includes(next)&&!native){savePlayback();playRequest++;audio.pause();}closeSeekControls();clearTimeout(splashTimer);state.mobileArchive=null;state.accountMenu=false;if(next!=='radio'||channelLocked())state.simpleMode=false;if(next==='messages')state.selectedMessage=null;state.page=next;render();if(serverCommunity){if(['community','book'].includes(next))loadCommunity();if(next==='messages')loadInbox();if(next==='account'&&['notes','publications'].includes(state.accountPanel))loadMine();}if(next==='radio'&&nativeContentReady){activateProgram(!nativeRestored&&!(['community','book'].includes(previousPage)&&loadedProgramKey===programKey()));nativeRestored=false;}if(native&&next==='home')splashTimer=setTimeout(()=>{if(state.page==='home'){nativeStartupTarget=native.startupRadioRoute||'#radio?channel=blackstone';location.replace(nativeStartupTarget);}},2000);window.scrollTo({top:0,behavior:'instant'});
  }
  function closeSeekControls(){clearTimeout(seekTimer);state.seekOpen=false;seekDragging=false;const panel=$('#seek-controls'),toggle=$('[data-action="seek-toggle"]');if(panel){if(panel.contains?.(document.activeElement))toggle?.focus();panel.hidden=true;}toggle?.setAttribute('aria-expanded','false');}
  function scheduleSeekClose(delay=6000){clearTimeout(seekTimer);if(state.seekOpen&&!seekDragging)seekTimer=setTimeout(()=>closeSeekControls(),delay);}
@@ -855,6 +857,7 @@
  ['timeupdate','loadedmetadata','play','pause','ended','error'].forEach(name=>audio.addEventListener(name,updateDock));
  document.addEventListener('visibilitychange',()=>{if(miniPreview&&!native){if(document.hidden){closeSeekControls();resumeOnVisible=!audio.paused;savePlayback();playRequest++;audio.pause();}else if(resumeOnVisible&&['radio','community','book'].includes(state.page)){resumeOnVisible=false;activateProgram();}}tickPlayback();});
  function tickPlayback(){
+  if(native&&!nativeContentReady)return;
   checkSleep();
   const now=Date.now();
   if(!audio.paused&&!audio.ended&&state.sourceChannel!==null)metrics.seconds[state.sourceChannel]+=Math.min((now-lastTick)/1000,2);
@@ -892,19 +895,32 @@
   const selected=catalog.channels[state.channel];
   if(selected.managedContent){
    if(!selected.episodes.some(ep=>ep.id===state.episodeId))state.episodeId=selected.currentEpisodeId;
-   if(state.page==='radio')activateProgram(false);
+   if(!native&&state.page==='radio')activateProgram(false);
   }
   // Initial content loading must not briefly render the brand page before routing.
-  if(state.page!=='home')render();
+  if(!native&&state.page!=='home')render();
  }
  if(!native)audio.volume=.6;
  const startApp=async()=>{
+  // Native UI and its two-second timer must not wait for remote content or login.
+  if(native)route();
   await Promise.all([
    (async()=>{try{const config=await listenerApi('/api/listener/config');if(typeof config.emailVerificationEnabled!=='boolean')throw new Error();state.emailConfig=config.emailVerificationEnabled;}catch{state.emailConfigFailed=true;}})(),
    (async()=>{try{const {user}=await listenerApi('/api/listener/session');if(user)acceptListener(user);}catch(error){if(['LOGIN_REQUIRED','ACCOUNT_BANNED'].includes(error.message)){state.user=null;clearSocialAccount();storage.set('user',null);}}})()
   ]);
-  route();tickPlayback();initAppUpdates();setInterval(tickPlayback,1000);setInterval(refreshEmailCooldowns,1000);
+  if(!native)route();else if(state.page!=='home')render();
+  tickPlayback();initAppUpdates();setInterval(tickPlayback,1000);setInterval(refreshEmailCooldowns,1000);
  };
- if(protectedPlayback&&window.BlackstoneContent)loadManagedContent().finally(startApp);
+ if(native){
+  Promise.all([startApp(),loadManagedContent().catch(()=>{})]).finally(()=>{
+   nativeContentReady=true;
+   if(state.page==='radio'){
+    // A slow response may restore an older episode after the splash has ended.
+    if(nativeRestored&&nativeStartupTarget===location.hash&&native.startupRadioRoute){nativeStartupTarget=native.startupRadioRoute;history.replaceState(null,'',nativeStartupTarget);}
+    route();
+   }else if(state.page!=='home')render();
+  });
+ }
+ else if(protectedPlayback&&window.BlackstoneContent)loadManagedContent().finally(startApp);
  else{startApp();loadManagedContent();}
 })();

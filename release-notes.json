@@ -1,22 +1,16 @@
 {
-  "version": "v1.18",
+  "version": "v1.19",
   "publishedAt": "2026-12-05",
   "notes": {
     "zh": [
-      "电脑及手机浏览器直接进入电台主页；App 保留两秒品牌开屏后进入电台。",
-      "新增黑石新闻、原创发布两个板块，原创作品可添加原创标签。",
-      "社区帖子、回复和站内信保存到账号，跨设备查看。",
-      "新增社区举报和敏感词审核，版主按指定板块管理。",
-      "仅管理员可发送个人及群发站内信。",
-      "App 增加新版本提示、手动检查和官方下载入口。"
+      "修复 App 开屏前闪现带中英文切换按钮的空白页面。",
+      "品牌开屏立即显示，两秒后进入电台，慢网络不再延长启动等待。",
+      "恢复节目保留播放进度和暂停状态；网页版继续直接进入电台。"
     ],
     "en": [
-      "Desktop and mobile browsers open the radio directly; the App shows its brand screen for two seconds before opening the radio.",
-      "Added Blackstone News and Original Releases boards with an optional Original label.",
-      "Community posts, replies and inbox messages sync with your account.",
-      "Added reporting, word moderation and board-specific moderator permissions.",
-      "Only administrators can send personal or broadcast inbox messages.",
-      "Added update notices, manual checks and official downloads."
+      "Fixed the empty page with language controls appearing before the App splash.",
+      "The brand screen appears immediately and opens the radio after two seconds without waiting for network requests.",
+      "Restored episodes retain their position and paused state; browsers continue to open the radio directly."
     ]
   }
 }

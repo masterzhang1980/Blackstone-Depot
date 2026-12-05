@@ -11,6 +11,12 @@ assert.equal(config.loggingBehavior,'none','Token-bearing bridge calls must not 
 const html=await fs.readFile(path.join(root,'www/index.html'),'utf8');
 assert.match(html,/media-src &#39;none&#39;|media-src 'none'/);
 assert.ok(html.indexOf('src="native-runtime.js"')<html.indexOf('src="app.js'),'Native bridge must load before UI');
+assert.match(html,/<html[^>]*class="native-app"/,'Native layout must apply before JavaScript');
+assert.match(html,/<div id="blackstone-app"[^>]*data-page="home"[^>]*class="phone-preview"/,'Initial splash must hide header, footer and navigation');
+const firstPaint=html.match(/<main id="main">([\s\S]*?)<\/main>/)?.[1];
+const splash=html.match(/<template id="brand-splash-template">([\s\S]*?)<\/template>/)?.[1];
+assert.ok(firstPaint?.includes('brand-splash'),'Initial HTML must show the splash before bridge, login or content completes');
+assert.equal(firstPaint,splash,'First paint and routed splash must be identical');
 let files=0;
 async function walk(dir){
  for(const entry of await fs.readdir(dir,{withFileTypes:true})){
