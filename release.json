@@ -1,10 +1,10 @@
 {
-  "version": "v1.19",
-  "status": "release-candidate",
-  "productionRelease": "v1.18-startup-20261205",
+  "version": "v1.20",
+  "status": "development",
+  "productionRelease": "v1.19-startup-20261205",
   "baselineVerifiedOn": "2026-12-05",
-  "productionBaseline": "v1.18-startup-20261205",
-  "targetRelease": "v1.19-startup-20261205",
+  "productionBaseline": "v1.19-startup-20261205",
+  "targetRelease": "v1.20-cover-rss-20261213",
   "emailRollout": "large-code-html-templates-approved",
   "forumList": "compact-preview",
   "forumBoardModerator": "configured-nickname-or-unassigned",
@@ -27,5 +27,7 @@
   "appUpdatePrompt": "android-in-app-version-check-and-download",
   "communityManagement": "server-persisted-scoped-moderation-admin-inbox",
   "webEntry": "direct-radio-all-viewport-sizes",
-  "nativeEntry": "first-paint-brand-splash-2000ms-network-independent"
+  "nativeEntry": "first-paint-brand-splash-2000ms-network-independent",
+  "podcastFeed": "opt-in-per-episode",
+  "episodeCover": "required-on-publish-display-deferred"
 }

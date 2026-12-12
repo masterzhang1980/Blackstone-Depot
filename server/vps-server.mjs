@@ -13,10 +13,10 @@ import { createCommunity } from './community.mjs';
 import { onRequest } from '../functions/_middleware.js';
 import { json, securityHeaders } from './content.js';
 
-export function createApplication({ publicRoot, storageRoot, origin, ownerEmails, sessionSecret, mysql, listenerMailer = createListenerEmail({ origin }) }) {
+export function createApplication({ publicRoot, storageRoot, origin, ownerEmails, sessionSecret, mysql, rssEmail, listenerMailer = createListenerEmail({ origin }) }) {
   if (new URL(origin).origin !== origin || !origin.startsWith('https://') || !ownerEmails || sessionSecret?.length < 32) throw new Error('Missing production configuration');
   const base = fs.realpathSync(publicRoot), { db, bucket } = openStorage(storageRoot, mysql);
-  const env = { RADIO_AUDIO: bucket, ADMIN_EMAILS: ownerEmails, RADIO_SESSION_SECRET: sessionSecret, AUTH_MODE: 'password', STORE_CHECKOUT_HOSTS: process.env.STORE_CHECKOUT_HOSTS || 'buy.stripe.com' };
+  const env = { PODCAST_OWNER_EMAIL: rssEmail, RADIO_AUDIO: bucket, ADMIN_EMAILS: ownerEmails, RADIO_SESSION_SECRET: sessionSecret, AUTH_MODE: 'password', STORE_CHECKOUT_HOSTS: process.env.STORE_CHECKOUT_HOSTS || 'buy.stripe.com' };
   const auth = createAuth(db, env, origin);
   const listeners = createListenerAuth(db, origin, listenerMailer, { codeSecret: sessionSecret, avatarBucket: bucket });
   const community = createCommunity({ db, env, origin, auth, listeners });
@@ -76,7 +76,7 @@ export function createApplication({ publicRoot, storageRoot, origin, ownerEmails
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   process.umask(0o077);
-  const app = createApplication({ publicRoot: process.env.PUBLIC_ROOT, storageRoot: process.env.STORAGE_ROOT, origin: process.env.PUBLIC_ORIGIN, ownerEmails: process.env.ADMIN_EMAILS, sessionSecret: process.env.RADIO_SESSION_SECRET,
+  const app = createApplication({ publicRoot: process.env.PUBLIC_ROOT, rssEmail: process.env.PODCAST_OWNER_EMAIL, storageRoot: process.env.STORAGE_ROOT, origin: process.env.PUBLIC_ORIGIN, ownerEmails: process.env.ADMIN_EMAILS, sessionSecret: process.env.RADIO_SESSION_SECRET,
     mysql: process.env.DATABASE_DRIVER === 'mysql' ? { host: process.env.MYSQL_HOST, port: process.env.MYSQL_PORT, user: process.env.MYSQL_USER, password: process.env.MYSQL_PASSWORD, database: process.env.MYSQL_DATABASE } : undefined });
   if (process.argv.includes('--owner-invite')) {
     // Only usable from the private server console. Never served by a public endpoint.

@@ -76,6 +76,6 @@ html = html.replace('<head>', '<head>\n  <meta name="blackstone-playback" conten
 </html>
 ''')
 (out / '_routes.json').write_text(json.dumps({
-    'version': 1, 'include': ['/', '/index.html', '/app', '/app/', '/admin', '/admin/*', '/api/*'], 'exclude': [],
+    'version': 1, 'include': ['/', '/index.html', '/app', '/app/', '/admin', '/admin/*', '/api/*', '/rss.xml', '/podcast/*'], 'exclude': [],
 }, indent=2) + '\n')
 print(f'Built {out} ({len(expected)} public files, zero programme audio files)')

@@ -47,6 +47,17 @@ await failure(()=>upload(request('/api/admin/upload?kind=audio',{method:'POST',h
 await failure(()=>mutateAs({kind:'products',action:'save',revision,data:{title:'unsafe',type:'physical',price:100,currency:'USD',availability:'available',checkoutUrl:'javascript:alert(1)'}}),400);
 episode.audioKey=audioResult.key;
 saved=await(await mutateAs({kind:'episodes',action:'save',id,revision,data:episode})).json();revision=saved.revision;
+await assert.rejects(()=>mutateAs({kind:'episodes',action:'publish',id,revision}),e=>e.status===400&&e.message==='发布前请上传节目封面。');
+assert.equal(publicData((await readState(env)).data,env).episodes.length,0,'missing cover must not publish');
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
+const coverResult=await(await upload(request('/api/admin/upload?kind=image',{method:'POST',headers:{'Content-Length':String(png.length)},body:png}),env,actor)).json();
+episode.coverKey=coverResult.key;
+saved=await(await mutateAs({kind:'episodes',action:'save',id,revision,data:episode})).json();revision=saved.revision;
+const savedCover=objects.get(episode.coverKey);objects.delete(episode.coverKey);
+await failure(()=>mutateAs({kind:'episodes',action:'publish',id,revision}),400);
+objects.set(episode.coverKey,{...savedCover,customMetadata:{kind:'audio'}});
+await failure(()=>mutateAs({kind:'episodes',action:'publish',id,revision}),400);
+objects.set(episode.coverKey,savedCover);
 saved=await(await mutateAs({kind:'episodes',action:'publish',id,revision})).json();revision=saved.revision;
 const publicEpisode=publicData(saved,env).episodes[0];assert.equal(publicEpisode.hostEn,'Noir');assert(!JSON.stringify(publicData(saved,env)).includes('uploads/'),'no private object keys');
 episode.title='未发布修改';saved=await(await mutateAs({kind:'episodes',action:'save',id,revision,data:episode})).json();revision=saved.revision;assert.equal(publicData(saved,env).episodes[0].title,'夜里的声音');

@@ -71,7 +71,7 @@ function validate(kind, body, env) {
   if (!common.title) fail('请填写标题。');
   if (kind === 'episodes') {
     if (!CHANNELS.includes(body.channel) || !/^\d{3,6}$/.test(body.number || '')) fail('请选择频道，并填写三至六位期号。');
-    return { ...common, channel: body.channel, number: body.number, host: text(body.host, 100), hostEn: text(body.hostEn, 100), audioKey: asset(body.audioKey) };
+    return { ...common, channel: body.channel, number: body.number, host: text(body.host, 100), hostEn: text(body.hostEn, 100), audioKey: asset(body.audioKey), rssEnabled: body.rssEnabled === true };
   }
   if (!['physical', 'digital'].includes(body.type) || !['available', 'soldout'].includes(body.availability)) fail('请选择商品类型和在售状态。');
   if (!Number.isSafeInteger(body.price) || body.price < 0 || body.price > 100000000 || !['USD', 'EUR', 'GBP', 'CNY', 'HKD'].includes(body.currency)) fail('请填写有效的价格和币种。');
@@ -81,6 +81,7 @@ async function checkAsset(env, key, kind, required = false) {
   if (!key) { if (required) fail('请先上传所需文件。'); return; }
   const found = await bucket(env).head(key);
   if (!found || found.customMetadata?.kind !== kind) fail('文件不存在或类型不匹配，请重新上传。');
+  return found;
 }
 async function bodyJSON(request) {
   if (!request.headers.get('Content-Type')?.startsWith('application/json')) fail('需要 JSON 请求。', 415);
@@ -128,8 +129,15 @@ export async function mutate(request, env, actor) {
   if (body.action === 'publish') {
     const draft = validate(body.kind, record.draft, env);
     if (!draft.rightsConfirmed || !draft.description) fail('发布前请补充介绍，并确认内容使用权。');
+    if (body.kind === 'episodes' && !draft.coverKey) fail('发布前请上传节目封面。');
     await checkAsset(env, draft.coverKey, 'image');
-    if (body.kind === 'episodes') await checkAsset(env, draft.audioKey, 'audio', true);
+    if (body.kind === 'episodes') {
+      const audio = await checkAsset(env, draft.audioKey, 'audio', true);
+      if (draft.rssEnabled) {
+        draft.audioBytes = Number(audio.size);
+        draft.rssPublishedAt = record.published?.rssPublishedAt || record.published?.publishedAt || now;
+      }
+    }
     if (body.kind === 'products' && !draft.fulfillment) fail('发布前请填写配送或数字内容交付说明。');
     record.published = { ...draft, publishedAt: now };
     record.wasPublished = true;

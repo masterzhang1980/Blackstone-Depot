@@ -1,4 +1,5 @@
 import { handleContent, readState } from '../server/content.js';
+import { podcastFeed, isDistributed } from '../server/podcast.js';
 const episodePath = '/api/radio/blackstone-001';
 const episodeKey = 'blackstone/001.mp3';
 const cookieName = '__Host-blackstone-listen';
@@ -77,6 +78,10 @@ async function playEpisode(request, env, origin, requestedId = null) {
       return response(404);
     }
   } catch { return response(503); }
+  return streamAudio(request, env, storageKey);
+}
+
+async function streamAudio(request, env, storageKey, podcast = false) {
   const metadata = await env.RADIO_AUDIO.head(storageKey);
   if (!metadata) return response(404);
   const headers = {
@@ -84,7 +89,7 @@ async function playEpisode(request, env, origin, requestedId = null) {
     'Content-Disposition': 'inline',
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'private, no-store',
-    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Cross-Origin-Resource-Policy': podcast ? 'cross-origin' : 'same-origin',
     'X-Content-Type-Options': 'nosniff',
     'ETag': metadata.httpEtag,
   };
@@ -109,6 +114,18 @@ async function playEpisode(request, env, origin, requestedId = null) {
 export async function onRequest({ request, env, next, authenticate }) {
   const { origin, pathname } = new URL(request.url);
   if (pathname === '/admin' || pathname.startsWith('/admin/') || pathname.startsWith('/api/admin/') || pathname === '/api/content' || pathname.startsWith('/api/content/')) return handleContent({ request, env, next, authenticate });
+  if (pathname === '/rss.xml' || pathname.startsWith('/podcast/')) {
+    if (!['GET', 'HEAD'].includes(request.method)) return response(405, { Allow: 'GET, HEAD' });
+    const audio = /^\/podcast\/([0-9a-f-]{36})\.mp3$/.exec(pathname);
+    if (!audio && pathname !== '/rss.xml') return response(404);
+    try {
+      const { data } = await readState(env);
+      if (!audio) return podcastFeed(request, data.episodes, env.PODCAST_OWNER_EMAIL);
+      const entry = data.episodes.find(row => row.id === audio[1]);
+      if (!isDistributed(entry)) return response(404);
+      return await streamAudio(request, env, entry.published.audioKey, true);
+    } catch { return response(503); }
+  }
   const managedEpisode = /^\/api\/radio\/episode\/([0-9a-f-]{36})$/.exec(pathname);
   if (managedEpisode) return playEpisode(request, env, origin, managedEpisode[1]);
   if (pathname === episodePath) return playEpisode(request, env, origin);
