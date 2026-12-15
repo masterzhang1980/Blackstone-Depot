@@ -29,7 +29,7 @@ const user=JSON.stringify({name:'夜行者'}),store={'blackstone-v2-user':user};
 const app=session(true,store);
 assert.doesNotMatch(app.html(),/class="account-menu">\s*<a href="#publish"/);
 assert.doesNotMatch(app.html(),/account-publish-entry/);assert.doesNotMatch(app.html(),/prototype-controls/);
-assert.match(app.html(),/account-member-card/);assert.doesNotMatch(app.html(),/class="account-auth-button"/);assert.match(app.html(),/会员有效期/);assert.match(app.html(),/LV.0/);
+assert.match(app.html(),/account-member-card/);assert.doesNotMatch(app.html(),/class="account-auth-button"/);assert.doesNotMatch(app.html(),/会员|等级|积分|LV\.0/);assert.match(app.html(),/购物车/);
 assert.deepEqual(
  Array.from(app.html().matchAll(/class="account-cover"\s+src="([^"]+)"/g),match=>match[1]),
  ['library-favorites','library-history','library-notes','library-programs']
@@ -37,7 +37,7 @@ assert.deepEqual(
 );
 assert.doesNotMatch(app.html(),/class="account-function-group"/);app.click('account-menu');assert.doesNotMatch(app.html().match(/<nav class="account-dropdown"[\s\S]*?<\/nav>/)[0],/法律与隐私|关于黑石|个人背景|安全中心|注销账号/);app.click('account-panel',{panel:'settings'});assert.match(app.html(),/资料与头像/);assert.match(app.html(),/个人背景/);assert.match(app.html(),/法律与隐私/);assert.doesNotMatch(app.html(),/关于黑石/);
 app.click('account-panel',{panel:'profile'});app.click('avatar-set',{avatar:'night'});app.submit('profile-form',{displayName:'夜里的回声',bio:'幸好还有音乐。'});let edited=JSON.parse(app.values['blackstone-v2-user']);assert.equal(edited.name,'夜行者');assert.equal(edited.displayName,'夜里的回声');assert.equal(edited.avatar,'night');app.click('account-overview');assert.match(app.html(),/夜里的回声/);const reloadProfile=session(true,app.values);assert.match(reloadProfile.html(),/夜里的回声/);assert.match(reloadProfile.html(),/class="account-avatar" src="assets\/blackstone-covers\/library-favorites\.png"/);
-app.click('account-panel',{panel:'membership'});assert.match(app.html(),/当前无法开通或充值/);
+app.click('account-panel',{panel:'membership'});assert.doesNotMatch(app.html(),/会员|积分|等级/);
 app.click('account-panel',{panel:'settings'});assert.match(app.html(),/prototype-controls/);
 app.click('account-overview');assert.match(app.html(),/account-member-card/);
 app.route('#publish');assert.match(app.html(),/申请创作者资格/);assert.doesNotMatch(app.html(),/id="upload-form"/);
@@ -70,9 +70,9 @@ assert.doesNotMatch(mobileChannels.html(),/main-station-button|radio-hours-statu
 const topbar=mobileChannels.html().match(/id="mobile-channel-scroll">([\s\S]*?)<\/section>/)[1];assert.doesNotMatch(topbar,/第001期|episode-label/);
 mobileChannels.route('#radio?channel=instrumental');mobileChannels.click('mobile-archive',{id:'instrumental'});assert.match(mobileChannels.html(),/id="mobile-episode-menu"/);assert.match(mobileChannels.html(),/第001期 · 筹备中/);mobileChannels.click('mobile-archive',{id:'instrumental'});assert.doesNotMatch(mobileChannels.html(),/id="mobile-episode-menu"/);
 mobileChannels.route('#radio?channel=white-noise');assert.match(mobileChannels.html(),/INSTRUMENTAL \/ AMBIENT/);
-app.route('#account');app.click('account-menu');assert.equal((app.html().match(/class="account-dropdown-row"/g)||[]).length,7);app.click('account-panel',{panel:'sleep'});assert.doesNotMatch(app.html(),/id="account-dropdown"/);assert.match(app.html(),/取消定时/);
+app.route('#account');app.click('account-menu');assert.equal((app.html().match(/class="account-dropdown-row"/g)||[]).length,5);app.click('account-panel',{panel:'sleep'});assert.doesNotMatch(app.html(),/id="account-dropdown"/);assert.match(app.html(),/取消定时/);
 for(const panel of ['import','storage','appearance','boost','security','deactivate']){app.click('account-panel',{panel});assert.doesNotMatch(app.html(),/account-member-card/);}
 guest.click('account-panel',{panel:'profile'});guest.click('auth-mode',{mode:'email'});guest.submit('auth-provider-form',{email:'private@example.test',password:'do-not-store',consent:'yes'});assert.equal(guest.values['blackstone-v2-user'],undefined);assert.ok(!JSON.stringify(guest.values).includes('do-not-store'));assert.match(guest.html(),/未保存或发送/);
 assert.match(markup,/幸好还有音乐，一起听十分钟，晚点再睡吧/);assert.doesNotMatch(markup,/copy-link|复制链接|share-url/);assert.match(mobileChannels.html(),/frequency-dial/);assert.equal((mobileChannels.html().match(/class="frequency-point/g)||[]).length,5);
 const desktop=session(false,store);assert.doesNotMatch(desktop.html(),/account-publish-entry/);desktop.route('#publish');assert.match(desktop.html(),/id="invite-form"/);assert.doesNotMatch(desktop.html(),/申请创作者资格/);
-console.log('PASS: mobile profile panels, membership, cover cards, per-user album favorites, icon navigation, application draft/edit/restore, invitation gate, logout isolation, local cleanup, split personal menus and persisted profile/avatar, auth provider placeholders, five music channels, tuning marks and desktop entry. DOM rendering not tested.');
+console.log('PASS: mobile profile panels, support without membership, cover cards, per-user album favorites, icon navigation, application draft/edit/restore, invitation gate, logout isolation, local cleanup, split personal menus and persisted profile/avatar, auth provider placeholders, five music channels, tuning marks and desktop entry. DOM rendering not tested.');

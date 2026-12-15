@@ -38,6 +38,18 @@ try{
  const jazz=await expect(call('/api/community',{action:'post',board:'jazz',title:'<script>safe</script>',text:'爵士帖子'},alice.cookie),201);
  const rock=await expect(call('/api/community',{action:'post',board:'blackstone',title:'精选',text:'全站'},bob.cookie),201);
  const writer=await register('writer@example.com');
+ const state=await app.env.RADIO_AUDIO.get('cms/state.json');
+ const catalog=await state.json();
+ for(const number of ['001','002'])catalog.episodes.push({id:randomUUID(),draft:{channel:'jazz',number},published:{channel:'jazz',number}});
+ await app.env.RADIO_AUDIO.put('cms/state.json',JSON.stringify(catalog));
+ await expect(call('/api/community',{action:'post',board:'jazz',episode:'001',text:'游客留言'}),401);
+ const note=await expect(call('/api/community',{action:'post',board:'jazz',episode:'001',text:'只属于第一期'},alice.cookie),201);
+ const notes=await expect(call('/api/community?board=jazz&episode=001'));
+ assert.deepEqual(notes.posts.map(p=>[p.id,p.episode]),[[note.id,'001']]);
+ assert.deepEqual((await expect(call('/api/community?board=jazz&episode=002'))).posts,[]);
+ await expect(call('/api/community',{action:'post',board:'jazz',episode:'003',text:'未发布'},alice.cookie),404);
+ await expect(call('/api/community?board=news&episode=001'),400);
+ await expect(adminPost({entity:'content',action:'move',id:note.id,revision:1,board:'news'},admin),400);
  const original=await expect(call('/api/community',{action:'post',board:'originals',title:'原创作品',text:'本人作品',original:true},writer.cookie),201);
  const untagged=await expect(call('/api/community',{action:'post',board:'originals',title:'讨论',text:'没有勾选'},writer.cookie),201);
  await expect(call('/api/community',{action:'post',board:'news',title:'新闻',text:'新闻内容'},writer.cookie),201);

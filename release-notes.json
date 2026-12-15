@@ -1,16 +1,16 @@
 {
-  "version": "v1.19",
-  "publishedAt": "2026-12-05",
+  "version": "v1.21",
+  "publishedAt": "2026-12-16",
   "notes": {
     "zh": [
-      "修复 App 开屏前闪现带中英文切换按钮的空白页面。",
-      "品牌开屏立即显示，两秒后进入电台，慢网络不再延长启动等待。",
-      "恢复节目保留播放进度和暂停状态；网页版继续直接进入电台。"
+      "播放器新增音量和灯光旋钮，横竖屏都能调节。",
+      "在每期节目下方的「想说几句」查看最新三条留言，展开可看更多，登录后即可留言。",
+      "社区保留四个板块，个人中心简化，页脚新增「支持我们」，无需登录即可赞赏。"
     ],
     "en": [
-      "Fixed the empty page with language controls appearing before the App splash.",
-      "The brand screen appears immediately and opens the radio after two seconds without waiting for network requests.",
-      "Restored episodes retain their position and paused state; browsers continue to open the radio directly."
+      "Adjust volume and lighting with two new dials in portrait or landscape.",
+      "Read the latest three comments under each episode, expand for more, or sign in to leave a comment.",
+      "Browse four community boards, use the simplified account page, or choose Support Us in the footer without signing in."
     ]
   }
 }

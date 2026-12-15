@@ -13,12 +13,12 @@
   <meta property="og:description" content="面向海外听众的音乐电台，探索音乐频道、节目与听众社区。">
   <meta property="og:url" content="https://blkstone.net/">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"黑石电台","alternateName":"Blackstone Radio","url":"https://blkstone.net/","inLanguage":["zh-CN","en"]}</script>
-  <link rel="stylesheet" href="styles.css?v=0adaa7d4ff81">
+  <link rel="stylesheet" href="styles.css?v=359d02416bd2">
   <script defer src="catalog.js?v=0502fe5ef8e6"></script>
   <script defer src="episode-notes.js?v=838132cc9176"></script>
   <script defer src="desktop-episode-notes.js?v=673dcd3f7be9"></script>
   <script defer src="messages.js?v=f93cc4a245ba"></script>
-  <script defer src="ui-en.js?v=998dd426548a"></script>
+  <script defer src="ui-en.js?v=59095b7ba9dd"></script>
   <script defer src="radio-locale.js?v=5732eca0b5e9"></script>
   <script defer src="episode-translation.js?v=a9c9397107e7"></script>
   <script defer src="translation-provider.js?v=4ff5cec22430"></script>
@@ -27,7 +27,7 @@
   <script defer src="qrcode.js?v=79ec86f82856"></script>
   <script defer src="station-sharing.js?v=46a2163979ab"></script>
   <script defer src="app-updates.js"></script>
-  <script defer src="app.js?v=21f438768d2f"></script>
+  <script defer src="app.js?v=354b9450fbff"></script>
 </head>
 <body>
   <template id="brand-splash-template"><section class="brand-splash" aria-label="黑石电台品牌开场"><img class="splash-sky" src="assets/splash-night-sky.png" alt="" aria-hidden="true"><div class="splash-enter"><div class="splash-identity"><img src="assets/brand-tile-v4.svg" class="splash-stone" alt="一块巨大的近圆形黑石，旁边站着一个微小人影"><strong>黑石电台</strong><small>BLACKSTONE RADIO</small><div class="splash-message"><h1>就知道你睡不着</h1></div></div></div></section></template>
@@ -48,9 +48,26 @@
       <a href="#account" data-bottom-page="account" data-action="account-overview" aria-label="个人中心"><img src="assets/icons/user.svg" alt=""><span class="message-dot" hidden></span></a>
     </nav>
     <footer class="site-footer">
-      <button id="mobile-radio-language" class="footer-language" data-action="radio-language" type="button"><span lang="zh-CN">中</span><span aria-hidden="true"> / </span><span lang="en">EN</span></button>
+      <div class="footer-actions">
+        <button class="footer-support" data-action="support" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.6 12.4C-2 6.5 6.1-1 12 5.6 17.9-1 26 6.5 20.4 12.4Z"/></svg>支持我们</button>
+        <button id="mobile-radio-language" class="footer-language" data-action="radio-language" type="button"><span lang="zh-CN">中</span><span aria-hidden="true"> / </span><span lang="en">EN</span></button>
+      </div>
       <span>© 2026 BLACKSTONE 黑石 · 页面设计与原创内容</span><div><a class="app-download-link" href="/app">下载 App</a><a href="#legal">版权与内容说明</a><a href="#legal">法律与隐私</a><a href="#about">关于黑石</a></div></footer>
     <div id="toast" role="status" aria-live="polite" hidden></div>
+    <dialog id="support-dialog" aria-labelledby="support-title">
+      <button type="button" class="close-dialog" data-action="close-support" aria-label="关闭赞助窗口">×</button>
+      <div class="support-brand"><img src="assets/brand-tile-v4.svg" alt="" width="32" height="32">BLACKSTONE RADIO</div>
+      <h2 id="support-title">支持我们</h2>
+      <div id="support-options">
+        <p>黑石电台是一个独立、无广告的电台平台。如果你喜欢它，可以通过赞助帮助支付服务器和持续开发的费用。</p>
+        <p>支持我们，让我们能够开发更多的内容和介绍更多好的音乐给您。</p>
+      </div>
+      <figure class="support-wechat">
+        <img class="support-code" src="assets/blackstone-wechat-appreciation.png?v=b8a5876fef0b" alt="黑石电台微信赞赏码" width="240" height="240">
+        <figcaption>用微信扫码，选择赞赏金额</figcaption>
+        <p class="support-phone">可截图后用微信「扫一扫」从相册识别。</p>
+      </figure>
+    </dialog>
     <dialog id="share-dialog" aria-labelledby="share-title">
       <button class="close-dialog" type="button" data-action="close-share" aria-label="关闭分享">×</button>
       <p class="eyebrow">SHARE THE NIGHT</p><h2 id="share-title">分享电台，遇见同频的人</h2>

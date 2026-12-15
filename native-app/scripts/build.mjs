@@ -25,6 +25,7 @@ async function images(relative='assets'){
 }
 await images();
 await build({entryPoints:[path.join(root,'src/native-runtime.js')],bundle:true,format:'iife',target:['safari16','chrome120'],outfile:path.join(out,'native-runtime.js'),minify:false});
+await fs.copyFile(path.join(root,'src/receiver.css'),path.join(out,'receiver.css'));
 await fs.writeFile(path.join(out,'index.html'),html
   // First paint must already be the brand screen, before any bridge or network request.
   .replace('<html lang="zh-CN">','<html lang="zh-CN" class="native-app">')
@@ -32,7 +33,7 @@ await fs.writeFile(path.join(out,'index.html'),html
   .replace('<main id="main"></main>',`<main id="main">${splash}</main>`)
   .replace('<head>','<head>\n<meta name="blackstone-playback" content="protected">\n<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: https://blkstone.net; connect-src \'self\' https://blkstone.net; media-src \'none\'; object-src \'none\'; base-uri \'self\'; form-action \'none\'">')
   .replace(/(<script defer src="app\.js[^>]+>)/,'<script defer src="native-runtime.js"></script>\n$1')
-  .replace('</head>','<link rel="stylesheet" href="native.css">\n</head>'));
+  .replace('</head>','<link rel="stylesheet" href="native.css">\n<link rel="stylesheet" href="receiver.css">\n</head>'));
 await fs.writeFile(path.join(out,'native.css'),`.native-app .site-header{padding-top:env(safe-area-inset-top,0px)}
 .native-app #blackstone-app.phone-preview{padding-top:var(--safe-area-inset-top,env(safe-area-inset-top,0px));padding-left:var(--safe-area-inset-left,env(safe-area-inset-left,0px));padding-right:var(--safe-area-inset-right,env(safe-area-inset-right,0px))}
 .native-app #blackstone-app.phone-preview.is-simple{padding:0}

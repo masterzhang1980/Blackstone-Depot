@@ -324,12 +324,6 @@ dialog{color:var(--text);background:var(--bg);border:1px solid var(--line);borde
 :is(.phone-preview,.desktop-account) .account-function-row{min-height:52px}
 :is(.phone-preview,.desktop-account) .account-hub .account-publish-entry{margin-top:22px}
 
-:is(.phone-preview,.desktop-account) .account-membership{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:12px;margin-top:20px;padding:15px 16px;background:#242321;border:1px solid #3b352d;border-radius:10px}
-:is(.phone-preview,.desktop-account) .account-membership>div{display:flex;flex-direction:column;gap:9px}
-:is(.phone-preview,.desktop-account) .account-membership>div+div{border-left:1px solid #ffffff0b;padding-left:18px}
-:is(.phone-preview,.desktop-account) .account-membership span{font-size:10px;color:#b7aaa0;line-height:1.5}
-:is(.phone-preview,.desktop-account) .account-membership strong{font-size:17px;font-weight:500;color:#efc5a3;line-height:1.4}
-.phone-preview .membership-note{font-size:9px;line-height:1.8;margin:7px 0 0;color:#88877e}
 :is(.phone-preview,.desktop-account) .account-shortcuts{border:0;padding:0;margin:22px 0 24px;gap:12px}
 :is(.phone-preview,.desktop-account) .account-shortcuts>button{align-items:stretch;text-align:left;gap:6px}
 :is(.phone-preview,.desktop-account) .account-shortcuts .account-cover{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid #ffffff12;margin-bottom:4px}
@@ -342,16 +336,6 @@ dialog{color:var(--text);background:var(--bg);border:1px solid var(--line);borde
 :is(.phone-preview,.desktop-account) .account-member-card .account-person>strong{color:#efc5a3;font-size:21px}
 :is(.phone-preview,.desktop-account) .account-member-card .account-person>span{font-size:10px}
 :is(.phone-preview,.desktop-account) .account-member-card .account-person>small{font-size:8px}
-:is(.phone-preview,.desktop-account) .account-member-card .account-membership{margin-top:17px;padding:16px 0 17px;background:transparent;border:0;border-radius:0}
-:is(.phone-preview,.desktop-account) .account-membership-link{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:14px 0;background:transparent;border-top:1px solid #ffffff0d;text-align:left;color:#efc5a3;font-size:13px;line-height:1.6}
-:is(.phone-preview,.desktop-account) .account-membership-link small{display:block;color:#a59c8e;font-size:8px;margin-top:5px;line-height:1.8}
-:is(.phone-preview,.desktop-account) .account-membership-link .account-icon{width:15px;height:15px;opacity:.5}
-:is(.phone-preview,.desktop-account) .account-membership-detail{background:#24211c;border:1px solid #40372c;border-radius:16px;padding:24px 20px;color:#efc5a3}
-:is(.phone-preview,.desktop-account) .account-membership-detail h2{font-size:24px;line-height:1.6;margin:10px 0}
-:is(.phone-preview,.desktop-account) .account-membership-detail>p:not(.eyebrow){font-size:12px;line-height:1.9}
-:is(.phone-preview,.desktop-account) .account-membership-detail dl{margin:20px 0}
-:is(.phone-preview,.desktop-account) .account-membership-detail dl>div{display:flex;justify-content:space-between;border-top:1px solid #ffffff0d;padding:16px 0;font-size:12px}
-:is(.phone-preview,.desktop-account) .account-membership-detail dd{margin:0;color:#eee3d2}
 /* Extra channels are available in the mini-program. Menus sit outside the scroller. */
 #blackstone-app.phone-preview[data-page=account]{--bg:#151616;--face:#202121;--line:#303232;--text:#f0eee8;--muted:#9d9f9b;--accent:#ff6b1a}
 .phone-preview .channel-selection .station-keys{display:flex;gap:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;align-items:stretch;padding-bottom:0}
@@ -698,7 +682,6 @@ html[lang=en] .station-key{letter-spacing:0}
 @media(max-width:760px){
  .board-nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:0 0 26px;padding:0;overflow:visible}
  .board-nav a{grid-column:span 3;justify-content:center;min-width:0;min-height:44px;box-sizing:border-box;padding:10px 6px;font-size:12px;line-height:1.6;white-space:normal;text-align:center}
- .board-nav a:first-child{grid-column:1 / -1}
  .board-nav a.board-special{grid-column:span 3;min-height:48px;margin-top:4px;background:#ffffff03}
  .board-nav a.events-board{padding:10px 6px;color:#b6afa5}
  .board-nav a.selected{background:#ed75200c;border-color:#b57442;color:#ffad72}
@@ -806,3 +789,50 @@ html[lang=en] .station-key{letter-spacing:0}
 @media(orientation:landscape) and (max-height:450px){.app-update-banner{padding:10px 16px;display:flex}.app-update-banner .button-row{margin-top:0}}
 
 .original-label{display:inline-block;padding:2px 7px;border:1px solid #a67d53;border-radius:3px;font-size:10px;line-height:1.6;color:#e7ba8c;margin-right:7px}
+
+/* The footer actions stay together above the App navigation. */
+.site-footer>.footer-actions{align-items:center;flex-wrap:nowrap;gap:12px}
+.footer-support{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid #e78549;color:#ffac75;border-radius:5px;background:#ff6b1a08;font-size:13px;white-space:nowrap}
+.footer-support svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.footer-support:hover,.footer-support:focus-visible{color:#191b1b;background:#ff833e;border-color:#ff833e}
+#support-dialog{width:min(452px,calc(100% - 28px));background:#202221;border:1px solid #454640;border-radius:18px;padding:clamp(20px,5vw,32px);overscroll-behavior:contain}
+#support-dialog::backdrop{background:#070909bf}
+#support-dialog .close-dialog{width:44px;height:44px;margin:-6px -10px 0 0}
+.support-brand{display:flex;align-items:center;gap:12px;letter-spacing:2px;font-weight:600;font-size:10px;color:#cfcbc0}
+.support-brand img{border-radius:7px}
+#support-dialog h2{font-size:26px;line-height:1.4;font-family:inherit;font-weight:600;margin:22px 0 12px}
+#support-dialog p{font-size:14px;line-height:1.85;margin:10px 0;color:#c6c6be}
+.support-wechat{margin:22px auto 0;text-align:center}
+.support-code{display:block;width:min(240px,100%);height:auto;margin:0 auto 14px;border-radius:10px;-webkit-touch-callout:default}
+.support-wechat figcaption{color:#ffb17e;font-size:14px;line-height:1.5}
+#support-dialog .support-phone{display:none;font-size:12px;line-height:1.6;color:#b6b6af;margin:6px auto 0;max-width:280px;text-wrap:balance}
+@media(max-width:760px),(pointer:coarse){
+ #support-dialog .support-phone{display:block}
+ .support-code{width:min(224px,100%,34dvh)}
+}
+@media(max-height:680px){
+ #support-dialog{padding:16px 19px;max-height:calc(100dvh - 20px)}
+ #support-dialog h2{margin:10px 0 6px;font-size:22px}
+ #support-dialog p{font-size:13px;line-height:1.6;margin:6px 0}
+ .support-wechat{margin-top:14px}
+ .support-code{margin-bottom:9px}
+}
+@media(max-height:500px) and (min-width:540px){
+ #support-dialog{max-width:730px;width:calc(100% - 28px)}
+ #support-dialog[open]{display:grid;grid-template-columns:1fr 42%;grid-template-rows:auto auto 1fr;column-gap:16px}
+ #support-dialog .close-dialog{position:absolute;right:15px;top:10px}
+ .support-wechat{grid-column:2;grid-row:1/4;align-self:center;margin:0 22px 0 0}
+ .support-code{width:min(100%,52dvh,220px)}
+}
+
+#episode-note-form{display:flex;gap:12px;align-items:center;padding:18px 0}
+#episode-note-form textarea{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;background:#202322;color:var(--text);font:inherit;font-size:14px;line-height:1.65;padding:10px 14px;resize:vertical}
+#episode-note-form button,.note-login{font-size:13px;color:#ffad72;min-height:44px}
+.note-login{display:inline-flex;align-items:center;margin-top:10px}
+.episode-comments article{border-bottom:1px solid var(--line);padding:16px 0}
+.episode-comments article div{display:flex;align-items:baseline;gap:16px}
+.episode-comments strong{font-size:13px;font-weight:500;color:#f1c29f;overflow-wrap:anywhere}
+.episode-comments small{color:var(--muted);font-size:11px}
+.episode-comments p{font-size:14px;line-height:1.8;margin:7px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.radio-notebook>.quiet-button{margin-top:10px;min-height:44px;color:#ffad72}
+@media(max-width:440px){#episode-note-form{flex-direction:column;align-items:end;gap:8px}#episode-note-form textarea{width:100%;font-size:16px}}

@@ -1,5 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto';
-import { BOARDS, moderatorBoards, json, readState } from './content.js';
+import { CHANNELS, BOARDS, moderatorBoards, json, readState } from './content.js';
 import { assertAccountAllowed } from './community-schema.mjs';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
@@ -69,8 +69,17 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     return result;
   }
   const selection = `SELECT c.*, a.display_name, (SELECT COUNT(*) FROM community_likes l WHERE l.post_id=c.id) AS likes, (SELECT COUNT(*) FROM community_content r WHERE r.parent_id=c.id AND r.kind='reply' AND r.status='published') AS reply_count FROM community_content c LEFT JOIN listener_accounts a ON a.id=c.author_id`;
+  // A top-level episode note has a namespaced parent. Replies still point to post UUIDs.
+  const episodeOf = row => row.kind==='post' && row.parent_id.startsWith('episode:') ? row.parent_id.slice(8) : null;
+  async function episodeParent(board, number) {
+    if (!CHANNELS.includes(board) || typeof number!=='string' || !/^\d{3,6}$/.test(number)) fail('无效的节目期号。');
+    const {data}=await readState(env);
+    const legacy=board==='blackstone' && number==='001' && !data.episodes.some(row=>row.draft.channel===board && (row.wasPublished||row.published)) && await env.RADIO_AUDIO.head('blackstone/001.mp3');
+    if (!legacy && !data.episodes.some(({published})=>published?.channel===board && published.number===number)) fail('节目尚未发布或已下架。',404);
+    return 'episode:'+number;
+  }
   function serialize(row, liked=false) {
-    return {id:row.id,channel:row.board,title:row.title,text:row.body,author:row.author_id,authorName:row.display_name || '已注销听众',date:new Date(Number(row.created_at)).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}),images:JSON.parse(row.images),event:JSON.parse(row.event_data),createdAt:Number(row.created_at),pinnedAt:Number(row.pinned_at),likes:Number(row.likes||0),liked,replyCount:Number(row.reply_count||0),replies:[],revision:Number(row.revision),status:row.status,reason:row.reason,tags:Number(row.is_original)?['original']:[]};
+    return {id:row.id,channel:row.board,episode:episodeOf(row),title:row.title,text:row.body,author:row.author_id,authorName:row.display_name || '已注销听众',date:new Date(Number(row.created_at)).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}),images:JSON.parse(row.images),event:JSON.parse(row.event_data),createdAt:Number(row.created_at),pinnedAt:Number(row.pinned_at),likes:Number(row.likes||0),liked,replyCount:Number(row.reply_count||0),replies:[],revision:Number(row.revision),status:row.status,reason:row.reason,tags:Number(row.is_original)?['original']:[]};
   }
   async function serializePost(row, account, detail=false) {
     const liked = account && await db.prepare('SELECT post_id FROM community_likes WHERE post_id=? AND account_id=?').get(row.id,account.id);
@@ -84,14 +93,21 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     let account; try { account = await listeners.authenticate(request); } catch(error) { if (![401,403].includes(error.status)) throw error; }
     if (url.pathname === '/api/community/post') {
       const row = await db.prepare(selection+" WHERE c.id=? AND c.kind='post' AND c.status='published'").get(url.searchParams.get('id') || '');
-      if (!row) fail('帖子不存在或已下架。',404); return json({post:await serializePost(row,account,true)});
+      if (!row) fail('帖子不存在或已下架。',404);
+      if (episodeOf(row)) await episodeParent(row.board,episodeOf(row));
+      return json({post:await serializePost(row,account,true)});
     }
-    const board = url.searchParams.get('board') || 'blackstone', mine = url.searchParams.get('mine') === '1', page = pageOf(url);
+    const board = url.searchParams.get('board') || 'collection', mine = url.searchParams.get('mine') === '1', page = pageOf(url);
     if (!BOARDS.includes(board)) fail('板块不存在。',404);
     if (mine && !account) fail('请先登录。',401);
     const sort = url.searchParams.get('sort') || 'hot'; if (!['hot','latest','past','upcoming'].includes(sort)) fail('排序无效。');
     let where = mine ? "c.kind='post' AND c.author_id=? AND c.status<>'deleted'" : "c.kind='post' AND c.status='published' AND c.board=?";
     const params=[mine?account.id:board];
+    const scoped = !mine && url.searchParams.has('episode');
+    if (!mine && (scoped || CHANNELS.includes(board))) {
+      where+=' AND c.parent_id=?';
+      params.push(scoped ? await episodeParent(board,url.searchParams.get('episode')) : '');
+    }
     if(!mine&&board==='events'){where+=' AND c.event_at'+(sort==='past'?'<':'>=')+'?';params.push(Date.now());}
     const order=!mine&&board==='events'?'c.event_at '+(sort==='past'?'DESC':'ASC')+',':sort==='hot'?'likes DESC,':'';
     const rows = await db.prepare(selection+' WHERE '+where+` ORDER BY c.pinned_at DESC,${order}c.created_at DESC,c.id DESC LIMIT 21 OFFSET ${page*20}`).all(...params);
@@ -105,11 +121,12 @@ export function createCommunity({db, env, origin, auth, listeners}) {
       const parent = action === 'reply' ? await content(input.parentId) : null;
       if (action === 'reply' && (!parent || parent.kind !== 'post' || parent.status !== 'published' || parent.board === 'events')) fail('无法回复这篇帖子。',404);
       const board = parent?.board || input.board; if (!BOARDS.includes(board) || action === 'post' && board === 'events') fail('该板块由编辑发布。',403);
-      const title = action === 'post' ? clean(input.title,60,true) : '', body = clean(input.text,action==='post'?3000:300,true), images = action==='post'?imagesOf(input.images):[];
+      const episode = action==='post' && input.episode!==undefined ? await episodeParent(board,input.episode) : '';
+      const title = episode ? '第'+input.episode+'期留言' : action === 'post' ? clean(input.title,60,true) : '', body = clean(input.text,episode?500:action==='post'?3000:300,true), images = action==='post'?imagesOf(input.images):[];
       if(input.original!==undefined&&typeof input.original!=='boolean')fail('原创标签格式无效。');
       if(input.original===true&&(action!=='post'||board!=='originals'))fail('请在原创发布板块确认原创标签。');
       const status = await screening(title+'\n'+body), id = randomUUID();
-      await db.prepare('INSERT INTO community_content VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id,action==='post'?'post':'reply',parent?.id||'',board,user.id,title,body,JSON.stringify(images),'null',0,input.original===true?1:0,status,'',0,now,now,1);
+      await db.prepare('INSERT INTO community_content VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id,action==='post'?'post':'reply',parent?.id||episode,board,user.id,title,body,JSON.stringify(images),'null',0,input.original===true?1:0,status,'',0,now,now,1);
       return json({ok:true,id,status},201);
     }
     const row = await content(input.id); if (!row || row.status !== 'published' && row.author_id !== user.id) fail('帖子不存在。',404);
@@ -197,6 +214,7 @@ export function createCommunity({db, env, origin, auth, listeners}) {
         const title=row.kind==='post'?clean(input.title,60,true):'', body=clean(input.text,row.kind==='post'?3000:300,true),event=eventOf(input.event,row.board);
         await db.prepare('UPDATE community_content SET title=?,body=?,event_data=?,event_at=?,updated_at=?,revision=revision+1 WHERE id=?').run(title,body,JSON.stringify(event),eventAt(event),now,row.id);
       } else if (action === 'move') {
+        if (episodeOf(row)) fail('节目留言不能移动到其他板块。');
         if (row.kind!=='post' || !BOARDS.includes(input.board) || row.board===input.board)fail('请选择其他目标板块。');inScope(actor,input.board);
         const event=eventOf(input.event || JSON.parse(row.event_data),input.board);
         await db.prepare('UPDATE community_content SET board=?,event_data=?,event_at=?,pinned_at=0,updated_at=?,revision=revision+1 WHERE id=?').run(input.board,JSON.stringify(event),eventAt(event),now,row.id);

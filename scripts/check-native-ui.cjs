@@ -47,7 +47,10 @@ async function session(runtime, options = {}) {
   const emit = (name, event = {}) => {for (const callback of listeners.get(name) || []) callback(event);};
   const element = name => {
     if (!elements.has(name)) elements.set(name, {
-      dataset: {}, innerHTML: '', textContent: '', value: '', hidden: false, style: {}, attributes: {},
+      dataset: {}, innerHTML: '', textContent: '', value: '', hidden: false, style: {setProperty(key, value) {this[key]=value;}}, attributes: {},
+      append() {}, prepend() {}, after() {}, remove() {}, replaceChildren() {},
+      get children() {return [element(name+':ring'),element(name+':caption')];},
+      get firstElementChild() {return element(name+':first');},
       classList: {values: new Set(), add(value) {this.values.add(value);}, remove(value) {this.values.delete(value);},
         contains(value) {return this.values.has(value);}, toggle(value, force) {
           if (force === undefined) force = !this.values.has(value);
@@ -267,9 +270,9 @@ async function session(runtime, options = {}) {
     assert.equal(app.channel(), 'blackstone');
     app.route('#community?channel=jazz'); await app.settle();
     app.route('#community?channel=reading'); await app.settle();
-    assert.match(app.html(), /aria-current="page"[^>]*><span>黑石精选/);
+    assert.match(app.html(), /aria-current="page"[^>]*><span>唱片收藏与交流/);
     assert.doesNotMatch(app.html(), /channel=reading|读书/);
-    assert.equal((app.html().match(/class="[^"]*board-moderator"/g) || []).length, 9);
+    assert.equal((app.html().match(/class="[^"]*board-moderator"/g) || []).length, 4);
   });
   await check('cold startup adopts a playing older episode without native writes or browser checkpoints', async () => {
     const oldCheckpoint = JSON.stringify({'guest:blackstone:001': {position: 9, fingerprint: id+':published'}});

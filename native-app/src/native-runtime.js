@@ -3,6 +3,7 @@ import {App} from '@capacitor/app';
 import {Share} from '@capacitor/share';
 import {NativeAudio} from './player-adapter.js';
 import {installListeningDock} from './listening-dock.js';
+import {mountReceiver} from './receiver.js';
 
 const origin='https://blkstone.net';
 if(!Capacitor.isNativePlatform())throw new Error('This build requires the native Blackstone App.');
@@ -44,7 +45,7 @@ const audio=new NativeAudio({plugin,metadata:id=>{
   if(ticket?.url!==`${origin}/api/native/radio/episode/${episodeId}`||typeof ticket.authorization!=='string'||!Number.isFinite(ticket.expiresAt)||ticket.expiresAt<=Date.now())throw new Error('Invalid playback session.');
   return ticket;
 }});
-window.BlackstoneNative={audio,platform,
+window.BlackstoneNative={audio,platform,mountReceiver,
   getAppInfo:()=>App.getInfo(),
   fetchAppRelease:()=>request('/app-release.json'),
   openUpdateDownload:url=>updates?updates.openDownload({url}):Promise.reject(new Error('Android only')),
