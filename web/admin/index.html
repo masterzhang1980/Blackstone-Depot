@@ -7,5 +7,7 @@
 <main class="admin-main"><header class="admin-top"><span>BLACKSTONE / STUDIO</span><span id="identity">正在验证身份…</span></header><div id="local-banner" class="alert alert-warning" hidden>本机管理测试 · 数据只保存在这台电脑，尚未发布到正式网站。</div><div id="notice" role="status" aria-live="polite"></div><section id="workspace"><p class="empty">正在连接安全管理服务…</p></section></main>
 </div>
 <dialog id="editor" aria-labelledby="editor-title"><form id="content-form"><header class="editor-heading"><div><p class="side-label">CONTENT / 编辑</p><h2 id="editor-title">新建内容</h2></div><button type="button" class="btn" id="close-editor" aria-label="关闭编辑">关闭 ×</button></header><div id="fields"></div><p id="form-error" class="text-danger" role="alert"></p><footer class="editor-actions"><span>保存草稿后，仍需单独发布。</span><button class="btn btn-primary" type="submit" id="save-button">保存草稿</button></footer></form></dialog>
-<dialog id="confirm-dialog" aria-labelledby="confirm-title"><h2 id="confirm-title">确认操作</h2><p id="confirm-text"></p><div class="confirm-actions"><button class="btn" id="confirm-cancel">取消</button><button class="btn btn-primary" id="confirm-go">确认</button></div></dialog>
+<dialog id="confirm-dialog" aria-labelledby="confirm-title"><h2 id="confirm-title">确认操作</h2><p id="confirm-text"></p>
+<div id="episode-notice" hidden><label><input type="checkbox" id="notify-listeners"> 同时向全部已注册听众发送新节目站内信</label><p class="muted">信中将包含频道、期号、节目标题和简介。</p></div>
+<div class="confirm-actions"><button class="btn" id="confirm-cancel">取消</button><button class="btn btn-primary" id="confirm-go">确认</button></div></dialog>
 </body></html>

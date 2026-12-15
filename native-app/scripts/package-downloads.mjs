@@ -28,7 +28,7 @@ const output = path.join(root, 'output/distribution');
 fs.mkdirSync(output, {recursive: true});
 const filename = `blackstone-${version}-android.apk`;
 fs.copyFileSync(apk, path.join(output, filename));
-const manifest = {schemaVersion: 1, version, publishedAt: notes.publishedAt, notes: notes.notes,
+const manifest = {schemaVersion: 1, version, publishedAt: notes.publishedAt, notes: notes.notes, announce: notes.announce === true,
   android: {available: true, versionCode, versionName, minimumOS: '7.0', url: '/downloads/' + filename,
     bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), buildType: 'release'},
   ios: {available: false, minimumOS: '17.0'},

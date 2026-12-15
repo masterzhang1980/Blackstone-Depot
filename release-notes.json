@@ -1,16 +1,15 @@
 {
-  "version": "v1.21",
+  "version": "v1.22",
+  "announce": true,
   "publishedAt": "2026-12-16",
   "notes": {
     "zh": [
-      "播放器新增音量和灯光旋钮，横竖屏都能调节。",
-      "在每期节目下方的「想说几句」查看最新三条留言，展开可看更多，登录后即可留言。",
-      "社区保留四个板块，个人中心简化，页脚新增「支持我们」，无需登录即可赞赏。"
+      "打开安卓版黑石电台，就能看到这次更新了什么。同一版本只弹一次。",
+      "在「个人中心」的「消息通知」里，可以回看更新说明和新节目来信。"
     ],
     "en": [
-      "Adjust volume and lighting with two new dials in portrait or landscape.",
-      "Read the latest three comments under each episode, expand for more, or sign in to leave a comment.",
-      "Browse four community boards, use the simplified account page, or choose Support Us in the footer without signing in."
+      "See what's new when you open the Android app. Each release appears just once.",
+      "Find update notes and new episode announcements in your account inbox."
     ]
   }
 }

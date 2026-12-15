@@ -69,10 +69,14 @@
       if(action==='publish' && record.draft.rssEnabled) $('#confirm-text').textContent+=' 本期将同步到公开 RSS，任何人都能下载整期音频。';
       else if(record.published?.rssEnabled) $('#confirm-text').textContent+=' 本期将从 RSS 移除，已下载的副本无法收回。';
     }
+    const canNotify=view==='episodes' && action==='publish' && !record.wasPublished && !record.published && can('messages') && !session.local;
+    $('#episode-notice').hidden=!canNotify;
+    $('#notify-listeners').checked=false;
     $('#confirm-dialog').showModal();
     const accepted=await new Promise(resolve=>{ $('#confirm-go').onclick=()=>{ $('#confirm-dialog').close();resolve(true);};$('#confirm-cancel').onclick=()=>{$('#confirm-dialog').close();resolve(false);};$('#confirm-dialog').oncancel=()=>resolve(false); });
     if(!accepted)return;setBusy(true);
-    try {data=await api('content',{method:'POST',body:JSON.stringify({kind:view,id,action,revision:data.revision})});render();notice(action==='publish'?'已发布。前台刷新后可见。':'已下架。');}catch(e){notice(e.message);}finally{setBusy(false);}
+    const notifyListeners=canNotify && $('#notify-listeners').checked;
+    try {data=await api('content',{method:'POST',body:JSON.stringify({kind:view,id,action,revision:data.revision,notifyListeners})});render();notice(notifyListeners?'节目已发布，站内信已发送。':action==='publish'?'已发布。前台刷新后可见。':'已下架。');}catch(e){notice(e.message);}finally{setBusy(false);}
   }
   document.addEventListener('click',e=>{
     const button=e.target.closest('button');if(!button||busy)return;

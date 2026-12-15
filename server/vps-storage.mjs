@@ -4,6 +4,7 @@ import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { openDatabase } from './database.mjs';
+import { announceEpisode } from './station-notices.mjs';
 
 export function openStorage(directory, mysql) {
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -17,6 +18,7 @@ export function openStorage(directory, mysql) {
   };
   const info = row => row && ({ ...JSON.parse(row.metadata), etag: row.etag, httpEtag: '"' + row.etag + '"', size: row.size });
   const bucket = {
+    supportsEpisodeNotice: true,
     async head(key) { return info(await lookup(key)) || null; },
     async get(key, options = {}) {
       const row = await lookup(key); if (!row) return null;
@@ -47,6 +49,7 @@ export function openStorage(directory, mysql) {
           const current = await lookup(key), condition = options.onlyIf;
           if (condition && ((condition.etagMatches && current?.etag !== condition.etagMatches) || (condition.etagDoesNotMatch === '*' && current))) return false;
           await db.prepare('INSERT OR REPLACE INTO objects VALUES (?,?,?,?,?)').run(key, blob, etag, size, JSON.stringify(metadata));
+          if (key === 'cms/state.json' && options.episodeNotice) await announceEpisode(db, options.episodeNotice);
           return true;
         });
         if (!accepted) { fs.unlinkSync(file); return null; }

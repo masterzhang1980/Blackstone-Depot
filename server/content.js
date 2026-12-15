@@ -102,6 +102,12 @@ export async function mutate(request, env, actor) {
   const rows = data[body.kind] || (data[body.kind] = []);
   let record = body.id ? rows.find(row => row.id === body.id) : null;
   if (body.id && !record) fail('记录不存在。', 404);
+  const notify = body.notifyListeners === true;
+  if (notify) {
+    requirePermission(actor, 'messages');
+    if (!bucket(env).supportsEpisodeNotice || body.kind !== 'episodes' || body.action !== 'publish' ||
+        !record || record.wasPublished || record.published) fail('仅支持在节目首次发布时发送站内信。');
+  }
   if (body.action !== 'save' && !record) fail('请先保存草稿。');
   const now = new Date().toISOString();
   if (body.action === 'save') {
@@ -150,7 +156,11 @@ export async function mutate(request, env, actor) {
   // Immutable snapshots are private; concurrent losers cannot overwrite the live manifest.
   const backupKey = `cms/history/${Date.now()}-${crypto.randomUUID()}.json`;
   await bucket(env).put(backupKey, serialized, { httpMetadata: { contentType: 'application/json' } });
-  const stored = await bucket(env).put(stateKey, serialized, { onlyIf: etag ? { etagMatches: etag } : { etagDoesNotMatch: '*' }, httpMetadata: { contentType: 'application/json' } });
+  const stored = await bucket(env).put(stateKey, serialized, {
+    onlyIf: etag ? { etagMatches: etag } : { etagDoesNotMatch: '*' },
+    httpMetadata: { contentType: 'application/json' },
+    ...(notify ? {episodeNotice: {id: record.id, episode: record.published, sender: actor.email}} : {}),
+  });
   if (!stored) fail('保存冲突，请刷新后重试，当前输入尚未清除。', 409);
   return json({ ...visibleState(data, actor), revision: stored.etag, savedId: record.id });
 }

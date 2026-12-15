@@ -10,6 +10,7 @@ import { createListenerEmail } from './listener-email.mjs';
 import { createNativePlayback } from './native-playback.mjs';
 import { createAppDownloads } from './app-downloads.mjs';
 import { createCommunity } from './community.mjs';
+import { announceRelease } from './station-notices.mjs';
 import { onRequest } from '../functions/_middleware.js';
 import { json, securityHeaders } from './content.js';
 
@@ -84,6 +85,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process
     console.log(await app.auth.issueInvite(owner)); await app.db.close();
   } else {
     await app.db.check();
+    if (process.env.BLACKSTONE_ANNOUNCE_RELEASE) {
+      try {
+        const sent = await announceRelease(app.db, process.env.PUBLIC_ROOT, process.env.BLACKSTONE_ANNOUNCE_RELEASE);
+        console.log(sent ? 'Release notice added to inboxes' : 'No new release notice');
+      } catch (error) {
+        console.error('Release notice failed; retry after checking the distribution:', error.message);
+      }
+    }
     app.server.listen(Number(process.env.PORT || 8790), '127.0.0.1', () => console.log('Blackstone service listening on loopback'));
     for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => app.server.close(async () => { await app.db.close(); process.exit(0); }));
   }
