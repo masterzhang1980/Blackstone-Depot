@@ -17,6 +17,19 @@ const publicUser = row => ({ id: row.id, name: row.id, displayName: row.display_
   emailVerified: row.verified_at != null, bio: row.bio, avatar: row.avatar, accountType: 'listener', createdAt: row.created_at });
 const accountSelection = 'SELECT a.*, e.verified_at, e.verification_required FROM listener_accounts a LEFT JOIN listener_email_status e ON e.account_id=a.id';
 
+// Called inside the same transaction as revoking all sessions and removing the
+// account. Keep other listeners' replies, but hide them with their removed thread.
+async function eraseCommunityData(db, id) {
+  const owned = 'SELECT id FROM community_content WHERE author_id=?';
+  await db.prepare("UPDATE moderation_audit SET target='',detail='' WHERE target=? OR target IN (" + owned + ") OR target IN (SELECT id FROM station_messages WHERE recipient=?)").run(id,id,id);
+  await db.prepare('DELETE FROM community_likes WHERE account_id=? OR post_id IN (' + owned + ')').run(id,id);
+  await db.prepare('DELETE FROM community_reports WHERE account_id=? OR content_id IN (' + owned + ')').run(id,id);
+  await db.prepare('DELETE FROM community_content WHERE author_id=?').run(id);
+  await db.prepare('DELETE FROM message_receipts WHERE account_id=?').run(id);
+  await db.prepare('DELETE FROM station_messages WHERE recipient=?').run(id);
+  await db.prepare('DELETE FROM listener_restrictions WHERE account_id=?').run(id);
+}
+
 // Listener credentials/sessions cannot authorize any administrator API.
 export function createListenerAuth(db, origin, listenerMailer = { enabled: false }, { codeSecret, avatarBucket } = {}) {
   if (new URL(origin).origin !== origin || !origin.startsWith('https://')) throw new Error('Invalid listener origin');
@@ -247,10 +260,27 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
           const stored = await avatarBucket.put('avatars/' + avatar + '.png', image, { onlyIf: { etagDoesNotMatch: '*' }, httpMetadata: { contentType: 'image/png' } });
           if (!stored) fail('SERVICE_UNAVAILABLE', 503);
         }
-        await db.transaction(async () => {
-          await account(request, native);
-          await db.prepare('UPDATE listener_accounts SET display_name=?,bio=?,avatar=? WHERE id=?').run(name, bio, avatar, row.id);
-        });
+        let purgePrevious;
+        try {
+          await db.transaction(async () => {
+            const current = await account(request, native);
+            // Do not restore an avatar that another profile edit just replaced.
+            if (input.avatarImage === undefined && (input.avatar == null || avatar === row.avatar)) avatar = current.avatar;
+            await db.prepare('UPDATE listener_accounts SET display_name=?,bio=?,avatar=? WHERE id=?').run(name, bio, avatar, row.id);
+            if (current.avatar !== avatar && /^[A-Za-z0-9_-]{16}$/.test(current.avatar)) {
+              purgePrevious = await avatarBucket?.detachAvatar?.(current.avatar);
+            }
+          });
+        } catch (error) {
+          if (input.avatarImage !== undefined && avatarBucket?.detachAvatar) {
+            const discard = await db.transaction(async () => {
+              if (!await db.prepare('SELECT id FROM listener_accounts WHERE avatar=? LIMIT 1').get(avatar)) return avatarBucket.detachAvatar(avatar);
+            });
+            discard?.();
+          }
+          throw error;
+        }
+        purgePrevious?.();
         return json({ user: publicUser({ ...row, display_name: name, bio, avatar }) });
       }
       if (route === '/api/listener/forgot-password' || route === '/api/listener/resend-verification') return await emailRequest(input, ip || 'unknown', route.endsWith('/forgot-password') ? 'reset' : 'verify');
@@ -295,7 +325,8 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
           const created = { id: randomUUID(), email, display_name: displayName, salt, hash: passwordHash, bio: '', avatar: 'stone', created_at: Date.now() };
           let raw;
           const result = await db.transaction(async () => {
-            try { await db.prepare('INSERT INTO listener_accounts VALUES (?,?,?,?,?,?,?,?,?)').run(created.id, email, displayName, salt, passwordHash, '', 'stone', created.created_at, '2026-11-28'); }
+            const consentVersion = input.consentVersion === '2026-12-16' ? input.consentVersion : '2026-11-28';
+            try { await db.prepare('INSERT INTO listener_accounts VALUES (?,?,?,?,?,?,?,?,?)').run(created.id, email, displayName, salt, passwordHash, '', 'stone', created.created_at, consentVersion); }
             catch (error) { if (await db.prepare('SELECT id FROM listener_accounts WHERE email=?').get(email)) fail('ACCOUNT_EXISTS', 409); throw error; }
             if (!listenerMailer.enabled) return issue(created, native, 201);
             await db.prepare('INSERT INTO listener_email_status VALUES (?,?,?)').run(created.id, null, 1);
@@ -311,14 +342,15 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
         }
         const row = await account(request, native);
         if (typeof input.currentPassword !== 'string' || input.currentPassword.length > 128 || !timingSafeEqual(await hash(input.currentPassword, row.salt), Buffer.from(row.hash, 'hex'))) fail('INVALID_CREDENTIALS', 401);
-        let replacement;
+        if (route.endsWith('/delete') && input.accountId !== undefined && input.accountId !== row.id) fail('LOGIN_REQUIRED', 401);
+        let replacement, purgeAvatar;
         if (route.endsWith('/password')) {
           if (!validPassword(input.password)) fail('INVALID_PASSWORD');
           const salt = randomBytes(16).toString('hex');
           replacement = { salt, hash: (await hash(input.password, salt)).toString('hex') };
         }
         await db.transaction(async () => {
-          await recheck(row);
+          const current = await recheck(row);
           // Also reject a session revoked while password hashing was in flight.
           await account(request, native);
           await db.prepare('DELETE FROM listener_sessions WHERE account_id=?').run(row.id);
@@ -326,11 +358,16 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
           await retireCodes(row.id);
           if (replacement) await db.prepare('UPDATE listener_accounts SET salt=?,hash=? WHERE id=?').run(replacement.salt, replacement.hash, row.id);
           else {
+            await eraseCommunityData(db, row.id);
+            if (/^[A-Za-z0-9_-]{16}$/.test(current.avatar)) {
+              purgeAvatar = await avatarBucket?.detachAvatar?.(current.avatar);
+            }
             await db.prepare('DELETE FROM listener_email_codes WHERE account_id=?').run(row.id);
             await db.prepare('DELETE FROM listener_email_status WHERE account_id=?').run(row.id);
             await db.prepare('DELETE FROM listener_accounts WHERE id=?').run(row.id);
           }
         });
+        purgeAvatar?.();
         const result = json({ ok: true }); if (!native) result.headers.set('Set-Cookie', cookie('', 0)); return result;
       } finally { releaseSlot(); }
     } catch (error) {

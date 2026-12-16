@@ -64,7 +64,7 @@
  const ui=text=>english()?locale.translate(text):text;
  const profileAvatars=[{"id": "stone", "label": "黑石", "file": "brand-tile-v4.png"}, {"id": "night", "label": "夜色", "file": "blackstone-covers/library-favorites.png"}, {"id": "echo", "label": "回声", "file": "blackstone-covers/library-history.png"}, {"id": "dusk", "label": "微光", "file": "blackstone-covers/library-notes.png"}];
  const savedUser=storage.get('user',null);
- const state={simpleMode:false,selectedMessage:null,communityChannel:'collection',topicId:null,forumComposer:false,forumSort:'hot',topicDrafts:{},imageBusy:false,seekOpen:false,accountMenu:false,authMode:'register',authFeedback:'',authBusy:false,authEmail:'',authDisplayName:'',authConsent:false,emailConfig:null,emailConfigFailed:false,emailCooldowns:{},pendingWelcomeEmail:'',authOverride:false,profileDraft:null,profileFeedback:'',profileError:false,profileBusy:false,logoutBusy:false,profileWelcome:false,deleteConfirm:false,sleepDeadline:0,sleepExpired:false,appearance:'graphite',accountPanel:'overview',editingProgram:null,publicationKind:'text',mobileArchive:null,episodeId:null,publishStep:'entry',publishMode:'invite',page:'home',channel:0,collection:'current',expanded:false,entered:false,user:savedUser&&savedUser.accountType==='listener'&&typeof savedUser.id==='string'?{...savedUser,name:savedUser.id,displayName:savedUser.displayName||'',bio:savedUser.bio||'',avatar:profileAvatars.some(a=>a.id===savedUser.avatar)||/^[A-Za-z0-9_-]{16}$/.test(savedUser.avatar)?savedUser.avatar:'stone'}:null,unlocked:false,returnTo:'account',localURL:'',localName:'',sourceChannel:null,publishFile:null,publishValues:{title:'',description:'',channel:'jazz'},result:null,reply:null,notesExpanded:false,composer:false,replyDrafts:{}};
+ const state={simpleMode:false,selectedMessage:null,communityChannel:'collection',topicId:null,forumComposer:false,forumSort:'hot',topicDrafts:{},imageBusy:false,seekOpen:false,accountMenu:false,authMode:'register',authFeedback:'',authBusy:false,authEmail:'',authDisplayName:'',authConsent:false,emailConfig:null,emailConfigFailed:false,emailCooldowns:{},pendingWelcomeEmail:'',authOverride:false,profileDraft:null,profileFeedback:'',profileError:false,profileBusy:false,logoutBusy:false,profileWelcome:false,deletionError:'',sleepDeadline:0,sleepExpired:false,appearance:'graphite',accountPanel:'overview',editingProgram:null,publicationKind:'text',mobileArchive:null,episodeId:null,publishStep:'entry',publishMode:'invite',page:'home',channel:0,collection:'current',expanded:false,entered:false,user:savedUser&&savedUser.accountType==='listener'&&typeof savedUser.id==='string'?{...savedUser,name:savedUser.id,displayName:savedUser.displayName||'',bio:savedUser.bio||'',avatar:profileAvatars.some(a=>a.id===savedUser.avatar)||/^[A-Za-z0-9_-]{16}$/.test(savedUser.avatar)?savedUser.avatar:'stone'}:null,unlocked:false,returnTo:'account',localURL:'',localName:'',sourceChannel:null,publishFile:null,publishValues:{title:'',description:'',channel:'jazz'},result:null,reply:null,notesExpanded:false,composer:false,replyDrafts:{}};
  state.sleepDeadline=Math.max(0,Number(storage.get('sleep-deadline',0))||0);state.appearance=['graphite','sky','amber'].includes(storage.get('appearance','graphite'))?storage.get('appearance','graphite'):'graphite';
  const savedPosts=storage.get('posts',[]),savedDrafts=storage.get('drafts',[]);
  let posts=(protectedPlayback||native)?[]:communityModel.normalize(savedPosts);
@@ -185,18 +185,76 @@
  function logoutButton(){
   return state.user?`<button class="account-logout line-button" type="button" data-action="logout" ${state.logoutBusy||state.profileBusy?'disabled':''}>${state.logoutBusy?'正在退出…':'退出登录'}</button>`:'';
  }
+ function deletionView(){
+  const en=english(), busy=state.logoutBusy||state.profileBusy?'disabled':'';
+  const help='<a href="mailto:'+window.BlackstonePrivacy.contact+'">'+window.BlackstonePrivacy.contact+'</a>';
+  const intro=en?'This permanently deletes your Blackstone Radio account, profile, posts, images, comments, replies, likes, reports and personal messages. All devices will be signed out.':'注销后，黑石电台将永久删除你的账号、个人资料、帖子、配图、留言、回复、点赞、举报记录和个人站内信，所有设备将退出登录。';
+  const local=en?'Favorites, history, progress and drafts for this account will be cleared on this device. Clear local data on other devices separately.':'本设备上与该账号关联的收藏、收听记录、播放进度和草稿会一并清除。其他设备上的本地记录需分别清理。';
+  return `<section class="deletion-view" translate="no">
+   <p class="account-panel-intro">${intro}</p><p>${local}</p>
+   ${state.user?`<form id="delete-listener" class="form-stack" aria-busy="${state.logoutBusy}">
+    <strong>${escape(state.user.email)}</strong>
+    <label class="field">${en?'Current password':'当前密码'}<input name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required ${busy}></label>
+    <label class="check-field"><input type="checkbox" name="confirmDeletion" required ${busy}><span>${en?'I understand this cannot be undone.':'我已了解，注销后账号和内容无法恢复。'}</span></label>
+    <p role="alert" class="delete-error">${escape(state.deletionError?ui(state.deletionError):'')}</p>
+    <button type="submit" class="primary-button" ${busy}>${state.logoutBusy?(en?'Processing…':'处理中…'):(en?'Permanently delete my account':'确认永久注销账号')}</button>
+    <button class="quiet-button" type="button" data-action="account-overview" ${busy}>${en?'Cancel':'取消'}</button>
+   </form>`:`<p>${en?'Sign in, verify your password and confirm deletion here. No app installation is required.':'请先登录要注销的账号，再输入当前密码并确认注销。网页端无需安装 App。'}</p>
+   <button type="button" class="primary-button" data-action="delete-login">${en?'Sign in to delete account':'登录后注销账号'}</button>`}
+   <p>${en?'Need help accessing your account? Contact Noir (暗地):':'无法登录或需要协助？请联系暗地：'} ${help}</p>
+   <a href="#legal">${en?'Privacy policy':'隐私政策'} ↗</a></section>`;
+ }
+ function clearOwnedData(id){
+  favorites=favorites.filter(item=>item.owner!==id);
+  listenHistory=listenHistory.filter(item=>item.owner!==id);
+  drafts=drafts.filter(item=>item.creator!==id);
+  applications=applications.filter(item=>item.creator!==id);
+  if(storage.get('review-draft',null)?.creator===id)storage.set('review-draft',null);
+  delete messageReads[id];
+  for(const key of Object.keys(playbackPositions))if(key.startsWith(id+':'))delete playbackPositions[key];
+  const strip=list=>list.filter(item=>item?.author!==id).map(item=>Array.isArray(item?.replies)?{...item,replies:item.replies.filter(reply=>reply?.author!==id)}:item);
+  posts=strip(posts);
+  const localPosts=storage.get('posts',[]);
+  for(const [key,value] of Object.entries({favorites,'listen-history':listenHistory,posts:Array.isArray(localPosts)?strip(localPosts):[],drafts,'creator-applications':applications,'message-reads':messageReads,'playback-positions':playbackPositions}))storage.set(key,value);
+  state.topicDrafts={};state.replyDrafts={};state.authEmail='';state.authDisplayName='';state.authConsent=false;
+  state.pendingWelcomeEmail='';state.returnTo='account';state.selectedMessage=null;clearEmailDraft();
+ }
+ async function deleteListener(form){
+  if(!state.user||state.logoutBusy||state.profileBusy||!form.reportValidity()||!form.elements.confirmDeletion.checked)return;
+  const accountId=state.user.id,currentPassword=form.elements.currentPassword.value;
+  state.logoutBusy=true;state.deletionError='';render();
+  try{
+   const result=await listenerApi('/api/listener/delete','POST',{accountId,currentPassword});
+   if(result?.ok!==true)throw new Error('SERVICE_UNAVAILABLE');
+  }catch(error){
+   state.logoutBusy=false;
+   state.deletionError=error.message==='INVALID_CREDENTIALS'?'当前密码不正确，请重新输入。':error.message==='RATE_LIMITED'?authErrors.RATE_LIMITED:'未能确认注销结果，请重新登录后查看或联系暗地。';
+   if(error.message==='LOGIN_REQUIRED'){state.user=null;storage.set('user',null);clearSocialAccount();state.returnTo='delete-account';state.authMode='login';state.authOverride=true;state.authFeedback='请重新登录后继续。';if(location.hash!=='#account')location.hash='account';}
+   render();return;
+  }
+  finishLogout(accountId);
+ }
  async function logoutListener(){
   if(!state.user||state.logoutBusy||state.profileBusy)return;
   state.logoutBusy=true;render();
   try{await listenerApi('/api/listener/logout','POST',{});}
   catch{state.logoutBusy=false;render();announce('退出失败，请检查网络后重试。');return;}
+  finishLogout();
+ }
+ function finishLogout(deletedId){
   state.logoutBusy=false;state.profileDraft=null;state.profileFeedback='';state.profileWelcome=false;
   if(miniPreview){savePlayback();detachAudio();}else stopLocal();
+  if(deletedId)clearOwnedData(deletedId);
   state.accountPanel='overview';state.accountMenu=false;state.reviewResult=null;state.publishStep='entry';
   clearSocialAccount();state.user=null;state.unlocked=false;state.result=null;state.publishFile=null;
   state.publishValues={title:'',description:'',channel:'jazz'};state.reply=null;
   state.authMode='login';state.authOverride=true;state.authFeedback='';emailLink=null;
-  storage.set('user',null);render();announce('已退出登录。');
+  storage.set('user',null);
+  if(deletedId){
+   state.authOverride=false;
+   history.replaceState(history.state,'',location.pathname+location.search+'#account');
+   route();announce('账号已注销，所有设备已退出登录。');
+  }else{render();announce('已退出登录。');}
  }
  function profileEditor(){
   const draft=profileDraft();
@@ -368,7 +426,7 @@
   }else if(panel==='security'){
    body=`<p class="account-panel-intro">当前身份：${state.user?verbatim(listenerName()):'未登录'}</p><p class="notice">邮箱用于登录和找回密码。修改密码后，其他登录会话将失效。</p>${accountPanelButton('user-circle','登录与账户信息','profile')}<button class="account-function-row" type="button" data-action="listener-auth-mode" data-mode="forgot">通过邮箱重设密码</button>${accountPanelButton('sign-out','注销账号','deactivate')}<a class="account-text-link" href="#legal">法律与隐私</a>`;
   }else if(panel==='deactivate'){
-   body=`<p class="account-panel-intro">注销账号</p><p class="notice">账号注销的网页入口尚未开放。退出登录不会删除账号、个人资料或本机收藏。</p>${logoutButton()}`;
+   body=deletionView();
   }else{
    body=`${native?'<section class="app-update-settings" data-app-update-settings aria-live="polite"></section>':''}<div class="account-function-group">${accountPanelButton('user-circle','资料与头像','profile')}${accountPanelButton('gear-six','个人背景','appearance')}${accountPanelButton('shield-check','安全中心','security')}${accountRow('shield-check','法律与隐私','#legal')}${accountPanelButton('sign-out','注销账号','deactivate')}</div>${prototypeControls(false)}${logoutButton()}`;
   }
@@ -483,7 +541,7 @@
   if(state.authBusy||!form.reportValidity())return;
   const registering=state.authMode==='register',data={email:form.elements.email.value.trim(),password:form.elements.password.value};
   state.authEmail=data.email;
-  if(registering){data.displayName=form.elements.displayName.value.trim();data.consent=form.elements.consent.checked;state.authDisplayName=data.displayName;state.authConsent=data.consent;}
+  if(registering){data.displayName=form.elements.displayName.value.trim();data.consent=form.elements.consent.checked;data.consentVersion=window.BlackstonePrivacy?.version;state.authDisplayName=data.displayName;state.authConsent=data.consent;}
   state.authBusy=true;state.authFeedback='';render();
   try{
    const result=await listenerApi('/api/listener/'+(registering?'register':'login'),'POST',data);
@@ -594,7 +652,17 @@
  async function prepareTopicImages(files,board){if(state.imageBusy)return;const d=state.topicDrafts[board]||forumDraft(),picked=Array.from(files);if(picked.length+d.images.length>3){announce('每篇帖子最多三张图片。');return;}if(picked.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size<=0||f.size>6*1024*1024)){announce('请选择不超过 6MB 的 JPG、PNG 或 WebP 图片。');return;}state.imageBusy=true;render();try{const images=[];for(const file of picked){const src=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('read'));reader.readAsDataURL(file);});const img=await new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(new Error('image'));image.src=src;});if(!img.naturalWidth||img.naturalWidth*img.naturalHeight>80000000)throw new Error('dimensions');let result;for(const edge of [1280,960,720]){const scale=Math.min(1,edge/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);result=canvas.toDataURL('image/jpeg',.76);if(communityModel.imageOK(result))break;}if(!communityModel.imageOK(result))throw new Error('size');images.push(result);}d.images.push(...images);}catch(_){announce('图片处理失败，请试试其他图片。原草稿已保留。');}finally{state.imageBusy=false;if(['community','community-admin','book'].includes(state.page))render();}}
  function cart(){return pageShell('BLACKSTONE / CART','购物车','', '<a href="#account" data-action="account-overview" class="return-link">← 返回个人中心</a><div class="cart-coming-soon"><img src="assets/icons/shopping-cart.svg" alt=""><h2>购物车正在准备中</h2><p>你可以先逛逛黑石商店，查看商品与购买方式。</p><a class="primary-button" href="#store">逛逛黑石商店 ↗</a></div>');}
  function store(){if(window.BlackstoneContent)return window.BlackstoneContent.store(english());return `<section class="inner-page store-preview"><a href="#radio" class="return-link">← 返回电台</a><div class="shop-sign">黑石商店<span>COMING SOON / 敬请期待</span></div></section>`;}
- function legal(){return pageShell('INFORMATION / 体验说明','法律与隐私','此页为功能与说明占位，不构成正式上线的法律文本。',`<ul class="policy-list"><li><h2>本机体验与身份</h2><p>昵称不是已验证的真实注册账号。留言、回复和节目文字草稿仅保存在当前浏览器，不能跨设备同步；请勿填写敏感信息。</p></li><li><h2>本机音频与上传</h2><p>选择的音频仅用于本机试听或展示文件信息，不会发往服务器。邀请验证是界面演示，不能替代正式服务端权限。</p></li><li><h2>内容与版权</h2><p>${protectedPlayback?'节目仅供在线收听。创作者需具备节目内容的上传及使用权利。':'目前提供本机预览试听。创作者需具备节目内容的上传及使用权利。'}</p></li><li><h2>社区规则与反馈</h2><p>请尊重彼此，不发布侵害他人权益的内容。本版举报只提供流程说明，没有真实受理服务；正式社区规则和处理渠道待接入。</p></li><li><h2>正式文件待完善</h2><p>用户协议、隐私政策、账号注销与数据处理、内容上传规则及权利投诉渠道，将在真实运营信息明确后编写并审核。</p></li></ul><button class="line-button" type="button" data-action="clear-local">清除本机身份、留言与草稿</button>`);}
+ function legal(){
+  const policy=window.BlackstonePrivacy,en=english(),sections=en?policy.en:policy.zh;
+  const title=en?'Blackstone Radio Privacy Policy':'黑石电台隐私政策';
+  const info=en?'Operator: Noir (暗地) · Updated '+policy.version:'运营者：暗地 · 更新日期：'+policy.version;
+  return pageShell('BLACKSTONE / PRIVACY',title,info,`<div class="privacy-copy" translate="no">
+    <div class="privacy-links"><a href="#delete-account">${en?'Delete account':'注销账号'} ↗</a><a href="mailto:${policy.contact}">${policy.contact}</a></div>
+    <ul class="policy-list">${sections.map(([heading,body])=>`<li><h2>${escape(heading)}</h2><p>${escape(body)}</p></li>`).join('')}</ul>
+    <p>${en?'Privacy and copyright inquiries':'隐私及版权问题请联系'}：<a href="mailto:${policy.contact}">${policy.contact}</a></p>
+    <a class="line-button" href="#delete-account">${en?'Delete account':'注销账号'} ↗</a>
+    <a class="quiet-button" href="#account">${en?'Back to account':'返回个人中心'}</a></div>`);
+ }
  function stats(){return pageShell('LOCAL SESSION / 运营体验','听见大家的选择。','以下只记录此页面本次体验的数据，不是线上用户统计，也不推算真实人数。',`<table class="stats-table"><caption>主动切换${metrics.switches}次；播放时长仅统计本机音频实际播放的时间。</caption><thead><tr><th>频道</th><th>进入次数</th><th>实际试听</th></tr></thead><tbody>${catalog.channels.map((c,i)=>`<tr><td>${escape(c.name)}</td><td>${metrics.views[i]}</td><td>${formatTime(metrics.seconds[i])}</td></tr>`).join('')}</tbody></table><p class="hint" style="margin-top:22px">正式后台待接入：默认进入与主动选台、独立听众、实际播放时长及统计周期；届时按真实事件与隐私规则统计。</p>`);}
  function about(){return pageShell('BLACKSTONE / 一个开始','至少还有音乐。','黑石不只是电台。这里，是黑石的第一间音乐空间。',`<p class="intro">全天开放，随时点播。<br>为夜里还醒着的人，精选音乐。</p><div class="legal-links"><a href="#store">黑石商店 ↗</a><a href="#legal">法律与隐私</a></div><p class="hint" style="margin-top:35px">V2.0 · 2026.11.10</p>`);}
  function render(){
@@ -646,6 +714,9 @@
   if(captureEmailLink()){state.authFeedback='';state.accountPanel='profile';}
   const previousPage=state.page;rememberForm();const raw=location.hash.slice(1)||'home',[page,query='']=raw.split('?');const params=new URLSearchParams(query);
   let next=['home','radio','book','account','publish','store','cart','legal','stats','about','messages','community','community-admin'].includes(page)?page:'home';
+  if(page==='delete-account'){
+   next='account';emailLink=null;state.authOverride=false;state.accountPanel='deactivate';state.deletionError='';
+  }
   if(serverCommunity){communitySequence++;communityLoading=false;communityError='';}
   if(!native&&next==='home')next='radio';
   if(next==='radio'){
@@ -708,7 +779,6 @@
  function share(kind){return stationSharing?.share(kind);}
  function checkSleep(){if(!state.sleepDeadline||Date.now()<state.sleepDeadline)return false;state.sleepDeadline=0;state.sleepExpired=true;storage.set('sleep-deadline',0);resumeOnVisible=false;savePlayback();playRequest++;audio.pause();announce('定时已结束，已暂停并保存收听进度。');if(state.page==='account'&&state.accountPanel==='sleep')render();return true;}
  function clearAudioCache(){savePlayback();detachAudio();for(const source of programSources.values())URL.revokeObjectURL(source.url);programSources.clear();removedPreview=true;announce('已释放本次音频，收藏、草稿和进度保留。');render();}
- function deleteLocalAccount(){if(!state.user||!state.deleteConfirm)return;const name=state.user.name;delete messageReads[name];storage.set('message-reads',messageReads);state.selectedMessage=null;savePlayback();detachAudio();favorites=favorites.filter(f=>f.owner!==name);listenHistory=listenHistory.filter(h=>h.owner!==name);posts=posts.filter(p=>p.author!==name).map(p=>({...p,replies:p.replies.filter(r=>r.author!==name)}));drafts=drafts.filter(d=>d.creator!==name);applications=applications.filter(a=>a.creator!==name);for(const key of Object.keys(playbackPositions))if(key.startsWith(name+':'))delete playbackPositions[key];for(const [key,value] of Object.entries({favorites,'listen-history':listenHistory,posts,drafts,'creator-applications':applications,'playback-positions':playbackPositions,user:null,'review-draft':storage.get('review-draft',null)?.creator===name?null:storage.get('review-draft',null)}))storage.set(key,value);state.user=null;state.unlocked=false;state.publishFile=null;state.result=null;state.reviewResult=null;state.publishValues={title:'',description:'',channel:'jazz'};state.deleteConfirm=false;state.accountPanel='overview';render();announce('当前本机身份及关联内容已删除。');}
  function commitPosts(updated){if(!storage.set('posts',updated)){announce('存储空间不足，修改未保存。');return false;}posts=updated;render();return true;}
  function dateLabel(){return new Intl.DateTimeFormat('zh-CN',{timeZone:catalog.timezone,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());}
  root.addEventListener('click',event=>{
@@ -748,7 +818,7 @@
    case 'close-image':$('#image-dialog').close();break;
    case 'forum-compose':state.forumComposer=!state.forumComposer;state.topicId=null;render();break;
    case 'event-remove':if(state.page==='community-admin'&&state.user&&state.communityChannel==='events'){const updated=posts.filter(p=>!(p.id===target.dataset.id&&p.channel==='events'));if(storage.set('posts',updated)){posts=updated;render();}else announce('存储空间不足，未下架。');}break;
-   case 'radio-language':language=language==='en'?'zh':'en';storage.set('radio-language',language);if(current().managedContent&&state.page==='radio')render();else syncLanguage();break;
+   case 'radio-language':language=language==='en'?'zh':'en';storage.set('radio-language',language);if(state.page==='legal'||state.page==='account'&&state.accountPanel==='deactivate'||current().managedContent&&state.page==='radio')render();else syncLanguage();break;
    case 'translate-draft':generateEnglish(state.result);break;
    case 'simple-mode':toggleSimpleMode();break;
    case 'message-back':state.selectedMessage=null;render();break;
@@ -767,14 +837,12 @@
    case 'avatar-set':if(!state.user||state.profileBusy||!profileAvatars.some(a=>a.id===target.dataset.avatar))break;profileDraft().avatar=target.dataset.avatar;delete profileDraft().avatarImage;state.profileFeedback='';render();root.querySelector('[data-avatar="'+target.dataset.avatar+'"]')?.focus();break;
    case 'appearance-set':if(!['graphite','sky','amber'].includes(target.dataset.theme))break;state.appearance=target.dataset.theme;storage.set('appearance',state.appearance);render();break;
    case 'clear-audio-cache':clearAudioCache();break;
-   case 'delete-account-request':state.deleteConfirm=true;render();break;
-   case 'delete-account-cancel':state.deleteConfirm=false;render();break;
-   case 'delete-account-confirm':deleteLocalAccount();break;
    case 'mobile-archive':if(!catalog.channels.some(ch=>ch.id===target.dataset.id))break;state.mobileArchive=state.mobileArchive===target.dataset.id?null:target.dataset.id;render();break;
    case 'publication-kind':if(['text','radio'].includes(target.dataset.kind)){state.publicationKind=target.dataset.kind;state.editingProgram=null;render();$('#publication-'+target.dataset.kind)?.focus();}break;
    case 'program-edit':if(ownPrograms().some(d=>d.id===target.dataset.id)){state.editingProgram=target.dataset.id;render();$('#program-edit-form')?.scrollIntoView({block:'center'});$('#program-edit-form input')?.focus();}break;
    case 'program-edit-cancel':state.editingProgram=null;render();break;
-   case 'account-panel':state.accountMenu=false;state.deleteConfirm=false;state.accountPanel=accountPanels.includes(target.dataset.panel)?target.dataset.panel:'overview';render();if(serverCommunity&&['notes','publications'].includes(state.accountPanel))loadMine();window.scrollTo({top:0,behavior:'instant'});break;
+   case 'delete-login':state.authMode='login';state.authOverride=true;state.authFeedback='';state.accountPanel='profile';state.returnTo='delete-account';if(location.hash==='#account')render();else location.hash='account';break;
+   case 'account-panel':state.deletionError='';state.accountMenu=false;state.accountPanel=accountPanels.includes(target.dataset.panel)?target.dataset.panel:'overview';render();if(serverCommunity&&['notes','publications'].includes(state.accountPanel))loadMine();window.scrollTo({top:0,behavior:'instant'});break;
    case 'account-overview':state.accountMenu=false;state.accountPanel='overview';if(state.page==='account')render();break;
    case 'favorite-remove':{const item=ownFavorites()[Number(target.dataset.index)];if(item){favorites=favorites.filter(f=>f!==item);storage.set('favorites',favorites);render();}break;}
    case 'account-favorite':{const channel=target.dataset.id;if(!catalog.channels.some(c=>c.id===channel))break;const owner=accountOwner(),episode=catalog.channels.find(c=>c.id===channel).episode,saved=favorites.some(f=>f.owner===owner&&f.channel===channel&&(!f.episode||f.episode===episode));favorites=favorites.filter(f=>!(f.owner===owner&&f.channel===channel&&(!f.episode||f.episode===episode)));if(!saved)favorites.push({owner,channel,episode});storage.set('favorites',favorites);render();break;}
@@ -808,6 +876,7 @@
  });
  root.addEventListener('submit',event=>{
   const form=event.target;event.preventDefault();
+  if(form.id==='delete-listener'){deleteListener(form);return;}
   if(form.id==='episode-note-form'){submitEpisodeNote(form);return;}
   if(form.id==='program-edit-form'){
    const d=ownPrograms().find(d=>d.id===form.dataset.id);if(!d||!form.reportValidity())return;

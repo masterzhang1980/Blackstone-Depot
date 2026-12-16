@@ -32,6 +32,7 @@ try{
  assert.equal((await call('avatar/'+user.avatar)).status,200);
  assert.equal((await call('profile',{avatar:'night'},cookie)).status,200);
  assert.equal((await call('avatar/'+user.avatar)).status,404,'replaced avatar is no longer exposed');
+ assert.equal(await storage.bucket.head('avatars/'+user.avatar+'.png'),null,'replacement removes the previous avatar object');
  assert.equal((await call('avatar/'+'x'.repeat(16))).status,404);
  console.log('PASS: square PNG validation, size limits, auth/origin checks, account isolation, image delivery, profile persistence/restart and preset replacement.');
 }finally{await storage.db.close();fs.rmSync(temp,{recursive:true,force:true});}

@@ -1,6 +1,8 @@
 {
   "version": "v1.22",
   "status": "development",
+  "privacyPolicyVersion": "2026-12-16",
+  "listenerDeletion": "settings-and-web-password-confirmation",
   "productionRelease": "v1.19-startup-20261205",
   "baselineVerifiedOn": "2026-12-05",
   "productionBaseline": "v1.19-startup-20261205",

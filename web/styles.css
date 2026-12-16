@@ -305,6 +305,20 @@ dialog{color:var(--text);background:var(--bg);border:1px solid var(--line);borde
 :is(.phone-preview,.desktop-account) .account-hub .prototype-controls{margin:25px 0 20px;border:1px solid var(--line);padding:15px;border-radius:9px}
 :is(.phone-preview,.desktop-account) .account-logout{width:100%;padding:16px;background:transparent;border:1px solid var(--line);border-radius:8px;color:#c7c4b9;margin-top:28px;font-size:12px}
 :is(.phone-preview,.desktop-account) .account-hub .form-stack .primary-button{background:#ff6b1a;color:#191b1b}
+.privacy-copy,.deletion-view{overflow-wrap:anywhere;line-height:1.85;font-size:14px}
+.privacy-links{display:flex;flex-wrap:wrap;gap:8px 24px;margin:18px 0}
+.privacy-copy .policy-list{padding-left:0}
+.privacy-copy .policy-list p,.deletion-view p{line-height:1.9;font-size:14px}
+.privacy-copy a:not(.line-button,.quiet-button),.deletion-view a{color:#f0b28a;text-decoration:underline;text-underline-offset:4px}
+.privacy-copy>.line-button,.privacy-copy>.quiet-button{margin:24px 12px 24px 0}
+.deletion-view{display:grid;gap:18px;margin:24px 0;color:#cccac1}
+.deletion-view .account-panel-intro{margin:0;color:inherit;font-size:inherit}
+.deletion-view .form-stack{min-width:0}
+.deletion-view .check-field{display:flex;align-items:flex-start;gap:10px;line-height:1.6}
+.deletion-view .check-field input{width:18px;height:18px;flex:none;accent-color:#f88648}
+.deletion-view .delete-error{color:#ffac94}
+.deletion-view .delete-error:empty{display:none}
+.deletion-view button{min-height:44px}
 @media(max-width:355px){:is(.phone-preview,.desktop-account) .account-hub{padding-left:18px;padding-right:18px}:is(.phone-preview,.desktop-account) .account-person>strong{font-size:20px}:is(.phone-preview,.desktop-account) .account-person>span{font-size:10px}:is(.phone-preview,.desktop-account) .account-shortcuts strong{font-size:10px}:is(.phone-preview,.desktop-account) .account-profile{gap:12px}:is(.phone-preview,.desktop-account) .account-avatar{width:58px;height:58px;border-radius:18px}}
 
 /* Only the mini-program preview uses this three-icon navigation. */

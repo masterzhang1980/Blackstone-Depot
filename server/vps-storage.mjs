@@ -56,6 +56,15 @@ export function openStorage(directory, mysql) {
       } catch (error) { fs.unlinkSync(file); throw error; }
       return { ...metadata, etag, size };
     },
+    // Remove the pointer transactionally. Only unlink its immutable file after commit.
+    async detachAvatar(id) {
+      const key = 'avatars/' + id + '.png', row = await lookup(key);
+      if (!row || !/^[a-f0-9-]{36}$/.test(row.blob)) return;
+      await db.prepare('DELETE FROM objects WHERE `key`=?').run(key);
+      return () => fs.unlink(path.join(blobDir, row.blob), error => {
+        if (error && error.code !== 'ENOENT') console.error('Avatar file cleanup failed:', error.code);
+      });
+    },
     async delete(key) { await lookup(key); await db.prepare('DELETE FROM objects WHERE `key`=?').run(key); },
   };
   // Unreferenced immutable files are retained for offline recovery/retention maintenance.
