@@ -8,10 +8,12 @@ const stateKey = 'cms/state.json';
 export const ROLE_PERMISSIONS = {
   administrator: ['episodes', 'products', 'users', 'audit', 'community', 'listeners', 'messages', 'words'],
   editor: ['episodes'], store_manager: ['products'],
+  episode_manager: ['episodes'],
   listener: [], creator: [], moderator: ['community'],
   channel_host: ['episodes', 'community'],
 };
 export const permissionsFor = actor => (ROLE_PERMISSIONS[actor.role] || []).filter(permission => permission !== 'community' || actor.role !== 'channel_host' || moderatorBoards(actor).length);
+export const canDeleteEpisodes = actor => ['administrator', 'episode_manager'].includes(actor?.role);
 export async function assertLinkedListener(env, user) {
   if (!user.listenerId) return;
   if (!env.listenerForAdministration) fail('会员身份核验服务尚未配置。', 503);
@@ -110,10 +112,12 @@ async function bodyJSON(request) {
 }
 export async function mutate(request, env, actor) {
   const body = await bodyJSON(request);
-  if (!['episodes', 'products', 'users'].includes(body.kind) || !['save', 'submit', 'approve', 'publish', 'unpublish'].includes(body.action)) fail('不支持的操作。');
+  if (!['episodes', 'products', 'users'].includes(body.kind) || !['save', 'submit', 'approve', 'publish', 'unpublish', 'delete'].includes(body.action)) fail('不支持的操作。');
   requirePermission(actor, body.kind);
+  if (body.action === 'delete' && (body.kind !== 'episodes' || !canDeleteEpisodes(actor))) fail('只有管理员或电台节目管理员可以删除节目。', 403);
   const { data, etag } = await readState(env);
   if ((body.revision || null) !== etag) fail('内容已被其他管理员修改。请刷新后重新编辑，当前输入尚未清除。', 409);
+  const beforeDelete = body.action === 'delete' ? JSON.stringify(data) : null;
   const rows = data[body.kind] || (data[body.kind] = []);
   let record = body.id ? rows.find(row => row.id === body.id) : null;
   if (body.id && !record) fail('记录不存在。', 404);
@@ -138,6 +142,8 @@ export async function mutate(request, env, actor) {
         !record || record.wasPublished || record.published) fail('仅支持在节目首次发布时发送站内信。');
   }
   if (body.action !== 'save' && !record) fail('请先保存草稿。');
+  if (body.action === 'delete' && body.confirmTitle !== record.draft.title) fail('请输入完整节目标题确认删除。');
+  if (body.kind === 'users' && body.data?.role === 'episode_manager') fail('电台节目管理员由私有账号配置指定。', 403);
   const now = new Date().toISOString();
   if (body.action === 'save') {
     let draft;
@@ -203,12 +209,21 @@ export async function mutate(request, env, actor) {
     delete record.submission;
   }
   if (body.action === 'unpublish') record.published = null;
+  if (body.action === 'delete') {
+    // Keep an explicit managed marker so removing the final record cannot revive samples.
+    data.managedChannels = [...new Set([...(data.managedChannels || []), record.draft.channel])];
+    rows.splice(rows.indexOf(record), 1);
+    delete record.submission;
+  }
   record.updatedAt = now;
   data.audit = [...(data.audit || []), { at: now, actor: actor.email, action: body.action, kind: body.kind, id: record.id, title: record.draft?.title || record.email }].slice(-200);
   const serialized = JSON.stringify(data);
   if (new TextEncoder().encode(serialized).length > 4 * 1024 * 1024) fail('内容容量已满，请联系维护人员。', 413);
   // Immutable snapshots are private; concurrent losers cannot overwrite the live manifest.
   const backupKey = `cms/history/${Date.now()}-${crypto.randomUUID()}.json`;
+  if (body.action === 'delete') {
+    await bucket(env).put(`cms/history/${Date.now()}-${crypto.randomUUID()}.json`, beforeDelete, { httpMetadata: { contentType: 'application/json' } });
+  }
   await bucket(env).put(backupKey, serialized, { httpMetadata: { contentType: 'application/json' } });
   const stored = await bucket(env).put(stateKey, serialized, {
     onlyIf: etag ? { etagMatches: etag } : { etagDoesNotMatch: '*' },
@@ -257,7 +272,7 @@ export function publicData(data, env) {
   return {
     episodes: data.episodes.filter(r => r.published && CHANNELS.includes(r.published.channel)).map(r => { const p = r.published; return { id: r.id, channel: p.channel, number: p.number, title: p.title, titleEn: p.titleEn, description: p.description, descriptionEn: p.descriptionEn, host: p.host, hostEn: p.hostEn, cover: image(p.coverKey), audio: `/api/radio/episode/${r.id}`, fingerprint: r.id + ':' + p.publishedAt, publishedAt: p.publishedAt }; }),
     // A managed, unpublished channel must not fall back to the old public sample.
-    managedChannels: [...new Set(data.episodes.filter(r => r.wasPublished || r.published).map(r => r.draft.channel).filter(channel => CHANNELS.includes(channel)))],
+    managedChannels: [...new Set([...(data.managedChannels || []), ...data.episodes.filter(r => r.wasPublished || r.published).map(r => r.draft.channel)].filter(channel => CHANNELS.includes(channel)))],
     products: data.products.filter(r => r.published).map(r => { const p = r.published; let checkout = ''; try { checkout = checkoutURL(p.checkoutUrl, env); } catch {} return { id: r.id, title: p.title, titleEn: p.titleEn, description: p.description, descriptionEn: p.descriptionEn, type: p.type, price: p.price, currency: p.currency, availability: p.availability, fulfillment: p.fulfillment, fulfillmentEn: p.fulfillmentEn, cover: image(p.coverKey), checkoutUrl: p.availability === 'available' ? checkout : '' }; }),
   };
 }
@@ -287,7 +302,7 @@ export async function handleContent(context) {
       if (request.method !== 'GET') {
         if (request.headers.get('Origin') !== url.origin || request.headers.get('X-Blackstone-Admin') !== '1' || ![null, 'same-origin'].includes(request.headers.get('Sec-Fetch-Site'))) fail('请求来源验证失败。', 403);
       }
-      if (path === '/api/admin/session' && request.method === 'GET') return json({ ...actor, authMode: env.AUTH_MODE || 'cloudflare', permissions: permissionsFor(actor), canPublishEpisodes: actor.role !== 'channel_host' && permissionsFor(actor).includes('episodes'), owners: actor.owner ? owners(env) : [], listenerAuthReady: env.AUTH_MODE === 'password', storageReady: !!env.RADIO_AUDIO, checkoutHosts: (env.STORE_CHECKOUT_HOSTS || 'buy.stripe.com').split(',') });
+      if (path === '/api/admin/session' && request.method === 'GET') return json({ ...actor, authMode: env.AUTH_MODE || 'cloudflare', permissions: permissionsFor(actor), canPublishEpisodes: actor.role !== 'channel_host' && permissionsFor(actor).includes('episodes'), canDeleteEpisodes: canDeleteEpisodes(actor), owners: actor.owner ? owners(env) : [], listenerAuthReady: env.AUTH_MODE === 'password', storageReady: !!env.RADIO_AUDIO, checkoutHosts: (env.STORE_CHECKOUT_HOSTS || 'buy.stripe.com').split(',') });
       if (path === '/api/admin/content' && request.method === 'GET') { const state = await readState(env); return json({ ...visibleState(state.data, actor), revision: state.etag }); }
       if (path === '/api/admin/content' && request.method === 'POST') return await mutate(request, env, actor);
       if (path === '/api/admin/upload' && request.method === 'POST') return await upload(request, env, actor);

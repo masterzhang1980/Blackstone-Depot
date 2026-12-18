@@ -886,5 +886,8 @@ module.exports = {
   "正式上传与送审请使用管理员已授权的频道管理入口。": "For uploads and review submissions, use your administrator-authorized channel management access.",
   "查看频道 ↗": "View channel ↗",
   "填写节目资料并保存本机草稿，无需邀请码。音频不会上传，节目尚未送审或发布。": "Enter episode details and save a draft on this device. No invitation code is needed. Audio is not uploaded, and the episode is not submitted or published.",
-  "清空当前表单": "Clear this form"
+  "清空当前表单": "Clear this form",
+  "暂无节目": "No episodes yet",
+  "等待主持人上传节目": "Waiting for the channel host to upload an episode",
+  "管理电台节目 ↗": "Manage radio episodes ↗"
 };

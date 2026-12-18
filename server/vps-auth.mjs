@@ -45,6 +45,10 @@ export function createAuth(db, env, origin, { authenticateMember } = {}) {
   async function memberActor(request) {
     if (!authenticateMember) error('请先登录电台账号。', 401);
     const member = await authenticateMember(request);
+    // This is the previously verified private account ID, never a nickname/email match.
+    if (env.EPISODE_REVIEWER_LISTENER_ID && member.id === env.EPISODE_REVIEWER_LISTENER_ID) {
+      return { email: member.email, role: 'episode_manager', owner: false, memberSession: true };
+    }
     const { data } = await readState(env);
     // Registration does not verify email; require an explicit link to this account ID.
     const linked = (data.users || []).find(user => user.listenerId === member.id && user.email === member.email);

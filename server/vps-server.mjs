@@ -12,7 +12,7 @@ import { createAppDownloads } from './app-downloads.mjs';
 import { createCommunity } from './community.mjs';
 import { announceRelease } from './station-notices.mjs';
 import { onRequest } from '../functions/_middleware.js';
-import { json, securityHeaders, readState, permissionsFor, hostChannels, CHANNELS } from './content.js';
+import { json, securityHeaders, readState, permissionsFor, hostChannels, CHANNELS, canDeleteEpisodes } from './content.js';
 import { assertAccountAllowed } from './community-schema.mjs';
 import { createEpisodeReviews } from './episode-reviews.mjs';
 
@@ -63,7 +63,7 @@ export function createApplication({ publicRoot, storageRoot, origin, ownerEmails
       if (request.method !== 'GET') return json({ error: '仅支持 GET 请求。' }, 405);
       try {
         const actor = await auth.memberActor(request), canUpload = permissionsFor(actor).includes('episodes');
-        return json({ canUpload, channels: canUpload ? actor.role === 'channel_host' ? hostChannels(actor) : CHANNELS : [] });
+        return json({ canUpload, channels: canUpload ? actor.role === 'channel_host' ? hostChannels(actor) : CHANNELS : [], ...(canDeleteEpisodes(actor) ? {canManageEpisodes: true} : {}) });
       } catch (error) { return json({ error: error.status ? error.message : '暂时无法核对上传权限，请重试。' }, error.status || 503); }
     }
     const download = appDownloads(request); if (download) return download;

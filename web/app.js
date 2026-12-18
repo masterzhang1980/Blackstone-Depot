@@ -32,6 +32,9 @@
  };
  const audio=native?.audio||document.getElementById('audio');
  const protectedPlayback=document.querySelector('meta[name=blackstone-playback]')?.content==='protected';
+ function clearChannelSamples(channel){Object.assign(channel,{managedContent:true,episodes:[],currentEpisodeId:null,episode:'暂无节目',title:'等待主持人上传节目',description:'',status:'暂无节目',tracks:[],picks:[],reserveIds:[]});}
+ // Published server records are authoritative; samples must not flash or return on failure.
+ if(protectedPlayback||native)for(const channel of catalog.channels)if(channel.id!=='blackstone')clearChannelSamples(channel);
  const $=selector=>root.querySelector(selector);
  const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const storage={get(key,fallback){try{return JSON.parse(localStorage.getItem('blackstone-v2-'+key))??fallback;}catch{return fallback;}},set(key,value){try{localStorage.setItem('blackstone-v2-'+key,JSON.stringify(value));return true;}catch{return false;}}};
@@ -69,6 +72,11 @@
  const savedPosts=storage.get('posts',[]),savedDrafts=storage.get('drafts',[]);
  let posts=(protectedPlayback||native)?[]:communityModel.normalize(savedPosts);
  let drafts=Array.isArray(savedDrafts)?savedDrafts.filter(p=>p&&typeof p.title==='string'&&typeof p.creator==='string').slice(0,50):[];
+ if((protectedPlayback||native)&&!storage.get('draft-cleanup-v1.28',false)){
+  if(!savedDrafts.length||storage.set('drafts-before-v1.28',savedDrafts)){
+   if(storage.set('drafts',[])){drafts=[];storage.set('draft-cleanup-v1.28',true);}
+  }
+ }
  const savedApplications=storage.get('creator-applications',[]);
  let applications=Array.isArray(savedApplications)?savedApplications.filter(a=>a&&typeof a.creator==='string'&&typeof a.concept==='string').slice(0,50):[];
  let favorites=storage.get('favorites',[]),listenHistory=storage.get('listen-history',[]);
@@ -86,7 +94,7 @@
   publisherAccount=id;publisherLoading=true;publisherAccess=null;publisherError='';
   try{const result=await listenerApi('/api/listener/publishing');if(state.user?.id===id)publisherAccess=result;}
   catch(error){if(state.user?.id===id)publisherError=socialError(error);}
-  finally{publisherLoading=false;if(state.page==='publish')render();}
+  finally{publisherLoading=false;if(['publish','account'].includes(state.page))render();}
  }
  document.addEventListener('click',e=>{if(e.target.closest('[data-action=publisher-retry]'))loadPublisher();});
  let communityLoading=false,communityError='',communityPage=0,communityMore=false,communitySequence=0,communityWriting=false;
@@ -310,7 +318,7 @@
  function announce(message){$('#toast').textContent=ui(message);$('#toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$('#toast').hidden=true;},5000);}
  function authRequired(target){if(state.user)return false;state.returnTo=target;state.accountPanel='profile';location.hash='account';announce('黑石电台免登录，其他频道请先登录。本机体验可使用昵称身份。');return true;}
  function tracksForCollection(){const c=current();return state.collection==='pool'?c.tracks:state.collection==='next'?[]:c.picks.map(id=>c.tracks.find(t=>t.id===id)).filter(Boolean);}
- function episodeLabel(c){return c.tracks.length?c.episode:'筹备中';}
+ function episodeLabel(c){return c.managedContent?(c.currentEpisodeId?c.episode:'暂无节目'):(c.tracks.length?c.episode:'筹备中');}
  function episodeHref(channel,episode){return '#radio?channel='+encodeURIComponent(channel.id)+'&episode='+encodeURIComponent(episode.id);}
  function header(){
   $('.personal-center').hidden=!miniPreview;$('#channel-menu').hidden=miniPreview;$('.account-home-link').hidden=miniPreview;
@@ -391,7 +399,7 @@
  function lockedRadio(){return `<section class="radio-page">${miniPreview?channelKeys():''}<section class="channel-login-gate"><p class="eyebrow">${escape(current().name)}</p><h1>登录后，一起听这一夜。</h1><p>黑石电台可以直接收听。其他频道请先登录，登录后回到你选择的频道。</p><button class="primary-button" type="button" data-action="channel-login">登录 / 注册</button><a class="account-text-link" href="#radio?channel=blackstone">先听黑石电台</a><p class="hint">当前为本机体验；正式账号登录服务尚未接入。</p></section></section>`;}
  function radio(){if(channelLocked())return lockedRadio();return miniPreview?mobileRadio():desktopRadio();}
  function pageShell(eyebrow,title,intro,body){return `<section class="inner-page"><a href="#radio" class="return-link">← 返回电台</a><p class="eyebrow">${eyebrow}</p><h1>${title}</h1>${intro?`<p class="intro">${intro}</p>`:''}${body}</section>`;}
- function accountPublishEntry(){return '';}
+ function accountPublishEntry(){return state.user&&publisherAccount===state.user.id&&publisherAccess?.canManageEpisodes?'<a class="line-button" href="'+(native?'https://blkstone.net/#publish':'/admin/?view=episodes')+'">管理电台节目 ↗</a>':'';}
 
  function accountIcon(name){return `<img class="account-icon" src="assets/icons/${name}.svg" alt="" aria-hidden="true">`;}
  function accountOwner(){return state.user?.name||null;}
@@ -474,7 +482,7 @@
 
  function account(){
   if(emailLink||state.authOverride)return pageShell('ACCOUNT',emailLink?.kind==='reset'||state.authMode==='reset-code'||state.authMode==='forgot'?'重设密码':emailLink||state.authMode==='awaiting'?'验证邮箱':'登录 / 注册','',authView());
-  return miniPreview?mobileAccount():`<div class="desktop-account">${mobileAccount()}</div>`;
+  const content=mobileAccount()+accountPublishEntry();return miniPreview?content:`<div class="desktop-account">${content}</div>`;
  }
 
  const authErrors={INVALID_AVATAR:'头像格式无效，请重新选择图片。',REQUEST_TOO_LARGE:'图片过大，请重新选择图片。',INVALID_EMAIL:'请输入有效邮箱地址。',INVALID_PASSWORD:'密码需要 12–128 个字符。',CONSENT_REQUIRED:'请先确认已阅读隐私说明。',ACCOUNT_EXISTS:'此邮箱已注册，请切换到登录。',INVALID_CREDENTIALS:'邮箱或密码不正确。',RATE_LIMITED:'尝试次数过多，请 15 分钟后再试。',SERVICE_UNAVAILABLE:'账号服务暂不可用，请稍后重试。',INVALID_PROFILE:'请检查资料：昵称1–16字，简介最多60字，不能包含换行或控制字符。',EMAIL_NOT_VERIFIED:'请先验证邮箱，再使用邮箱和密码登录。',EMAIL_SERVICE_UNAVAILABLE:'邮件服务暂不可用，请稍后重试。',TOKEN_INVALID_OR_EXPIRED:'链接无效或已过期，请申请一封新邮件。',PASSWORD_MISMATCH:'两次输入的密码不一致。',INVALID_CODE:'请输入 6 位数字验证码。',CODE_INVALID_OR_EXPIRED:'验证码不正确或已过期，请重试或重新获取。',CODE_ATTEMPTS_EXCEEDED:'验证码错误次数已达 5 次，请重新获取验证码。'};
@@ -600,7 +608,7 @@
   if(publisherAccount!==state.user.id||publisherLoading)return pageShell('PUBLISH / 发布电台','准备上传节目。','正在核对你的频道授权…','<p role="status">请稍候。</p>');
   if(!publisherAccess?.canUpload)return pageShell('PUBLISH / 发布电台','上传权限尚未开通。',publisherError||'当前账号尚未获得频道上传权限，请联系管理员授权。','<p class="hint">授权后使用当前账号登录，即可上传整期 MP3。</p><a class="line-button" href="#account">返回个人中心</a><button class="quiet-button" type="button" data-action="publisher-retry">重新核对权限</button>');
   const links=publisherAccess.channels.map(id=>{const c=catalog.channels.find(c=>c.id===id);return c?'<a class="primary-button" href="'+(native?'https://blkstone.net/#publish':'/admin/?new=episode&channel='+encodeURIComponent(id))+'">上传到'+escape(c.name)+' ↗</a>':'';}).join('');
-  return pageShell('PUBLISH / 发布电台','把这一期，上传好。',native?'请在网页打开上传入口，登录同一个已授权账号。':'频道授权已核对，使用当前账号即可上传，无需另外设置后台密码。','<div class="button-row">'+links+'</div><p class="hint">整期音频支持 MP3，最大 90MB。上传并保存后，通过站内信送审；管理员确认通过后公开，结果会发到你的站内信。</p><p class="hint">以前保存的本机文字草稿仍可在「我的发布 → 电台帖」查看。</p>');
+  return pageShell('PUBLISH / 发布电台','把这一期，上传好。',native?'请在网页打开上传入口，登录同一个已授权账号。':'频道授权已核对，使用当前账号即可上传，无需另外设置后台密码。',accountPublishEntry()+'<div class="button-row">'+links+'</div><p class="hint">整期音频支持 MP3，最大 90MB。上传并保存后，通过站内信送审；管理员确认通过后公开，结果会发到你的站内信。</p>');
  }
  if(state.result)return pageShell('DRAFT / 资料预览','这一期，已整理好。',miniPreview?'节目审核资料已保存为本机草稿，尚未送审或发布。':'音频未上传，节目尚未发布。',`<div class="result-panel"><span class="creator-account">@${escape(state.result.creator===state.user?.id?listenerName():state.result.creator)}</span><h2>${verbatim(state.result.title)}</h2><p>${verbatim(state.result.description)}</p><p class="hint">${escape(catalog.channels.find(c=>c.id===state.result.channel)?.name)} / ${verbatim(state.result.fileName)}</p>${englishEditor(state.result)}<span class="tag">本机草稿</span><p class="hint">本机只保存节目文字资料；音频不会存入草稿。正式上传与送审请使用管理员已授权的频道管理入口。</p><div class="button-row"><button type="button" class="primary-button" data-action="edit-draft">继续编辑</button><a href="#radio?channel=${state.result.channel}" class="line-button">查看频道 ↗</a></div></div>`);
 
@@ -710,7 +718,7 @@
   if(!root.classList.contains('is-simple'))leaveFocusFullscreen();
   main.innerHTML=({home,radio,book,account,publish,store,cart,legal,stats,about,messages,community,'community-admin':communityAdmin}[state.page]||home)();header();updateDock();
   syncLanguage();restoreEmailDraft();appUpdates?.render();
-  if(state.page==='publish'&&serverCommunity&&state.user&&publisherAccount!==state.user.id&&!publisherLoading)loadPublisher();
+  if(['publish','account'].includes(state.page)&&serverCommunity&&state.user&&publisherAccount!==state.user.id&&!publisherLoading)loadPublisher();
   const nav=$('#mobile-channel-scroll');if(nav)nav.scrollLeft=navOffset;
  }
  function rememberForm(){const form=$('#upload-form')||$('#review-form');if(form)state.publishValues={title:form.elements.title.value,description:form.elements.description.value,channel:form.elements.channel.value};}
@@ -1051,9 +1059,11 @@
   const managed=content.managedChannels||[];
   for(const channel of catalog.channels){
    if(!managed.includes(channel.id))continue;
+   clearChannelSamples(channel);
    channel.managedContent=true;
    channel.episodes=content.episodes.filter(ep=>ep.channel===channel.id).sort((a,b)=>Number(b.number)-Number(a.number)).map(ep=>({...ep,id:ep.number,label:'第'+ep.number+'期',status:'已发布'}));
    channel.currentEpisodeId=channel.episodes[0]?.id||null;
+   channel.episode=channel.currentEpisodeId?'第'+channel.currentEpisodeId+'期':'暂无节目';
    for(const ep of channel.episodes)programSources.set(channel.id+':'+ep.id,{url:ep.audio,name:ep.title,fingerprint:ep.fingerprint,protected:true});
   }
   if(native){

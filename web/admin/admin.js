@@ -4,6 +4,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const names = {blackstone:'黑石精选',jazz:'爵士',hiphop:'电子嘻哈',retro:'复古流行',instrumental:'纯音乐'};
   const roles = {administrator:'管理员',editor:'节目编辑',store_manager:'商店管理',moderator:'版块管理员',channel_host:'频道主持',creator:'创作者',listener:'听众'};
+  roles.episode_manager='电台节目管理员';
   let session, data = {episodes:[],products:[],users:[],audit:[],revision:null}, view = 'overview', editing = null, busy = false;
   let uploads = {}, uploading = 0, search = '', communityAdmin;
   const boards = {...names,collection:'唱片收藏与交流',news:'黑石新闻',originals:'原创发布',events:'演出信息'};
@@ -38,6 +39,10 @@
         const sent=!!r.submission?.reviewerId;
         return `<article class="content-row"><div><span class="status-pill ${r.published?'':'draft'}">${sent?'等待暗地确认':r.submission?'待发站内信':r.published?(changed?'已发布 · 有未发布修改':'已发布'):'草稿 / 未上架'}</span><h3>${esc(d.title)}</h3><small>${kind==='episodes'?esc(names[d.channel])+' · 第'+esc(d.number)+'期'+(r.published?.rssEnabled?' · RSS 分发中':' · 未分发到 RSS'):(d.type==='physical'?'实体商品':'数字内容')+' · '+esc(money(d))+(d.availability==='soldout'?' · 售罄':'')} · ${esc(date(r.updatedAt))}</small></div><div class="row-actions"><button class="btn" data-edit="${r.id}">编辑</button>${session.role==='channel_host'?`<button class="btn btn-primary" data-submit="${r.id}" ${sent?'disabled':''}>${sent?'已发给暗地':'站内信送审'}</button><a class="btn" href="/#messages">查看站内信</a>`:r.submission?'<span class="muted">由暗地在站内信确认</span>':`<button class="btn btn-primary" data-publish="${r.id}">${changed?'发布修改':'发布'}</button>`}${r.published&&session.role!=='channel_host'?`<button class="btn" data-unpublish="${r.id}">下架</button>`:''}</div></article>`;
       }).join(''):`<div class="empty">${search?'没有匹配的结果。':'这里还没有内容。添加第一条，开始整理。'}</div>`}</div>`;
+      if(kind==='episodes'&&session.canDeleteEpisodes)for(const row of $('#workspace').querySelectorAll('.content-row')){
+        const id=row.querySelector('[data-edit]')?.dataset.edit;
+        if(id)row.querySelector('.row-actions').insertAdjacentHTML('beforeend',`<button class="btn btn-outline-danger" data-delete-episode="${esc(id)}">删除节目</button>`);
+      }
     } else if(view==='audit') {
       $('#workspace').innerHTML=heading('AUDIT / 可追溯','操作记录')+`<p class="muted">最近 200 次修改。完整内容快照保存在私有存储，便于核查和恢复。</p><div class="studio-card">${data.audit.length?[...data.audit].reverse().map(r=>`<div class="audit-row"><time>${esc(date(r.at))}</time><div>${esc(r.actor)} · ${esc({save:'保存',publish:'发布',unpublish:'下架'}[r.action]||r.action)}<br>${esc(r.title)}</div></div>`).join(''):'<p class="empty">尚无操作记录。</p>'}</div>`;
     } else {
@@ -46,7 +51,13 @@
   }
   function field(label,name,value='',type='text',extra='') {return `<label class="field">${label}<input class="form-control" name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;}
   function area(label,name,value='',max=3000){return `<label class="field">${label}<textarea class="form-control" name="${name}" maxlength="${max}">${esc(value)}</textarea></label>`;}
-  function select(label,name,values,current){return `<label class="field">${label}<select class="form-select" name="${name}">${Object.entries(values).map(([v,t])=>`<option value="${v}" ${v===current?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;}
+  function select(label,name,values,current){return `<label class="field">${label}<select class="form-select" name="${name}">${Object.entries(values).filter(([v])=>name!=='role'||v!=='episode_manager').map(([v,t])=>`<option value="${v}" ${v===current?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;}
+  function suggestEpisodeNumber(){
+    if(editing?.kind!=='episodes'||editing.id)return;
+    const form=$('#content-form'),used=new Set(data.episodes.filter(row=>row.draft.channel===form.elements.channel.value).map(row=>Number(row.draft.number)));
+    let number=1;while(used.has(number))number++;
+    form.elements.number.value=String(number).padStart(3,'0');
+  }
   function zone(kind,label,key){return `<div class="upload-zone"><label>${label}<input class="form-control" type="file" data-upload="${kind}" accept="${kind==='audio'?'.mp3,audio/mpeg':'.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp'}"></label>${kind==='image'?`<p class="cover-guide">${editing?.kind==='episodes'?'节目封面：1:1 正方形，建议 1400 × 1400 像素（至少 800 × 800）。':'商品图片建议使用正方形。'}支持 JPG / PNG / WebP，单张不超过 6MB。非方形图片在方形预览中会居中裁切；标题与人物请留在中央。</p>`:''}<progress class="upload-progress" data-progress="${kind}" value="0" max="100" hidden></progress><div class="asset-status" data-status="${kind}">${key?'已有文件，可重新上传替换。':kind==='image'?editing?.kind==='episodes'?'节目封面为发布必填项，请上传图片。':'商品图片可留空，使用商品编号。':'请上传整期 MP3（不超过 90MB）。'}</div>${key&&kind==='image'?`<img class="preview-cover" src="/api/admin/asset/${esc(key.split('/')[1])}" alt="现有封面"><button class="btn" type="button" id="remove-cover">移除封面</button>`:''}</div>`;}
   function edit(kind,id) {
     editing={kind,id};const record=id?data[kind].find(r=>r.id===id):null,d=(kind==='users'?record:record?.draft)||{};
@@ -60,12 +71,16 @@
       if(id&&kind==='episodes')$('#content-form [name=channel]').disabled=true;
     }
     if(kind==='episodes') $('#fields').insertAdjacentHTML('beforeend',`<label class="rights-check"><input type="checkbox" name="rssEnabled" ${d.rssEnabled?'checked':''}>同步到公开 RSS，允许站外收听和下载。我确认有权对外分发本期内容。</label>`);
-    $('#form-error').textContent='';$('#save-button').textContent=kind==='users'?'保存权限':'保存草稿';$('#editor').showModal();
+    suggestEpisodeNumber();$('#form-error').textContent='';$('#save-button').textContent=kind==='users'?'保存权限':'保存草稿';$('#editor').showModal();
   }
   function setBusy(value){busy=value;$('#save-button').disabled=value||uploading>0;$('#close-editor').disabled=value||uploading>0;}
   async function confirmAction(id,action){
     const record=data[view].find(r=>r.id===id);if(!record)return;
+    const deleting=action==='delete';
     $('#confirm-title').textContent=action==='publish'?'发布到前台？':'从前台下架？';$('#confirm-text').textContent=`${record.draft.title}。${action==='publish'?'听众将看到当前保存的版本。':'听众将无法访问该内容，后台草稿保留。'}`;
+    $('#delete-confirmation').hidden=!deleting;$('#delete-title').value='';$('#confirm-go').disabled=deleting;
+    $('#delete-title').oninput=()=>{$('#confirm-go').disabled=$('#delete-title').value!==record.draft.title;};
+    if(deleting){$('#confirm-title').textContent='删除这期节目？';$('#confirm-text').textContent=`请输入完整标题「${record.draft.title}」。删除后前台、后台列表及 RSS 均移除，旧送审链接失效，期号释放。音频与私有历史备份保留，需维护人员恢复。`;}
     if(view==='episodes') {
       if(action==='publish' && record.draft.rssEnabled) $('#confirm-text').textContent+=' 本期将同步到公开 RSS，任何人都能下载整期音频。';
       else if(record.published?.rssEnabled) $('#confirm-text').textContent+=' 本期将从 RSS 移除，已下载的副本无法收回。';
@@ -77,7 +92,7 @@
     const accepted=await new Promise(resolve=>{ $('#confirm-go').onclick=()=>{ $('#confirm-dialog').close();resolve(true);};$('#confirm-cancel').onclick=()=>{$('#confirm-dialog').close();resolve(false);};$('#confirm-dialog').oncancel=()=>resolve(false); });
     if(!accepted)return;setBusy(true);
     const notifyListeners=canNotify && $('#notify-listeners').checked;
-    try {data=await api('content',{method:'POST',body:JSON.stringify({kind:view,id,action,revision:data.revision,notifyListeners})});render();notice(notifyListeners?'节目已发布，站内信已发送。':action==='publish'?'已发布。前台刷新后可见。':'已下架。');}catch(e){notice(e.message);}finally{setBusy(false);}
+    try {data=await api('content',{method:'POST',body:JSON.stringify({kind:view,id,action,revision:data.revision,notifyListeners,...(deleting?{confirmTitle:$('#delete-title').value}:{})})});render();notice(deleting?'节目已删除，期号已释放。':notifyListeners?'节目已发布，站内信已发送。':action==='publish'?'已发布。前台刷新后可见。':'已下架。');}catch(e){notice(e.message);}finally{setBusy(false);}
   }
   document.addEventListener('click',e=>{
     const button=e.target.closest('button');if(!button||busy)return;
@@ -88,12 +103,14 @@
     if(button.dataset.submit)submitEpisode(button.dataset.submit);
     if(button.dataset.publish)confirmAction(button.dataset.publish,'publish');
     if(button.dataset.unpublish)confirmAction(button.dataset.unpublish,'unpublish');
+    if(button.dataset.deleteEpisode)confirmAction(button.dataset.deleteEpisode,'delete');
     if(button.id==='close-editor'&&!uploading)$('#editor').close();
     if(button.id==='remove-cover'){uploads.image='';button.previousElementSibling?.remove();button.remove();}
   });
   $('#editor').addEventListener('cancel',e=>{if(busy||uploading)e.preventDefault();});
   document.addEventListener('input',e=>{if(e.target.id==='search'){const start=e.target.selectionStart;search=e.target.value;render();$('#search').focus();$('#search').setSelectionRange(start,start);}});
   document.addEventListener('change',e=>{
+    if(e.target.name==='channel')suggestEpisodeNumber();
     if(e.target.name==='role'){ $('#moderator-boards').hidden=!['moderator','channel_host'].includes(e.target.value);$('#host-channels').hidden=e.target.value!=='channel_host'; }
     const kind=e.target.dataset.upload;if(!kind)return;const file=e.target.files[0];if(!file)return;
     const max=kind==='audio'?90:6, status=$(`[data-status="${kind}"]`), progress=$(`[data-progress="${kind}"]`);
@@ -142,9 +159,8 @@
         view='episodes';render();edit('episodes',null);
         const select=$('#content-form [name=channel]');
         if([...select.options].some(option=>option.value===channel))select.value=channel;
-        const next=Math.max(0,...data.episodes.filter(row=>row.draft.channel===select.value).map(row=>Number(row.draft.number)||0))+1;
-        $('#content-form [name=number]').value=String(next).padStart(3,'0');
-      }else render();
+        suggestEpisodeNumber();
+      }else {if(params.get('view')==='episodes'&&can('episodes'))view='episodes';render();}
     }
     catch(e){$('#identity').textContent='尚未登录';$('#workspace').innerHTML=heading('ACCESS / 管理入口','先验证管理员身份。')+`<div class="studio-card"><h2>后台未开放</h2><p>${esc(e.message)}</p><p>正式入口需要配置管理员邮箱和安全登录。请使用已启动的本机后台服务进行预览。</p><button class="btn" id="retry">重新连接</button></div>`;$('#retry').onclick=start;}
   }

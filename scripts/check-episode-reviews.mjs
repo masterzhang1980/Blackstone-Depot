@@ -42,7 +42,8 @@ try {
  await check(call('/api/inbox/confirm-episode',{id:message},reviewer.cookie,{'Sec-Fetch-Site':'cross-site'}),403);
  await check(call('/api/admin/content',{kind:'episodes',action:'publish',id:episode,revision:state.revision},admin),409);
  await check(call('/api/admin/content',{kind:'episodes',action:'approve',id:episode,revision:state.revision,submissionId:message},admin),403);
- await check(call('/api/admin/session',undefined,reviewer.cookie),403,'Reviewer designation grants no CMS access');
+ const reviewerSession=await check(call('/api/admin/session',undefined,reviewer.cookie));
+ assert.equal(reviewerSession.role,'episode_manager');assert.deepEqual(reviewerSession.permissions,['episodes']);
  // Editing invalidates the old request; its confirm button must disappear.
  await write('save',episode,host.cookie,{...draft,title:'Revised title'});
  assert(!((await inbox(reviewer)).messages.find(m=>m.id===message).episodeReview));
@@ -60,7 +61,7 @@ try {
  assert.equal((await inbox(reviewer)).messages.find(m=>m.id===message).episodeReview.status,'confirmed');
  assert.equal((await inbox(host)).messages.filter(m=>m.title==='节目审核通过，已发布').length,1);
  assert.equal((await inbox(other)).messages.length,0);
- console.log('PASS: named reviewer ID, private delivery, one confirmation publishes, no CMS privilege, impersonation/CSRF/stale/replay denial, concurrent approval and atomic notification rollback');
+ console.log('PASS: named reviewer ID, episode-only management, private delivery, one confirmation publishes, impersonation/CSRF/stale/replay denial, concurrent approval and atomic notification rollback');
  // An old v1.26 submission is routed exactly once, without publishing it.
  state=await write('save',undefined,host.cookie,{...draft,number:'002',title:'Legacy pending'});const legacy=state.savedId;
  const object=await app.env.RADIO_AUDIO.get('cms/state.json'),manifest=await object.json();manifest.episodes.find(r=>r.id===legacy).submission={at:new Date().toISOString(),by:host.email};

@@ -74,7 +74,7 @@ async function playEpisode(request, env, origin, requestedId = null) {
       const published = data.episodes.find(row => row.id === requestedId)?.published;
       if (!published) return response(404);
       storageKey = published.audioKey;
-    } else if (data.episodes.some(row => row.draft.channel === 'blackstone' && (row.wasPublished || row.published))) {
+    } else if ((data.managedChannels || []).includes('blackstone') || data.episodes.some(row => row.draft.channel === 'blackstone' && (row.wasPublished || row.published))) {
       return response(404);
     }
   } catch { return response(503); }

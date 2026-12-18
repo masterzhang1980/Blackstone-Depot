@@ -1,15 +1,15 @@
 {
-  "version": "v1.26",
+  "version": "v1.28",
   "announce": false,
-  "publishedAt": "2026-12-18",
+  "publishedAt": "2026-12-19",
   "notes": {
     "zh": [
-      "发布电台已接通真实频道上传入口。",
-      "已授权的频道主持使用当前账号即可上传节目并提交审核，无需另设后台密码。"
+      "各频道仅展示正式节目，清理旧分期草案和草稿后释放期号。",
+      "暗地可在个人中心管理已有电台节目，编辑或输入完整标题后删除。"
     ],
     "en": [
-      "Publish Radio now opens real channel uploads.",
-      "Authorized channel hosts can upload and submit episodes for review using their existing member session."
+      "Channels display published episodes only; removing old drafts releases their episode numbers.",
+      "The designated radio manager can edit episodes or delete them after confirming the full title."
     ]
   }
 }

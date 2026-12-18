@@ -26,10 +26,10 @@ try{
  const login=await call('/api/auth/login',{email:owner,password});assert.equal(login.status,200);admin=cookieOf(login);
  host=await register('host@example.invalid');
  const ordinary=await register('listener@example.invalid'),sameOwnerEmail=await register(owner);
- app.env.EPISODE_REVIEWER_LISTENER_ID=sameOwnerEmail.id;
  await check(call('/api/listener/publishing',undefined),401);
  await check(call('/api/listener/publishing',undefined,ordinary.cookie),403);
  await check(call('/api/admin/session',undefined,sameOwnerEmail.cookie),403);
+ app.env.EPISODE_REVIEWER_LISTENER_ID=sameOwnerEmail.id;
  await grant();
  const permission=await check(call('/api/listener/publishing',undefined,host.cookie));assert.deepEqual(permission,{canUpload:true,channels:['jazz']});
  const session=await check(call('/api/admin/session',undefined,host.cookie));assert.equal(session.memberSession,true);assert.equal(session.canPublishEpisodes,false);
