@@ -58,7 +58,9 @@ def run_node(source):
     return subprocess.check_output([node, '--input-type=module', '-e', source], text=True)
 
 # Read only the designated account. Credentials remain inside the private env file.
-setup = 'process.loadEnvFile("/etc/blackstone/service.env");'
+# Load private configuration first, then create/read blobs as the service account.
+# Root-owned 0600 migration blobs cannot be read by the running application.
+setup = 'process.loadEnvFile("/etc/blackstone/service.env");process.setgroups([]);process.setgid("blackstone");process.setuid("blackstone");'
 setup += 'const {createApplication}=await import(' + json.dumps(str(target / 'server/vps-server.mjs')) + ');'
 setup += 'const app=createApplication({publicRoot:' + json.dumps(str(target / '.pages-dist')) + ',storageRoot:process.env.STORAGE_ROOT,origin:process.env.PUBLIC_ORIGIN,ownerEmails:process.env.ADMIN_EMAILS,sessionSecret:process.env.RADIO_SESSION_SECRET,episodeReviewerId:' + json.dumps(reviewer_id) + ',listenerMailer:{enabled:false},mysql:{host:process.env.MYSQL_HOST,port:process.env.MYSQL_PORT,user:process.env.MYSQL_USER,password:process.env.MYSQL_PASSWORD,database:process.env.MYSQL_DATABASE}});'
 preflight = setup + 'try{const user=await app.env.listenerForAdministration(' + json.dumps(reviewer_id) + ');if(!user||user.display_name!=="暗地")throw Error("Reviewer identity mismatch");console.log("Reviewer identity verified");}finally{await app.db.close();}'
@@ -102,6 +104,8 @@ try:
         assert error.code == 401
     migrate = setup + 'const {readState}=await import(' + json.dumps(str(target / 'server/content.js')) + ');const {routePendingEpisodeReviews}=await import(' + json.dumps(str(target / 'server/episode-reviews.mjs')) + ');try{const before=await readState(app.env);const published=JSON.stringify(before.data.episodes.map(r=>[r.id,r.published]));const result=await routePendingEpisodeReviews(app);const after=await readState(app.env);if(published!==JSON.stringify(after.data.episodes.map(r=>[r.id,r.published])))throw Error("Published programmes changed");const pending=after.data.episodes.filter(r=>r.submission?.reviewerId===app.env.EPISODE_REVIEWER_LISTENER_ID);for(const row of pending){const receipt=await app.db.prepare("SELECT account_id FROM message_receipts WHERE message_id=? AND account_id=?").get(row.submission.id,app.env.EPISODE_REVIEWER_LISTENER_ID);if(!receipt)throw Error("Missing reviewer receipt");}console.log(JSON.stringify({...result,pendingReviews:pending.length,publishedUnchanged:true}));}finally{await app.db.close();}'
     migration = json.loads(run_node(migrate))
+    content = json.load(urllib.request.urlopen('https://blkstone.net/api/content', timeout=10))
+    assert isinstance(content.get('episodes'), list), 'Public content unavailable after migration'
 except Exception:
     if activated:
         os.symlink(base, link)
@@ -111,7 +115,7 @@ except Exception:
     subprocess.run(['systemctl', 'restart', 'blackstone-radio'], check=True)
     raise
 record = {'version':'v1.27','commit':commit,'release':str(target),'rollback':str(base),
-          'health':True,'runtimeHashes':{dest(source):digest(new[source]) for source in files},
+          'health':True,'publicContent':True,'migrationAsServiceUser':True,'runtimeHashes':{dest(source):digest(new[source]) for source in files},
           'reviewerBoundById':True,'anonymousConfirmationStatus':401,'migration':migration,
           'homepageCoverChanged':False,'androidPackageChanged':False,'realProgrammeConfirmed':False}
 (target / 'inbox-review-deployment.json').write_text(json.dumps(record, indent=2) + '\n')
