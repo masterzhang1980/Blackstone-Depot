@@ -25,7 +25,7 @@ try{
  assert.deepEqual((await expect(call('/api/admin/session',undefined,mod))).boards,['jazz']);
  await expect(call('/api/admin/community?entity=listeners',undefined,mod),403);
  await expect(call('/api/admin/community?entity=content&board=blackstone',undefined,mod));
- await expect(call('/api/admin/content',undefined,alice.cookie),401);
+ await expect(call('/api/admin/content',undefined,alice.cookie),403);
  await expect(call('/api/admin/asset/123.jpg',undefined,mod),403);
  await expect(adminPost({entity:'words',action:'save',term:'secret',mode:'reject',enabled:true},mod),403);
  await expect(adminPost({entity:'words',action:'save',term:'secret',mode:'reject',enabled:true},admin));

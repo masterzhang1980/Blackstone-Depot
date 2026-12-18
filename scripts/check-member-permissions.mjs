@@ -24,6 +24,7 @@ const edit=(p,user,text,title='标题已修改')=>call('/api/community',{action:
 try{
  admin=await credential(owner,new URL(await app.auth.issueInvite(owner)).hash.slice(7));
  alice=await register('alice@example.com');bob=await register('bob@example.com');
+ const reviewer=await register(owner);app.env.EPISODE_REVIEWER_LISTENER_ID=reviewer.id;
  await expect(call('/api/listener/register',{email:' ALICE@EXAMPLE.COM ',password,consent:true}),409);
  const granted=await save({email:alice.email,displayName:'旧名称',listenerId:alice.id,role:'channel_host',status:'active',channels:['jazz'],boards:['collection']});
  hostId=granted.savedId;
@@ -53,7 +54,9 @@ try{
  hs=await expect(call('/api/admin/content',{kind:'episodes',action:'submit',id:episodeId,revision:hs.revision},host));
  assert(hs.episodes[0].submission);assert.equal((await expect(call('/api/content'))).episodes.length,0);
  cms=await expect(call('/api/admin/content',undefined,admin));
- cms=await expect(call('/api/admin/content',{kind:'episodes',action:'publish',id:episodeId,revision:cms.revision},admin));
+ await expect(call('/api/admin/content',{kind:'episodes',action:'publish',id:episodeId,revision:cms.revision},admin),409);
+ await expect(call('/api/inbox/confirm-episode',{id:hs.episodes[0].submission.id},reviewer.cookie));
+ cms=await expect(call('/api/admin/content',undefined,admin));
  assert.equal((await expect(call('/api/content'))).episodes.length,1);
  const post=await expect(call('/api/community',{action:'post',board:'collection',title:'自己的帖子',text:'原文'},bob.cookie),201);
  const reply=await expect(call('/api/community',{action:'reply',parentId:post.id,text:'自己的回复'},alice.cookie),201);

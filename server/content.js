@@ -110,7 +110,7 @@ async function bodyJSON(request) {
 }
 export async function mutate(request, env, actor) {
   const body = await bodyJSON(request);
-  if (!['episodes', 'products', 'users'].includes(body.kind) || !['save', 'submit', 'publish', 'unpublish'].includes(body.action)) fail('不支持的操作。');
+  if (!['episodes', 'products', 'users'].includes(body.kind) || !['save', 'submit', 'approve', 'publish', 'unpublish'].includes(body.action)) fail('不支持的操作。');
   requirePermission(actor, body.kind);
   const { data, etag } = await readState(env);
   if ((body.revision || null) !== etag) fail('内容已被其他管理员修改。请刷新后重新编辑，当前输入尚未清除。', 409);
@@ -119,9 +119,18 @@ export async function mutate(request, env, actor) {
   if (body.id && !record) fail('记录不存在。', 404);
   if (body.kind === 'episodes') {
     requireChannel(actor, record?.draft.channel || body.data?.channel);
-    if (actor.role === 'channel_host' && ['publish', 'unpublish'].includes(body.action)) fail('频道主持提交节目后，由管理员审核发布。', 403);
+    if (actor.role === 'channel_host' && ['approve', 'publish', 'unpublish'].includes(body.action)) fail('频道主持提交节目后，由暗地在站内信确认发布。', 403);
   }
   if (body.action === 'submit' && body.kind !== 'episodes') fail('仅节目可以提交审核。');
+  const reviewing = body.action === 'approve';
+  if (reviewing) {
+    if (body.kind !== 'episodes' || actor.role !== 'administrator' || !actor.reviewListenerId || actor.reviewListenerId !== record?.submission?.reviewerId || actor.reviewListenerId !== env.EPISODE_REVIEWER_LISTENER_ID) fail('请由暗地在自己的站内信中确认。', 403);
+    if (!record?.submission || body.submissionId !== (record.submission.id || record.submission.at)) fail('这封审核来信已失效，请刷新站内信。', 409);
+  }
+  if (body.action === 'publish' && record?.submission) fail('请在站内信中确认这期节目的审核。', 409);
+  if (body.action === 'submit' && record?.submission?.reviewerId) fail('节目已送审，请等待站内信通知。', 409);
+  const submission = record?.submission;
+  let reviewNotice;
   const notify = body.notifyListeners === true;
   if (notify) {
     requirePermission(actor, 'messages');
@@ -159,10 +168,10 @@ export async function mutate(request, env, actor) {
     }
     if (!record) { if (rows.length >= 1000) fail('已达到当前内容容量，请联系维护人员。'); record = { id: crypto.randomUUID(), published: null, createdAt: now }; rows.push(record); }
     if (body.kind === 'users') Object.assign(record, draft);
-    else { record.draft = draft; delete record.submission; }
+    else { record.draft = draft; delete record.submission; delete record.review; }
   }
   if (body.kind === 'users' && body.action !== 'save') fail('用户权限通过保存生效。');
-  if (body.action === 'publish' || body.action === 'submit') {
+  if (['publish', 'submit', 'approve'].includes(body.action)) {
     const draft = validate(body.kind, record.draft, env);
     if (!draft.rightsConfirmed || !draft.description) fail('发布前请补充介绍，并确认内容使用权。');
     if (body.kind === 'episodes' && !draft.coverKey) fail('发布前请上传节目封面。');
@@ -175,12 +184,23 @@ export async function mutate(request, env, actor) {
       }
     }
     if (body.kind === 'products' && !draft.fulfillment) fail('发布前请填写配送或数字内容交付说明。');
-    if (body.action === 'submit') record.submission = { at: now, by: actor.email };
+    if (body.action === 'submit') {
+      const reviewerId = env.EPISODE_REVIEWER_LISTENER_ID;
+      if (!reviewerId || !await env.listenerForAdministration?.(reviewerId)) fail('暗地的站内信审核账号尚未配置，请联系管理员。', 503);
+      const member = (data.users || []).find(user => user.email === actor.email);
+      record.submission = { id: crypto.randomUUID(), at: now, by: actor.email, listenerId: member?.listenerId || '', reviewerId };
+      reviewNotice = { submission: record.submission, action: 'submit' };
+    }
     else {
       record.published = { ...draft, publishedAt: now };
       record.wasPublished = true;
       delete record.submission;
     }
+  }
+  if (reviewing) {
+    record.review = { action: body.action, at: now, by: actor.email, reviewerId: submission.reviewerId, submissionId: submission.id || submission.at };
+    reviewNotice = { submission: { ...submission, listenerId: submission.listenerId || (data.users || []).find(user => user.email === submission.by)?.listenerId || '' }, action: body.action };
+    delete record.submission;
   }
   if (body.action === 'unpublish') record.published = null;
   record.updatedAt = now;
@@ -194,6 +214,7 @@ export async function mutate(request, env, actor) {
     onlyIf: etag ? { etagMatches: etag } : { etagDoesNotMatch: '*' },
     httpMetadata: { contentType: 'application/json' },
     ...(notify ? {episodeNotice: {id: record.id, episode: record.published, sender: actor.email}} : {}),
+    ...(reviewNotice && bucket(env).supportsEpisodeReview ? {episodeReview: { ...reviewNotice, episode: record.draft, sender: actor.email }} : {}),
   });
   if (!stored) fail('保存冲突，请刷新后重试，当前输入尚未清除。', 409);
   return json({ ...visibleState(data, actor), revision: stored.etag, savedId: record.id });

@@ -92,6 +92,7 @@
  let communityLoading=false,communityError='',communityPage=0,communityMore=false,communitySequence=0,communityWriting=false;
  let boardModerators={},minePosts=[],mineLoading=false,mineError='',minePage=0,mineMore=false;
  let inboxLoading=false,inboxError='',inboxPage=0,inboxMore=false,inboxUnread=0,inboxSequence=0,lastInboxCheck=0;
+ let episodeConfirmationBusy=false;
  const socialError=error=>({LOGIN_REQUIRED:'请先登录。',ACCOUNT_BANNED:'账号已被封禁，请联系管理员。',ACCOUNT_MUTED:'账号目前被禁言，暂时不能发布或互动。'})[error.message]||error.message;
  async function loadCommunity(more=false){
   if(!serverCommunity)return;
@@ -329,10 +330,17 @@
  function messages(){
   if(serverCommunity&&!state.user)return pageShell('BLACKSTONE / 消息','站内信','', '<p class="hint">登录后查看管理员来信。</p><a class="line-button" href="#account">登录 / 注册</a>');
   const selected=notices.find(item=>item.id===state.selectedMessage);let content;
-  if(selected)content='<button type="button" class="quiet-button" data-action="message-back">← 全部消息</button><article class="message-detail"><h2>'+escape(selected.title)+'</h2><small>'+escape(selected.date||'')+'</small><p>'+escape(selected.body)+'</p></article>';
+  if(selected)content='<button type="button" class="quiet-button" data-action="message-back">← 全部消息</button><article class="message-detail"><h2>'+escape(selected.title)+'</h2><small>'+escape(selected.date||'')+'</small><p>'+escape(selected.body)+'</p>'+(selected.episodeReview?.status==='pending'?'<button type="button" class="primary-button" data-action="episode-confirm" data-id="'+escape(selected.id)+'" '+(episodeConfirmationBusy?'disabled':'')+'>'+(episodeConfirmationBusy?'正在确认…':'确认发布')+'</button>':selected.episodeReview?.status==='confirmed'?'<p class="notice">已确认，节目已发布。</p>':'')+'</article>';
   else if(notices.length)content='<div class="message-list">'+notices.map(item=>'<button type="button" class="message-row" data-action="message-open" data-id="'+escape(item.id)+'"><span><strong>'+escape(item.title)+'</strong><small>'+escape(item.date||'')+'</small></span>'+(readMessages().includes(item.id)?'':'<i aria-label="未读"></i>')+'</button>').join('')+'</div>';
   else content='<div class="messages-empty">'+accountIcon('chat-circle-dots')+'<h2>暂时没有新消息</h2><p>节目更新、黑石的来信，会出现在这里。</p></div>';
   return pageShell('BLACKSTONE / 消息','消息','',content+(serverCommunity?`${inboxLoading?'<p class="hint">正在读取消息…</p>':''}${inboxError?`<p class="notice">${escape(inboxError)}</p>`:''}<button type="button" class="quiet-button" data-action="inbox-refresh">刷新消息</button>${inboxMore?'<button type="button" class="line-button" data-action="inbox-more">更多消息</button>':''}`:(!messageFeed.connected?'<p class="hint message-service-note">站内消息后台待接入。</p>':'')));
+ }
+ async function confirmEpisode(id){
+  if(episodeConfirmationBusy||!state.user)return;
+  const owner=state.user.id;episodeConfirmationBusy=true;render();
+  try{await listenerApi('/api/inbox/confirm-episode','POST',{id});if(state.user?.id!==owner)return;await loadInbox();announce('已确认，节目已发布。');}
+  catch(error){if(state.user?.id===owner)announce(socialError(error));}
+  finally{episodeConfirmationBusy=false;if(state.user?.id===owner&&state.page==='messages')render();}
  }
  function leaveFocusFullscreen(){
   if((document.fullscreenElement||document.webkitFullscreenElement)!==root)return;
@@ -592,7 +600,7 @@
   if(publisherAccount!==state.user.id||publisherLoading)return pageShell('PUBLISH / 发布电台','准备上传节目。','正在核对你的频道授权…','<p role="status">请稍候。</p>');
   if(!publisherAccess?.canUpload)return pageShell('PUBLISH / 发布电台','上传权限尚未开通。',publisherError||'当前账号尚未获得频道上传权限，请联系管理员授权。','<p class="hint">授权后使用当前账号登录，即可上传整期 MP3。</p><a class="line-button" href="#account">返回个人中心</a><button class="quiet-button" type="button" data-action="publisher-retry">重新核对权限</button>');
   const links=publisherAccess.channels.map(id=>{const c=catalog.channels.find(c=>c.id===id);return c?'<a class="primary-button" href="'+(native?'https://blkstone.net/#publish':'/admin/?new=episode&channel='+encodeURIComponent(id))+'">上传到'+escape(c.name)+' ↗</a>':'';}).join('');
-  return pageShell('PUBLISH / 发布电台','把这一期，上传好。',native?'请在网页打开上传入口，登录同一个已授权账号。':'频道授权已核对，使用当前账号即可上传，无需另外设置后台密码。','<div class="button-row">'+links+'</div><p class="hint">整期音频支持 MP3，最大 90MB。上传后可保存服务器草稿、添加封面并提交审核；审核通过后公开。</p><p class="hint">以前保存的本机文字草稿仍可在「我的发布 → 电台帖」查看。</p>');
+  return pageShell('PUBLISH / 发布电台','把这一期，上传好。',native?'请在网页打开上传入口，登录同一个已授权账号。':'频道授权已核对，使用当前账号即可上传，无需另外设置后台密码。','<div class="button-row">'+links+'</div><p class="hint">整期音频支持 MP3，最大 90MB。上传并保存后，通过站内信送审；管理员确认通过后公开，结果会发到你的站内信。</p><p class="hint">以前保存的本机文字草稿仍可在「我的发布 → 电台帖」查看。</p>');
  }
  if(state.result)return pageShell('DRAFT / 资料预览','这一期，已整理好。',miniPreview?'节目审核资料已保存为本机草稿，尚未送审或发布。':'音频未上传，节目尚未发布。',`<div class="result-panel"><span class="creator-account">@${escape(state.result.creator===state.user?.id?listenerName():state.result.creator)}</span><h2>${verbatim(state.result.title)}</h2><p>${verbatim(state.result.description)}</p><p class="hint">${escape(catalog.channels.find(c=>c.id===state.result.channel)?.name)} / ${verbatim(state.result.fileName)}</p>${englishEditor(state.result)}<span class="tag">本机草稿</span><p class="hint">本机只保存节目文字资料；音频不会存入草稿。正式上传与送审请使用管理员已授权的频道管理入口。</p><div class="button-row"><button type="button" class="primary-button" data-action="edit-draft">继续编辑</button><a href="#radio?channel=${state.result.channel}" class="line-button">查看频道 ↗</a></div></div>`);
 
@@ -849,6 +857,7 @@
   switch(target.dataset.action){
    case 'community-refresh':loadCommunity();break;
    case 'community-more':if(!communityLoading)loadCommunity(true);break;
+   case 'episode-confirm':confirmEpisode(target.dataset.id);break;
    case 'inbox-refresh':loadInbox();break;
    case 'inbox-more':loadInbox(true);break;
    case 'mine-more':loadMine(true);break;

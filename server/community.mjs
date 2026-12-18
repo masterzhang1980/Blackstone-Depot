@@ -2,6 +2,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { CHANNELS, BOARDS, moderatorBoards, owners, publicAssignments, json, readState } from './content.js';
 import { eraseCommunityData } from './listener-auth.mjs';
 import { assertAccountAllowed } from './community-schema.mjs';
+import { inboxReviewActions } from './episode-reviews.mjs';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const clean = (value, max, required = false) => {
@@ -179,7 +180,8 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     const unread = await db.prepare('SELECT COUNT(*) AS n FROM message_receipts WHERE account_id=? AND read_at=0').get(user.id);
     const rows = await db.prepare('SELECT m.id,m.title,m.body,m.created_at,r.read_at FROM station_messages m JOIN message_receipts r ON r.message_id=m.id WHERE r.account_id=?'+(id?' AND m.id=?':'')+` ORDER BY m.created_at DESC,m.id DESC LIMIT 31 OFFSET ${id?0:page*30}`).all(user.id,...(id?[id]:[]));
     if (id && !rows.length) fail('消息不存在。',404);
-    return json({messages:rows.slice(0,30).map(r=>({id:r.id,title:r.title,body:r.body,createdAt:Number(r.created_at),read:!!r.read_at})),unreadCount:Number(unread.n),hasMore:rows.length>30,page});
+    const reviews = await inboxReviewActions(env, user.id);
+    return json({messages:rows.slice(0,30).map(r=>({id:r.id,title:r.title,body:r.body,createdAt:Number(r.created_at),read:!!r.read_at,...(reviews.has(r.id)?{episodeReview:reviews.get(r.id)}:{})})),unreadCount:Number(unread.n),hasMore:rows.length>30,page});
   }
   async function adminGet(actor,url) {
     const entity = url.searchParams.get('entity') || 'content', page = pageOf(url), offset = page*30, query = clean(url.searchParams.get('q')||'',100);

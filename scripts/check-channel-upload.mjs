@@ -26,6 +26,7 @@ try{
  const login=await call('/api/auth/login',{email:owner,password});assert.equal(login.status,200);admin=cookieOf(login);
  host=await register('host@example.invalid');
  const ordinary=await register('listener@example.invalid'),sameOwnerEmail=await register(owner);
+ app.env.EPISODE_REVIEWER_LISTENER_ID=sameOwnerEmail.id;
  await check(call('/api/listener/publishing',undefined),401);
  await check(call('/api/listener/publishing',undefined,ordinary.cookie),403);
  await check(call('/api/admin/session',undefined,sameOwnerEmail.cookie),403);
@@ -56,7 +57,7 @@ try{
 
  if(process.env.BLACKSTONE_UPLOAD_UI==='1'){
   const {chromium}=createRequire(import.meta.url)(process.env.BLACKSTONE_PLAYWRIGHT_MODULE||'playwright');
-  browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+  browser=await chromium.launch({headless:true,timeout:30000,executablePath:process.env.BLACKSTONE_CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
   for(const width of [320,390,1440]){
    const context=await browser.newContext({viewport:{width,height:1100},serviceWorkers:'block'}),errors=[];
    await context.route('**/*',async route=>{
@@ -87,7 +88,7 @@ try{
    await page.waitForFunction(()=>!document.querySelector('#editor').open);
    const current=await check(call('/api/admin/content',undefined,host.cookie));const episode=current.episodes.find(row=>row.draft.title==='浏览器上传 '+width);assert(episode?.draft.audioKey);
    await page.locator('[data-submit="'+episode.id+'"]').click();
-   await page.getByText('节目已提交，等待管理员审核发布。',{exact:true}).waitFor();
+   await page.getByText('节目已送审，审核结果将通过站内信通知。',{exact:true}).waitFor();
    const submitted=await check(call('/api/admin/content',undefined,host.cookie));assert(submitted.episodes.find(row=>row.id===episode.id).submission);
    assert.equal((await check(call('/api/content'))).episodes.length,0);assert.deepEqual(errors,[]);
    const directory=process.env.BLACKSTONE_UPLOAD_UI_OUTPUT;if(directory){fs.mkdirSync(directory,{recursive:true});await page.screenshot({path:path.join(directory,'upload-'+width+'.png'),fullPage:true});}

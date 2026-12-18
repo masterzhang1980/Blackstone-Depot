@@ -14,11 +14,13 @@ import { announceRelease } from './station-notices.mjs';
 import { onRequest } from '../functions/_middleware.js';
 import { json, securityHeaders, readState, permissionsFor, hostChannels, CHANNELS } from './content.js';
 import { assertAccountAllowed } from './community-schema.mjs';
+import { createEpisodeReviews } from './episode-reviews.mjs';
 
-export function createApplication({ publicRoot, storageRoot, origin, ownerEmails, sessionSecret, mysql, rssEmail, listenerMailer = createListenerEmail({ origin }) }) {
+export function createApplication({ publicRoot, storageRoot, origin, ownerEmails, sessionSecret, mysql, rssEmail, episodeReviewerId = process.env.EPISODE_REVIEWER_LISTENER_ID, listenerMailer = createListenerEmail({ origin }) }) {
   if (new URL(origin).origin !== origin || !origin.startsWith('https://') || !ownerEmails || sessionSecret?.length < 32) throw new Error('Missing production configuration');
   const base = fs.realpathSync(publicRoot), { db, bucket } = openStorage(storageRoot, mysql);
   const env = { PODCAST_OWNER_EMAIL: rssEmail, RADIO_AUDIO: bucket, ADMIN_EMAILS: ownerEmails, RADIO_SESSION_SECRET: sessionSecret, AUTH_MODE: 'password', STORE_CHECKOUT_HOSTS: process.env.STORE_CHECKOUT_HOSTS || 'buy.stripe.com' };
+  env.EPISODE_REVIEWER_LISTENER_ID = episodeReviewerId;
   env.listenerForAdministration = async (id, { allowBanned = false } = {}) => {
     const account = await db.prepare('SELECT id,email,display_name FROM listener_accounts WHERE id=?').get(id);
     if (account && !allowBanned) await assertAccountAllowed(db, id);
@@ -37,6 +39,7 @@ export function createApplication({ publicRoot, storageRoot, origin, ownerEmails
       for(const user of linked)for(const table of ['sessions','invitations','credentials'])await db.prepare('DELETE FROM '+table+' WHERE email=?').run(user.email);
     } });
   const community = createCommunity({ db, env, origin, auth, listeners });
+  const episodeReviews = createEpisodeReviews({ db, env, listeners, origin });
   const nativePlayback = createNativePlayback({ env, origin });
   const appDownloads = createAppDownloads(base);
   const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
@@ -64,6 +67,7 @@ export function createApplication({ publicRoot, storageRoot, origin, ownerEmails
       } catch (error) { return json({ error: error.status ? error.message : '暂时无法核对上传权限，请重试。' }, error.status || 503); }
     }
     const download = appDownloads(request); if (download) return download;
+    const reviewResponse = await episodeReviews.handle(request); if (reviewResponse) return reviewResponse;
     const communityResponse = await community.handle(request, ip); if (communityResponse) return communityResponse;
     const listenerResponse = await listeners.handle(request, ip); if (listenerResponse) return listenerResponse;
     const nativeResponse = await nativePlayback(request, ip); if (nativeResponse) return nativeResponse;
