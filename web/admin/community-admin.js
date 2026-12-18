@@ -1,10 +1,12 @@
 (() => {
   "use strict";
   const boards = { blackstone: "黑石精选", jazz: "爵士", hiphop: "电子嘻哈", retro: "复古流行", instrumental: "纯音乐", collection: "唱片收藏与交流", news: "黑石新闻", originals: "原创发布", events: "演出信息" };
-  const labels = { listeners: "注册听众", community: "文章与回复", reports: "举报处理", words: "敏感词限制", messages: "站内信", moderation: "社区操作记录" };
+  const channels = Object.fromEntries(Object.entries(boards).slice(0,5));
+  const labels = { listeners: "会员管理", community: "文章与回复", reports: "举报处理", words: "敏感词限制", messages: "站内信", moderation: "社区操作记录" };
   const entities = { listeners: "listeners", community: "content", reports: "reports", words: "words", messages: "messages", moderation: "audit" };
   const states = { published: "已发布", pending: "待审核", hidden: "已下架", deleted: "已删除" };
-  window.BlackstoneAdminCommunity = { create({ api, session, workspace, notice, esc, date }) {
+  window.BlackstoneAdminCommunity = { create({ api, session, workspace, notice, esc, date, onAccessSaved, onInvite }) {
+    let accessRevision = null;
     let current = "", page = 0, q = "", board = "", status = "all", items = [], hasMore = false, sequence = 0, busy = false, formContext = null;
     const allowed = session.role === "administrator" ? Object.keys(boards) : session.boards || [];
     const field = (label, name, value = "", extra = "") => `<label class="field">${label}<input class="form-control" name="${name}" value="${esc(value)}" ${extra}></label>`;
@@ -13,7 +15,7 @@
     const action = (name, text, id = "", extra = "") => `<button type="button" class="btn" data-community-action="${name}" data-id="${esc(id)}" ${extra}>${text}</button>`;
     const active = (until) => Number(until) === -1 || Number(until) > Date.now();
     function row(item) {
-      if (current === "listeners") return `<article class="content-row"><div><h3>${esc(item.display_name)}</h3><small>${esc(item.email)} · ${item.verified_at ? "邮箱已验证" : "邮箱未验证"} · ${esc(date(item.created_at))}</small><p>${active(item.banned_until) ? '<span class="status-pill draft">已封禁</span>' : ""}${active(item.muted_until) ? '<span class="status-pill draft">已禁言</span>' : ""}${!active(item.banned_until) && !active(item.muted_until) ? '<span class="status-pill">正常</span>' : ""}</p><p class="muted">${esc(item.reason || "")}</p></div><div class="row-actions">${action("restrict", "封禁 / 禁言", item.id)}${action("personal", "个人站内信", item.id)}</div></article>`;
+      if (current === "listeners") return `<article class="content-row"><div><h3>${esc(item.display_name)}</h3><small>${esc(item.email)} · ${item.verified_at ? "邮箱已验证" : "邮箱未验证"} · ${esc(date(item.created_at))}</small><p>${active(item.banned_until) ? '<span class="status-pill draft">已封禁</span>' : ""}${active(item.muted_until) ? '<span class="status-pill draft">已禁言</span>' : ""}${!active(item.banned_until) && !active(item.muted_until) ? '<span class="status-pill">正常</span>' : ""}</p><p class="muted">${esc(item.reason || "")}</p><p class="muted">${esc(item.accessOwner?"站点所有者":item.access?.status==="active"?[...(item.access.channels||[]).map(id=>"频道主持："+channels[id]),...(item.access.boards||[]).map(id=>"版块管理："+boards[id])].join("；")||"后台角色："+item.access.role:"普通会员")}</p></div><div class="row-actions">${item.accessOwner || item.email===session.email ? '<span class="muted">站点所有者 / 当前管理员</span>' : `${action("access", "频道 / 版块授权", item.id)}${action("restrict", "封禁 / 禁言", item.id)}${!["administrator","editor","store_manager"].includes(item.access?.role)?action("delete-account", "删除账号", item.id):""}`}${action("personal", "个人站内信", item.id)}${session.authMode==="password"&&item.access?.status==="active"?action("invite", "密码设置链接", item.id):""}</div></article>`;
       if (current === "community") return `<article class="content-row"><div><span class="status-pill ${item.status === "published" ? "" : "draft"}">${states[item.status]}</span><small>${esc(boards[item.channel])} · ${item.kind === "reply" ? "回复" : "主帖"} · ${esc(item.authorName)} · ${esc(date(item.createdAt))}</small><h3>${esc(item.title || "回复内容")}</h3><p class="moderation-body">${esc(item.text)}</p>${item.images?.length ? `<div class="moderation-images">${item.images.map((src) => `<img src="${esc(src)}" alt="文章配图" loading="lazy">`).join("")}</div>` : ""}${item.event ? `<p class="muted">${esc(item.event.when)} · ${esc(item.event.venue)} · ${esc(item.event.lineup)}</p>` : ""}${item.reason ? `<p class="warning">处理原因：${esc(item.reason)}</p>` : ""}</div><div class="row-actions">${item.canManage === false ? '<span class="muted">仅查看 · 未获此板块管理权限</span>' : `${action("edit", "编辑", item.id)}${item.canManage!==false&&item.status === "published" ? action("hide", "下架", item.id) : action("approve", "审核通过 / 恢复", item.id)}${item.canManage!==false&&item.kind === "post" ? action("move", "移动板块", item.id) + action("pin", item.pinnedAt ? "取消置顶" : "置顶", item.id) : ""}${item.status !== "deleted" ? action("delete", "删除", item.id) : ""}`}</div></article>`;
       if (current === "reports") return `<article class="content-row"><div><span class="status-pill">${item.status === "open" ? "待处理" : "已处理"}</span><h3>${esc(item.title || "回复举报")}</h3><small>${esc(boards[item.board])} · ${esc(date(item.created_at))}</small><p class="moderation-body">${esc(item.body)}</p><p class="warning">举报原因：${esc(item.reason)}</p></div><div class="row-actions">${action("find-content", "管理被举报内容", item.content_id)}${item.status === "open" ? action("resolve", "标记已处理", item.id) : ""}</div></article>`;
       if (current === "words") return `<article class="content-row"><div><h3>${esc(item.term)}</h3><small>${item.action === "reject" ? "阻止发布" : "转入待审核"} · ${item.enabled ? "启用" : "停用"}</small></div><div class="row-actions">${action("word", "编辑规则", item.id)}</div></article>`;
@@ -34,6 +36,7 @@
         const result = await api("community?" + new URLSearchParams({ entity: entities[view], page, q, board, status }));
         if (mine !== sequence) return;
         items = result.items;
+        if (view==="listeners") accessRevision=result.accessRevision;
         hasMore = result.hasMore;
         document.querySelector("#community-result").innerHTML = (result.total !== void 0 ? `<p class="muted">共 ${result.total} 位注册听众</p>` : "") + `<div class="content-list">${items.length ? items.map(row).join("") : '<p class="empty">暂无匹配记录。</p>'}</div><div class="community-pagination">${action("prev", "上一页", "", page === 0 ? "disabled" : "")}<span>第 ${page + 1} 页</span>${action("next", "下一页", "", hasMore ? "" : "disabled")}</div>`;
       } catch (error) {
@@ -52,7 +55,20 @@
       document.body.append(dialog);
       formContext = { type, item, id: crypto.randomUUID() };
       let fields = "", title = "";
-      if (type === "restrict") {
+      if (type === "access") {
+        if (item.accessOwner || item.email===session.email || ["administrator","editor","store_manager"].includes(item.access?.role)) { notice("此账号请在“后台人员”中管理，避免覆盖现有权限。"); dialog.remove(); return; }
+        title="频道 / 版块授权："+item.display_name;
+        const checked=(group,id)=>item.access?.status==="active"&&(item.access[group]||[]).includes(id)?"checked":"";
+        fields=field("会员邮箱","email",item.email,'readonly')+
+          '<fieldset><legend>频道主持（可多选）</legend><div class="board-choices">'+Object.entries(channels).map(([id,name])=>`<label><input type="checkbox" name="channels" value="${id}" ${checked("channels",id)}> ${esc(name)}</label>`).join("")+'</div><p class="muted">可上传、编辑并提交所选频道节目，由管理员审核发布。用户名显示在频道主持人位置。</p></fieldset>'+
+          '<fieldset><legend>论坛版块管理（可多选）</legend><div class="board-choices">'+Object.entries(boards).map(([id,name])=>`<label><input type="checkbox" name="boards" value="${id}" ${checked("boards",id)}> ${esc(name)}</label>`).join("")+'</div><p class="muted">可管理所选版块的文章、回复和举报。用户名显示在对应版块管理员位置。</p></fieldset>'+
+          '<p class="warning">全部取消后保存，即撤销此会员的频道和版块管理权限。首次开通后，可使用“密码设置链接”让本人设置独立后台密码。</p>';
+        formContext.accessRevision=accessRevision;
+      } else if (type === "delete-account") {
+        title="删除账号："+item.display_name;
+        fields=`<p class="warning">将删除此会员账号、自己的留言和帖子、私人站内信及频道／版块授权。其他用户的回复保留，随已删除原帖停止展示。此操作不能直接撤销。</p><p>确认邮箱：${esc(item.email)}</p>`+field("输入完整邮箱确认","confirmEmail","",'type="email" required autocomplete="off"')+area("删除原因","reason","",500);
+        formContext.accessRevision=accessRevision;
+      } else if (type === "restrict") {
         title = "管理听众：" + item.display_name;
         const choices = { keep: "保持当前状态", 0: "解除限制", day: "限制 1 天", week: "限制 7 天", month: "限制 30 天", "-1": "永久限制" };
         fields = select("封禁登录", "banned", choices, "keep") + select("社区禁言", "muted", choices, "keep") + area("处理原因（解除全部限制时可留空）", "reason", item.reason || "", 500);
@@ -107,10 +123,15 @@
       if (event.target.id !== "community-edit-form") return;
       event.preventDefault();
       if (busy) return;
-      const { type, item, id } = formContext, values = Object.fromEntries(new FormData(event.target));
-      let input = { entity: "content", action: type, id: item.id, revision: Number(item.revision) };
+      const { type, item, id } = formContext, formData = new FormData(event.target), values = Object.fromEntries(formData);
+      let endpoint="community", input = { entity: "content", action: type, id: item.id, revision: Number(item.revision) };
+      if(type==="access") {
+        const channels=formData.getAll("channels"),boards=formData.getAll("boards");
+        endpoint="content";input={kind:"users",action:"save",id:item.access?.id,revision:formContext.accessRevision,data:{email:item.email,listenerId:item.id,displayName:item.display_name,notes:item.access?.notes||"",role:channels.length?"channel_host":boards.length?"moderator":"listener",status:channels.length||boards.length?"active":"suspended",channels,boards}};
+      }
       const eventData = { when: values.when || "", venue: values.venue || "", lineup: values.lineup || "", ticket: values.ticket || "" };
-      if (type === "restrict") {
+      if (type === "delete-account") input={entity:"listeners",action:type,id:item.id,confirmEmail:values.confirmEmail,reason:values.reason,accessRevision:formContext.accessRevision};
+      else if (type === "restrict") {
         const until = (value, previous) => value === "keep" ? Number(previous || 0) : { day: 1, week: 7, month: 30 }[value] ? Date.now() + { day: 1, week: 7, month: 30 }[value] * 864e5 : Number(value);
         input = { ...input, entity: "listeners", bannedUntil: until(values.banned, item.banned_until), mutedUntil: until(values.muted, item.muted_until), reason: values.reason };
         for (const key of ["bannedUntil", "mutedUntil"]) if (input[key] > 0 && input[key] <= Date.now()) input[key] = 0;
@@ -133,7 +154,9 @@ ${values.text}
       const button = event.target.querySelector('[type="submit"]');
       button.disabled = true;
       try {
-        const result = await api("community", { method: "POST", body: JSON.stringify(input) });
+        const result = await api(endpoint, { method: "POST", body: JSON.stringify(input) });
+        if(type==="access") onAccessSaved?.(result);
+        if(type==="delete-account") onAccessSaved?.(await api("content"));
         document.querySelector("#community-editor").close();
         notice(result.recipientCount !== void 0 ? `站内信已发送，${result.recipientCount} 位收件人。` : "已保存。");
         await render(current, false);
@@ -148,6 +171,7 @@ ${values.text}
       const button = event.target.closest("[data-community-action]");
       if (!button || busy) return;
       const type = button.dataset.communityAction, item = items.find((row2) => row2.id === button.dataset.id) || {};
+      if (type === "invite") { await onInvite?.(item.access?.id); return; }
       if (type === "close") {
         document.querySelector("#community-editor")?.close();
         return;

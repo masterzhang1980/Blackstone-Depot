@@ -19,7 +19,7 @@ const accountSelection = 'SELECT a.*, e.verified_at, e.verification_required FRO
 
 // Called inside the same transaction as revoking all sessions and removing the
 // account. Keep other listeners' replies, but hide them with their removed thread.
-async function eraseCommunityData(db, id) {
+export async function eraseCommunityData(db, id) {
   const owned = 'SELECT id FROM community_content WHERE author_id=?';
   await db.prepare("UPDATE moderation_audit SET target='',detail='' WHERE target=? OR target IN (" + owned + ") OR target IN (SELECT id FROM station_messages WHERE recipient=?)").run(id,id,id);
   await db.prepare('DELETE FROM community_likes WHERE account_id=? OR post_id IN (' + owned + ')').run(id,id);
@@ -31,7 +31,7 @@ async function eraseCommunityData(db, id) {
 }
 
 // Listener credentials/sessions cannot authorize any administrator API.
-export function createListenerAuth(db, origin, listenerMailer = { enabled: false }, { codeSecret, avatarBucket } = {}) {
+export function createListenerAuth(db, origin, listenerMailer = { enabled: false }, { codeSecret, avatarBucket, onAccountDeleted } = {}) {
   if (new URL(origin).origin !== origin || !origin.startsWith('https://')) throw new Error('Invalid listener origin');
   const hasCodeSecret = typeof codeSecret === 'string' && codeSecret.trim().length >= 32;
   if (listenerMailer.enabled && !hasCodeSecret) throw new Error('Listener email codes require codeSecret of at least 32 characters');
@@ -355,6 +355,7 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
           if (replacement) await db.prepare('UPDATE listener_accounts SET salt=?,hash=? WHERE id=?').run(replacement.salt, replacement.hash, row.id);
           else {
             await eraseCommunityData(db, row.id);
+            await onAccountDeleted?.(current);
             if (/^[A-Za-z0-9_-]{16}$/.test(current.avatar)) {
               purgeAvatar = await avatarBucket?.detachAvatar?.(current.avatar);
             }

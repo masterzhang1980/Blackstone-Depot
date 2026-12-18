@@ -2,20 +2,33 @@ import { createRemoteJWKSet, jwtVerify } from './vendor/jose/dist/webapi/index.j
 
 export const CHANNELS = ['blackstone', 'jazz', 'hiphop', 'retro', 'instrumental'];
 export const BOARDS = [...CHANNELS, 'collection', 'news', 'originals', 'events'];
-export const moderatorBoards = user => user?.role === 'moderator' && Array.isArray(user.boards) ? [...new Set(user.boards.filter(board => BOARDS.includes(board)))] : [];
+export const moderatorBoards = user => ['moderator', 'channel_host'].includes(user?.role) && Array.isArray(user.boards) ? [...new Set(user.boards.filter(board => BOARDS.includes(board)))] : [];
+export const hostChannels = user => user?.role === 'channel_host' && Array.isArray(user.channels) ? [...new Set(user.channels.filter(channel => CHANNELS.includes(channel)))] : [];
 const stateKey = 'cms/state.json';
 export const ROLE_PERMISSIONS = {
   administrator: ['episodes', 'products', 'users', 'audit', 'community', 'listeners', 'messages', 'words'],
   editor: ['episodes'], store_manager: ['products'],
   listener: [], creator: [], moderator: ['community'],
+  channel_host: ['episodes', 'community'],
 };
+export const permissionsFor = actor => (ROLE_PERMISSIONS[actor.role] || []).filter(permission => permission !== 'community' || actor.role !== 'channel_host' || moderatorBoards(actor).length);
+export async function assertLinkedListener(env, user) {
+  if (!user.listenerId) return;
+  if (!env.listenerForAdministration) fail('会员身份核验服务尚未配置。', 503);
+  const listener = await env.listenerForAdministration(user.listenerId, { allowBanned: user.status !== 'active' || !(ROLE_PERMISSIONS[user.role] || []).length });
+  if (!listener || listener.email !== user.email) fail('关联会员已注销或身份不匹配。', 403);
+}
+function requireChannel(actor, channel) {
+  requirePermission(actor, 'episodes');
+  if (actor.role === 'channel_host' && !hostChannels(actor).includes(channel)) fail('不能管理未分配的频道。', 403);
+}
 export const owners = env => (env.ADMIN_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 export function visibleState(data, actor) {
-  const permissions = ROLE_PERMISSIONS[actor.role] || [];
-  return { ...data, episodes: permissions.includes('episodes') ? data.episodes : [], products: permissions.includes('products') ? data.products : [], users: permissions.includes('users') ? (data.users || []) : [], audit: permissions.includes('audit') ? (data.audit || []) : [] };
+  const permissions = permissionsFor(actor);
+  return { ...data, episodes: permissions.includes('episodes') ? data.episodes.filter(row => actor.role !== 'channel_host' || hostChannels(actor).includes(row.draft.channel)) : [], products: permissions.includes('products') ? data.products : [], users: permissions.includes('users') ? (data.users || []) : [], audit: permissions.includes('audit') ? (data.audit || []) : [] };
 }
 export function requirePermission(actor, kind) {
-  if (!(ROLE_PERMISSIONS[actor.role] || []).includes(kind)) fail('当前角色没有此项操作权限。', 403);
+  if (!permissionsFor(actor).includes(kind)) fail('当前角色没有此项操作权限。', 403);
 }
 const jwks = new Map();
 const maxAudio = 90 * 1024 * 1024;
@@ -44,7 +57,9 @@ export async function authenticate(request, env) {
     const user = (data.users || []).find(u => u.email === email);
     if (!user || user.status !== 'active' || !ROLE_PERMISSIONS[user.role]?.length) fail('此账户没有管理权限或已停用。', 403);
     if (user.role === 'moderator' && !moderatorBoards(user).length) fail('尚未分配管理板块。', 403);
-    return { email, role: user.role, owner: false, ...(user.role === 'moderator' ? { boards: moderatorBoards(user) } : {}) };
+    if (user.role === 'channel_host' && !hostChannels(user).length) fail('尚未分配管理频道。', 403);
+    await assertLinkedListener(env, user);
+    return { email, role: user.role, owner: false, ...(['moderator', 'channel_host'].includes(user.role) ? { boards: moderatorBoards(user) } : {}), ...(user.role === 'channel_host' ? { channels: hostChannels(user) } : {}) };
   } catch (e) { if (e.status) throw e; fail('管理员登录已失效，请重新登录。', 401); }
 }
 function bucket(env) { if (!env.RADIO_AUDIO) fail('私有存储尚未配置。', 503); return env.RADIO_AUDIO; }
@@ -95,13 +110,18 @@ async function bodyJSON(request) {
 }
 export async function mutate(request, env, actor) {
   const body = await bodyJSON(request);
-  if (!['episodes', 'products', 'users'].includes(body.kind) || !['save', 'publish', 'unpublish'].includes(body.action)) fail('不支持的操作。');
+  if (!['episodes', 'products', 'users'].includes(body.kind) || !['save', 'submit', 'publish', 'unpublish'].includes(body.action)) fail('不支持的操作。');
   requirePermission(actor, body.kind);
   const { data, etag } = await readState(env);
   if ((body.revision || null) !== etag) fail('内容已被其他管理员修改。请刷新后重新编辑，当前输入尚未清除。', 409);
   const rows = data[body.kind] || (data[body.kind] = []);
   let record = body.id ? rows.find(row => row.id === body.id) : null;
   if (body.id && !record) fail('记录不存在。', 404);
+  if (body.kind === 'episodes') {
+    requireChannel(actor, record?.draft.channel || body.data?.channel);
+    if (actor.role === 'channel_host' && ['publish', 'unpublish'].includes(body.action)) fail('频道主持提交节目后，由管理员审核发布。', 403);
+  }
+  if (body.action === 'submit' && body.kind !== 'episodes') fail('仅节目可以提交审核。');
   const notify = body.notifyListeners === true;
   if (notify) {
     requirePermission(actor, 'messages');
@@ -121,18 +141,28 @@ export async function mutate(request, env, actor) {
       if (rows.some(u => u.id !== body.id && u.email === email)) fail('该邮箱已存在。');
       if (record && record.email !== email) fail('已保存的身份邮箱不可更改。');
       if (fields.role === 'moderator' && (!Array.isArray(fields.boards) || !fields.boards.length || fields.boards.some(board => !BOARDS.includes(board)))) fail('请为版主选择至少一个有效板块。');
-      draft = { email, role: fields.role, status: fields.status, displayName: text(fields.displayName, 80), notes: text(fields.notes, 500), boards: moderatorBoards(fields) };
+      if (fields.role === 'channel_host' && (!Array.isArray(fields.channels) || !fields.channels.length || fields.channels.some(channel => !CHANNELS.includes(channel)) || fields.boards !== undefined && (!Array.isArray(fields.boards) || fields.boards.some(board => !BOARDS.includes(board))))) fail('请选择至少一个有效频道及有效的管理板块。');
+      const listenerId = record?.listenerId || fields.listenerId;
+      if (record?.listenerId && fields.listenerId && fields.listenerId !== record.listenerId) fail('关联会员不可更换。');
+      draft = { email, role: fields.role, status: fields.status, displayName: text(fields.displayName, 80), notes: text(fields.notes, 500), boards: moderatorBoards(fields), channels: hostChannels(fields), ...(listenerId ? { listenerId } : {}) };
+      if (listenerId) {
+        if (typeof listenerId !== 'string' || !/^[0-9a-f-]{36}$/.test(listenerId)) fail('会员账号无效。');
+        await assertLinkedListener(env, draft);
+      }
     } else draft = validate(body.kind, body.data, env);
     if (body.kind === 'episodes' && rows.some(row => row.id !== body.id && row.draft.channel === draft.channel && row.draft.number === draft.number)) fail('同一频道的期号不能重复。');
     if (record && body.kind === 'episodes' && (draft.channel !== record.draft.channel || draft.number !== record.draft.number)) fail('已保存节目的频道与期号不可变更，请新建节目。');
     if (body.kind !== 'users') await checkAsset(env, draft.coverKey, 'image');
-    if (body.kind === 'episodes') await checkAsset(env, draft.audioKey, 'audio');
+    if (body.kind === 'episodes') {
+      await checkAsset(env, draft.audioKey, 'audio');
+      if (actor.role === 'channel_host') for (const key of [draft.audioKey, draft.coverKey].filter(Boolean)) await requireHostAsset(env, actor, key);
+    }
     if (!record) { if (rows.length >= 1000) fail('已达到当前内容容量，请联系维护人员。'); record = { id: crypto.randomUUID(), published: null, createdAt: now }; rows.push(record); }
     if (body.kind === 'users') Object.assign(record, draft);
-    else record.draft = draft;
+    else { record.draft = draft; delete record.submission; }
   }
   if (body.kind === 'users' && body.action !== 'save') fail('用户权限通过保存生效。');
-  if (body.action === 'publish') {
+  if (body.action === 'publish' || body.action === 'submit') {
     const draft = validate(body.kind, record.draft, env);
     if (!draft.rightsConfirmed || !draft.description) fail('发布前请补充介绍，并确认内容使用权。');
     if (body.kind === 'episodes' && !draft.coverKey) fail('发布前请上传节目封面。');
@@ -145,8 +175,12 @@ export async function mutate(request, env, actor) {
       }
     }
     if (body.kind === 'products' && !draft.fulfillment) fail('发布前请填写配送或数字内容交付说明。');
-    record.published = { ...draft, publishedAt: now };
-    record.wasPublished = true;
+    if (body.action === 'submit') record.submission = { at: now, by: actor.email };
+    else {
+      record.published = { ...draft, publishedAt: now };
+      record.wasPublished = true;
+      delete record.submission;
+    }
   }
   if (body.action === 'unpublish') record.published = null;
   record.updatedAt = now;
@@ -163,6 +197,12 @@ export async function mutate(request, env, actor) {
   });
   if (!stored) fail('保存冲突，请刷新后重试，当前输入尚未清除。', 409);
   return json({ ...visibleState(data, actor), revision: stored.etag, savedId: record.id });
+}
+async function requireHostAsset(env, actor, key) {
+  const metadata = await bucket(env).head(key);
+  if (metadata?.customMetadata?.uploadedBy === actor.email) return;
+  const { data } = await readState(env);
+  if (!data.episodes.some(row => hostChannels(actor).includes(row.draft.channel) && [row.draft.audioKey, row.draft.coverKey, row.published?.audioKey, row.published?.coverKey].includes(key))) fail('不能使用其他频道的私有素材。', 403);
 }
 function sniff(bytes, kind) {
   const starts = list => list.every((value, i) => bytes[i] === value);
@@ -200,6 +240,21 @@ export function publicData(data, env) {
     products: data.products.filter(r => r.published).map(r => { const p = r.published; let checkout = ''; try { checkout = checkoutURL(p.checkoutUrl, env); } catch {} return { id: r.id, title: p.title, titleEn: p.titleEn, description: p.description, descriptionEn: p.descriptionEn, type: p.type, price: p.price, currency: p.currency, availability: p.availability, fulfillment: p.fulfillment, fulfillmentEn: p.fulfillmentEn, cover: image(p.coverKey), checkoutUrl: p.availability === 'available' ? checkout : '' }; }),
   };
 }
+export async function publicAssignments(data, env) {
+  const channelHosts=Object.fromEntries(CHANNELS.map(id=>[id,[]])), boardManagers=Object.fromEntries(BOARDS.map(id=>[id,[]]));
+  for (const user of data.users || []) {
+    if (user.status !== 'active' || !['channel_host','moderator'].includes(user.role)) continue;
+    let name=user.displayName || '管理员';
+    if (user.listenerId) {
+      let member;try { member=await env.listenerForAdministration?.(user.listenerId); } catch(error) { if(error.status===403)continue;throw error; }
+      if (!member || member.email!==user.email) continue;
+      name=member.display_name;
+    }
+    for (const id of hostChannels(user)) channelHosts[id].push(name);
+    for (const id of moderatorBoards(user)) boardManagers[id].push(name);
+  }
+  return {channelHosts,boardManagers};
+}
 export async function handleContent(context) {
   const { request, env, next } = context, url = new URL(request.url), path = url.pathname;
   try {
@@ -211,19 +266,20 @@ export async function handleContent(context) {
       if (request.method !== 'GET') {
         if (request.headers.get('Origin') !== url.origin || request.headers.get('X-Blackstone-Admin') !== '1' || ![null, 'same-origin'].includes(request.headers.get('Sec-Fetch-Site'))) fail('请求来源验证失败。', 403);
       }
-      if (path === '/api/admin/session' && request.method === 'GET') return json({ ...actor, authMode: env.AUTH_MODE || 'cloudflare', permissions: ROLE_PERMISSIONS[actor.role], owners: actor.owner ? owners(env) : [], listenerAuthReady: env.AUTH_MODE === 'password', storageReady: !!env.RADIO_AUDIO, checkoutHosts: (env.STORE_CHECKOUT_HOSTS || 'buy.stripe.com').split(',') });
+      if (path === '/api/admin/session' && request.method === 'GET') return json({ ...actor, authMode: env.AUTH_MODE || 'cloudflare', permissions: permissionsFor(actor), canPublishEpisodes: actor.role !== 'channel_host' && permissionsFor(actor).includes('episodes'), owners: actor.owner ? owners(env) : [], listenerAuthReady: env.AUTH_MODE === 'password', storageReady: !!env.RADIO_AUDIO, checkoutHosts: (env.STORE_CHECKOUT_HOSTS || 'buy.stripe.com').split(',') });
       if (path === '/api/admin/content' && request.method === 'GET') { const state = await readState(env); return json({ ...visibleState(state.data, actor), revision: state.etag }); }
       if (path === '/api/admin/content' && request.method === 'POST') return await mutate(request, env, actor);
       if (path === '/api/admin/upload' && request.method === 'POST') return await upload(request, env, actor);
       if (path.startsWith('/api/admin/asset/') && request.method === 'GET') {
         if (!['episodes', 'products'].some(p => ROLE_PERMISSIONS[actor.role]?.includes(p))) fail('当前角色不能读取媒体素材。', 403);
         const key = `uploads/${path.slice('/api/admin/asset/'.length)}`; if (!assetPattern.test(key)) fail('文件不存在。', 404);
+        if (actor.role === 'channel_host') await requireHostAsset(env, actor, key);
         const object = await bucket(env).get(key); if (!object) fail('文件不存在。', 404);
         return new Response(object.body, { headers: { ...securityHeaders, 'Content-Type': object.httpMetadata.contentType, 'Content-Disposition': 'inline' } });
       }
       return json({ error: '接口不存在或请求方法错误。' }, 404);
     }
-    if (path === '/api/content' && request.method === 'GET') return json(publicData((await readState(env)).data, env));
+    if (path === '/api/content' && request.method === 'GET') { const {data}=await readState(env);return json({...publicData(data,env),...await publicAssignments(data,env)}); }
     if (path.startsWith('/api/content/image/') && ['GET', 'HEAD'].includes(request.method)) {
       const key = `uploads/${path.slice('/api/content/image/'.length)}`;
       if (!assetPattern.test(key) || key.endsWith('.mp3')) fail('图片不存在。', 404);

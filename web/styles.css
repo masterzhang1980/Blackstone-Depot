@@ -850,3 +850,8 @@ html[lang=en] .station-key{letter-spacing:0}
 .episode-comments p{font-size:14px;line-height:1.8;margin:7px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .radio-notebook>.quiet-button{margin-top:10px;min-height:44px;color:#ffad72}
 @media(max-width:440px){#episode-note-form{flex-direction:column;align-items:end;gap:8px}#episode-note-form textarea{width:100%;font-size:16px}}
+.own-content-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.own-content-actions button{min-height:44px;min-width:52px}
+.content-edit-form{flex-basis:100%;width:100%;min-width:0;margin:12px 0}
+.content-edit-form textarea,.content-edit-form input{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+.content-edit-form .button-row{flex-wrap:wrap}

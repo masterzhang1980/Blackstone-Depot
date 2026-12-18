@@ -12,14 +12,30 @@ import { createAppDownloads } from './app-downloads.mjs';
 import { createCommunity } from './community.mjs';
 import { announceRelease } from './station-notices.mjs';
 import { onRequest } from '../functions/_middleware.js';
-import { json, securityHeaders } from './content.js';
+import { json, securityHeaders, readState } from './content.js';
+import { assertAccountAllowed } from './community-schema.mjs';
 
 export function createApplication({ publicRoot, storageRoot, origin, ownerEmails, sessionSecret, mysql, rssEmail, listenerMailer = createListenerEmail({ origin }) }) {
   if (new URL(origin).origin !== origin || !origin.startsWith('https://') || !ownerEmails || sessionSecret?.length < 32) throw new Error('Missing production configuration');
   const base = fs.realpathSync(publicRoot), { db, bucket } = openStorage(storageRoot, mysql);
   const env = { PODCAST_OWNER_EMAIL: rssEmail, RADIO_AUDIO: bucket, ADMIN_EMAILS: ownerEmails, RADIO_SESSION_SECRET: sessionSecret, AUTH_MODE: 'password', STORE_CHECKOUT_HOSTS: process.env.STORE_CHECKOUT_HOSTS || 'buy.stripe.com' };
+  env.listenerForAdministration = async (id, { allowBanned = false } = {}) => {
+    const account = await db.prepare('SELECT id,email,display_name FROM listener_accounts WHERE id=?').get(id);
+    if (account && !allowBanned) await assertAccountAllowed(db, id);
+    return account;
+  };
   const auth = createAuth(db, env, origin);
-  const listeners = createListenerAuth(db, origin, listenerMailer, { codeSecret: sessionSecret, avatarBucket: bucket });
+  const listeners = createListenerAuth(db, origin, listenerMailer, { codeSecret: sessionSecret, avatarBucket: bucket,
+    onAccountDeleted: async account => {
+      const {data,etag}=await readState(env);
+      const linked=(data.users||[]).filter(user=>user.listenerId===account.id);
+      if(!linked.length)return;
+      data.users=data.users.filter(user=>user.listenerId!==account.id);
+      data.audit=[...(data.audit||[]).filter(entry=>!linked.some(user=>user.id===entry.id)),{at:new Date().toISOString(),actor:'listener:'+account.id,action:'delete-member-access',kind:'users',title:'会员注销，撤销关联授权'}].slice(-200);
+      const stored=await bucket.put('cms/state.json',JSON.stringify(data),{onlyIf:etag?{etagMatches:etag}:{etagDoesNotMatch:'*'},httpMetadata:{contentType:'application/json'}});
+      if(!stored)throw Object.assign(new Error('账号权限已变更，请重试注销。'),{status:409});
+      for(const user of linked)for(const table of ['sessions','invitations','credentials'])await db.prepare('DELETE FROM '+table+' WHERE email=?').run(user.email);
+    } });
   const community = createCommunity({ db, env, origin, auth, listeners });
   const nativePlayback = createNativePlayback({ env, origin });
   const appDownloads = createAppDownloads(base);
@@ -55,9 +71,16 @@ export function createApplication({ publicRoot, storageRoot, origin, ownerEmails
       catch { return new Response(null, { status: 303, headers: { Location: '/admin/login', 'Cache-Control': 'no-store' } }); }
     }
     if (url.pathname === '/healthz') { await db.check(); return json({ ok: true }); }
-    const result = await onRequest({ request, env, authenticate: auth.authenticate, next: async () => ['GET', 'HEAD'].includes(request.method) ? staticResponse(url) : json({ error: 'Method not allowed' }, 405) });
-    if (url.pathname === '/api/admin/content' && request.method === 'POST' && result.ok) await auth.revokeDisabled();
-    return result;
+    const contentRequest = () => onRequest({ request, env, authenticate: auth.authenticate, next: async () => ['GET', 'HEAD'].includes(request.method) ? staticResponse(url) : json({ error: 'Method not allowed' }, 405) });
+    if (url.pathname === '/api/admin/content' && request.method === 'POST') {
+      try { return await db.transaction(async () => {
+        const result = await contentRequest();
+        if (!result.ok) throw result;
+        await auth.revokeDisabled();
+        return result;
+      }); } catch(error) { if(error instanceof Response)return error;throw error; }
+    }
+    return contentRequest();
   }
   const server = http.createServer(async (req, res) => {
     try {

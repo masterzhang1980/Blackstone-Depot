@@ -85,6 +85,8 @@ export function openDatabase(file, mysql) {
   const db = {
     driver: mysql ? 'mysql' : 'sqlite',
     prepare(sql) { return { get: (...args) => execute(sql, args, 'get'), all: (...args) => execute(sql, args, 'all'), run: (...args) => execute(sql, args, 'run') }; },
+    // Join the caller's transaction for storage CAS writes and member authorization.
+    atomic(task) { return scope() ? task() : db.transaction(task); },
     async transaction(task) {
       if (scope()) throw new Error('Nested transactions are not supported');
       return exclusive(async () => {

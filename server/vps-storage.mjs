@@ -45,7 +45,7 @@ export function openStorage(directory, mysql) {
       fs.closeSync(fd);
       const etag = hash.digest('hex'), metadata = { httpMetadata: options.httpMetadata || {}, customMetadata: options.customMetadata || {} };
       try {
-        const accepted = await db.transaction(async () => {
+        const accepted = await db.atomic(async () => {
           const current = await lookup(key), condition = options.onlyIf;
           if (condition && ((condition.etagMatches && current?.etag !== condition.etagMatches) || (condition.etagDoesNotMatch === '*' && current))) return false;
           await db.prepare('INSERT OR REPLACE INTO objects VALUES (?,?,?,?,?)').run(key, blob, etag, size, JSON.stringify(metadata));

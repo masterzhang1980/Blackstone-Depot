@@ -1,6 +1,6 @@
 import { randomBytes, createHash, scrypt as rawScrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { json, owners, readState, ROLE_PERMISSIONS, moderatorBoards } from './content.js';
+import { json, owners, readState, ROLE_PERMISSIONS, moderatorBoards, hostChannels, assertLinkedListener } from './content.js';
 const scrypt = promisify(rawScrypt);
 const digest = value => createHash('sha256').update(value).digest('hex');
 const cookieName = '__Host-blackstone-admin';
@@ -25,7 +25,9 @@ export function createAuth(db, env, origin) {
     const user = (data.users || []).find(u => u.email === email);
     if (!user || user.status !== 'active' || !ROLE_PERMISSIONS[user.role]?.length) error('账户未启用或没有管理权限。', 403);
     if (user.role === 'moderator' && !moderatorBoards(user).length) error('尚未分配管理板块。', 403);
-    return { email, role: user.role, owner: false, ...(user.role === 'moderator' ? { boards: moderatorBoards(user) } : {}) };
+    if (user.role === 'channel_host' && !hostChannels(user).length) error('尚未分配管理频道。', 403);
+    await assertLinkedListener(env, user);
+    return { email, role: user.role, owner: false, ...(['moderator', 'channel_host'].includes(user.role) ? { boards: moderatorBoards(user) } : {}), ...(user.role === 'channel_host' ? { channels: hostChannels(user) } : {}) };
   }
   function sessionToken(request) {
     return request.headers.get('Cookie')?.split(/;\s*/).find(v => v.startsWith(cookieName + '='))?.slice(cookieName.length + 1) || '';

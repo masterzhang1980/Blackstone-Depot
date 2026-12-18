@@ -1,5 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto';
-import { CHANNELS, BOARDS, moderatorBoards, json, readState } from './content.js';
+import { CHANNELS, BOARDS, moderatorBoards, owners, publicAssignments, json, readState } from './content.js';
+import { eraseCommunityData } from './listener-auth.mjs';
 import { assertAccountAllowed } from './community-schema.mjs';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
@@ -53,7 +54,7 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     else if (![null,'same-origin'].includes(request.headers.get('Sec-Fetch-Site')) || request.headers.get(admin?'X-Blackstone-Admin':'X-Blackstone-Listener') !== '1' || from && from !== origin || request.method !== 'GET' && from !== origin) fail('请求来源验证失败。',403);
   }
   const adminOnly = actor => { if (actor.role !== 'administrator') fail('此项操作仅限管理员。',403); };
-  function scopes(actor) { if (actor.role === 'administrator') return BOARDS; if (actor.role === 'moderator' && moderatorBoards(actor).length) return moderatorBoards(actor); fail('没有社区管理权限。',403); }
+  function scopes(actor) { if (actor.role === 'administrator') return BOARDS; if (moderatorBoards(actor).length) return moderatorBoards(actor); fail('没有社区管理权限。',403); }
   function inScope(actor, board) { if (!scopes(actor).includes(board)) fail('不能管理未分配的板块。',403); }
   const content = id => db.prepare('SELECT * FROM community_content WHERE id=?').get(id);
   const revision = (row, input) => { if (!row) fail('记录不存在。',404); if (input.revision !== Number(row.revision)) fail('内容已变更，请刷新后再操作。',409); };
@@ -64,9 +65,8 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     return pending ? 'pending' : 'published';
   }
   async function moderators() {
-    const {data} = await readState(env); const result = {};
-    for (const board of BOARDS) result[board] = (data.users || []).filter(u=>u.status==='active' && moderatorBoards(u).includes(board)).map(u=>u.displayName || '版主');
-    return result;
+    const {data} = await readState(env);
+    return (await publicAssignments(data,env)).boardManagers;
   }
   const selection = `SELECT c.*, a.display_name, (SELECT COUNT(*) FROM community_likes l WHERE l.post_id=c.id) AS likes, (SELECT COUNT(*) FROM community_content r WHERE r.parent_id=c.id AND r.kind='reply' AND r.status='published') AS reply_count FROM community_content c LEFT JOIN listener_accounts a ON a.id=c.author_id`;
   // A top-level episode note has a namespaced parent. Replies still point to post UUIDs.
@@ -79,7 +79,7 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     return 'episode:'+number;
   }
   function serialize(row, liked=false) {
-    return {id:row.id,channel:row.board,episode:episodeOf(row),title:row.title,text:row.body,author:row.author_id,authorName:row.display_name || '已注销听众',date:new Date(Number(row.created_at)).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}),images:JSON.parse(row.images),event:JSON.parse(row.event_data),createdAt:Number(row.created_at),pinnedAt:Number(row.pinned_at),likes:Number(row.likes||0),liked,replyCount:Number(row.reply_count||0),replies:[],revision:Number(row.revision),status:row.status,reason:row.reason,tags:Number(row.is_original)?['original']:[]};
+    return {id:row.id,kind:row.kind,parentId:row.parent_id,channel:row.board,episode:episodeOf(row),title:row.title,text:row.body,author:row.author_id,authorName:row.display_name || '已注销听众',date:new Date(Number(row.created_at)).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}),images:JSON.parse(row.images),event:JSON.parse(row.event_data),createdAt:Number(row.created_at),pinnedAt:Number(row.pinned_at),likes:Number(row.likes||0),liked,replyCount:Number(row.reply_count||0),replies:[],revision:Number(row.revision),status:row.status,reason:row.reason,tags:Number(row.is_original)?['original']:[]};
   }
   async function serializePost(row, account, detail=false) {
     const liked = account && await db.prepare('SELECT post_id FROM community_likes WHERE post_id=? AND account_id=?').get(row.id,account.id);
@@ -101,7 +101,7 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     if (!BOARDS.includes(board)) fail('板块不存在。',404);
     if (mine && !account) fail('请先登录。',401);
     const sort = url.searchParams.get('sort') || 'hot'; if (!['hot','latest','past','upcoming'].includes(sort)) fail('排序无效。');
-    let where = mine ? "c.kind='post' AND c.author_id=? AND c.status<>'deleted'" : "c.kind='post' AND c.status='published' AND c.board=?";
+    let where = mine ? "c.author_id=? AND c.status<>'deleted'" : "c.kind='post' AND c.status='published' AND c.board=?";
     const params=[mine?account.id:board];
     const scoped = !mine && url.searchParams.has('episode');
     if (!mine && (scoped || CHANNELS.includes(board))) {
@@ -130,9 +130,24 @@ export function createCommunity({db, env, origin, auth, listeners}) {
       return json({ok:true,id,status},201);
     }
     const row = await content(input.id); if (!row || row.status !== 'published' && row.author_id !== user.id) fail('帖子不存在。',404);
+    if (action === 'edit') {
+      if (row.author_id !== user.id || row.status === 'deleted' || row.board === 'events') fail('只能编辑自己的内容。',403);
+      revision(row,input);
+      const episode = episodeOf(row);
+      if (episode) await episodeParent(row.board,episode);
+      if (row.kind === 'reply') { const parent = await content(row.parent_id); if (!parent || parent.status !== 'published') fail('原帖已下架，暂时不能编辑回复。',409); }
+      const title = episode ? row.title : row.kind === 'post' ? clean(input.title,60,true) : '';
+      const body = clean(input.text,episode?500:row.kind==='post'?3000:300,true);
+      const screened = await screening(title+'\n'+body);
+      const status = row.status === 'hidden' ? 'hidden' : row.status === 'pending' ? 'pending' : screened;
+      await db.prepare('UPDATE community_content SET title=?,body=?,status=?,updated_at=?,revision=revision+1 WHERE id=?').run(title,body,status,now,row.id);
+      await audit({email:'listener:'+user.id},'author-edit',row.id,row.board);
+      return json({ok:true,status,revision:Number(row.revision)+1});
+    }
     if (action === 'delete') {
       if (row.author_id !== user.id || row.status === 'deleted') fail('只能删除自己的内容。',403); revision(row,input);
-      await db.prepare("UPDATE community_content SET status='deleted',updated_at=?,revision=revision+1 WHERE id=?").run(now,row.id); return json({ok:true});
+      await db.prepare("UPDATE community_content SET status='deleted',updated_at=?,revision=revision+1 WHERE id=?").run(now,row.id);
+      await audit({email:'listener:'+user.id},'author-delete',row.id,row.board); return json({ok:true});
     }
     if (row.status !== 'published') fail('帖子不存在。',404);
     if (row.kind === 'reply') { const parent = await content(row.parent_id); if (!parent || parent.status !== 'published') fail('帖子不存在。',404); }
@@ -175,7 +190,7 @@ export function createCommunity({db, env, origin, auth, listeners}) {
       if (entity === 'content') {
         const status = url.searchParams.get('status') || 'all'; if (!['all','published','hidden','pending','deleted'].includes(status)) fail('状态无效。');
         sql = selection+` WHERE c.board IN (${marks})`;
-        if(actor.role==='moderator'){sql+=` AND ((c.status='published' AND (c.kind='post' OR EXISTS (SELECT 1 FROM community_content parent WHERE parent.id=c.parent_id AND parent.status='published'))) OR c.board IN (${boards.map(()=>'?').join(',')}))`;params.push(...boards);}
+        if(actor.role!=='administrator'){sql+=` AND ((c.status='published' AND (c.kind='post' OR EXISTS (SELECT 1 FROM community_content parent WHERE parent.id=c.parent_id AND parent.status='published'))) OR c.board IN (${boards.map(()=>'?').join(',')}))`;params.push(...boards);}
         if (status !== 'all') { sql+=' AND c.status=?';params.push(status); }
         if (query) { sql+=' AND (c.id=? OR c.title LIKE ? OR c.body LIKE ?)';params.push(query,'%'+query+'%','%'+query+'%'); }
         sql+=` ORDER BY c.created_at DESC,c.id DESC LIMIT 31 OFFSET ${offset}`;
@@ -188,7 +203,9 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     adminOnly(actor);
     if (entity === 'listeners') {
       const rows = await db.prepare('SELECT a.id,a.email,a.display_name,a.bio,a.created_at,e.verified_at,r.banned_until,r.muted_until,r.reason,r.revision FROM listener_accounts a LEFT JOIN listener_email_status e ON e.account_id=a.id LEFT JOIN listener_restrictions r ON r.account_id=a.id WHERE a.email LIKE ? OR a.display_name LIKE ? ORDER BY a.created_at DESC,a.id DESC LIMIT 31 OFFSET '+offset).all('%'+query+'%','%'+query+'%');
-      const total = await db.prepare('SELECT COUNT(*) AS n FROM listener_accounts').get(); return json({items:rows.slice(0,30).map(r=>({...r,revision:Number(r.revision||0)})),total:Number(total.n),hasMore:rows.length>30,page});
+      const {data,etag} = await readState(env);
+      const total = await db.prepare('SELECT COUNT(*) AS n FROM listener_accounts').get();
+      return json({items:rows.slice(0,30).map(r=>{const staff=(data.users||[]).find(user=>user.email===r.email);return {...r,revision:Number(r.revision||0),accessOwner:(env.ADMIN_EMAILS||'').split(',').some(email=>email.trim().toLowerCase()===r.email),access:staff?{id:staff.id,email:staff.email,role:staff.role,status:staff.status,displayName:staff.displayName,boards:moderatorBoards(staff),channels:staff.channels||[],listenerId:staff.listenerId,notes:staff.notes}:null};}),accessRevision:etag,total:Number(total.n),hasMore:rows.length>30,page});
     }
     if (entity === 'words') return json({items:await db.prepare('SELECT * FROM community_words ORDER BY term ASC LIMIT 1000').all(),hasMore:false,page:0});
     if (entity === 'messages') { const rows=await db.prepare('SELECT id,sender,recipient,title,body,created_at,recipient_count FROM station_messages ORDER BY created_at DESC,id DESC LIMIT 31 OFFSET '+offset).all(); return json({items:rows.slice(0,30),hasMore:rows.length>30,page}); }
@@ -229,12 +246,37 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     }
     adminOnly(actor);
     if (entity==='listeners') {
-      const user=await db.prepare('SELECT id FROM listener_accounts WHERE id=?').get(input.id);if(!user)fail('用户不存在。',404);
+      const user=await db.prepare('SELECT id,email,avatar FROM listener_accounts WHERE id=?').get(input.id);if(!user)fail('用户不存在。',404);
+      if (action === 'delete-account') {
+        const {data,etag}=await readState(env), staff=(data.users||[]).find(row=>row.email===user.email);
+        if (owners(env).includes(user.email) || user.email===actor.email || staff && ['administrator','editor','store_manager'].includes(staff.role)) fail('请先由站点所有者处理此账号的后台权限，不能直接删除。',403);
+        if (input.confirmEmail!==user.email) fail('请输入完整邮箱确认删除。');
+        const reason=clean(input.reason,500,true);
+        if ((input.accessRevision||null)!==etag) fail('权限已变更，请刷新会员列表后重试。',409);
+        if (staff) {
+          data.users=data.users.filter(row=>row!==staff);
+          data.audit=[...(data.audit||[]),{at:new Date(now).toISOString(),actor:actor.email,action:'delete-member-access',kind:'users',id:staff.id,title:user.email}].slice(-200);
+          const stored=await env.RADIO_AUDIO.put('cms/state.json',JSON.stringify(data),{onlyIf:etag?{etagMatches:etag}:{etagDoesNotMatch:'*'},httpMetadata:{contentType:'application/json'}});
+          if (!stored) fail('权限已变更，请刷新会员列表后重试。',409);
+        }
+        await eraseCommunityData(db,user.id);
+        for (const table of ['listener_sessions','listener_email_tokens','listener_email_codes','listener_email_status']) await db.prepare('DELETE FROM '+table+' WHERE account_id=?').run(user.id);
+        for (const table of ['sessions','invitations','credentials']) await db.prepare('DELETE FROM '+table+' WHERE email=?').run(user.email);
+        const purgeAvatar=/^[A-Za-z0-9_-]{16}$/.test(user.avatar) ? await env.RADIO_AUDIO.detachAvatar?.(user.avatar) : null;
+        await db.prepare('DELETE FROM listener_accounts WHERE id=?').run(user.id);
+        await audit(actor,'delete-account',user.id,'',reason);
+        const response=json({ok:true});response.afterCommit=purgeAvatar;return response;
+      }
+      if (action && action!=='restrict') fail('操作无效。');
+      if (owners(env).includes(user.email) || user.email===actor.email) fail('不能限制站点所有者或当前管理员账号。',403);
       const old=await db.prepare('SELECT * FROM listener_restrictions WHERE account_id=?').get(user.id);if(Number(old?.revision||0)!==input.revision)fail('用户状态已变更，请刷新。',409);
       const until=value=>{if(!Number.isSafeInteger(value)||value< -1 || value>0 && (value<=now||value>now+10*365*86400000))fail('限制期限无效。');return value;};
       const banned=until(input.bannedUntil),muted=until(input.mutedUntil),reason=clean(input.reason||'',500,banned!==0||muted!==0);
       await db.prepare('INSERT OR REPLACE INTO listener_restrictions VALUES (?,?,?,?,?,?)').run(user.id,banned,muted,reason,now,Number(old?.revision||0)+1);
-      if(banned!==0)await db.prepare('DELETE FROM listener_sessions WHERE account_id=?').run(user.id);
+      if(banned!==0) {
+        await db.prepare('DELETE FROM listener_sessions WHERE account_id=?').run(user.id);
+        for (const table of ['sessions','invitations']) await db.prepare('DELETE FROM '+table+' WHERE email=?').run(user.email);
+      }
       await audit(actor,'restrict-user',user.id,'',JSON.stringify({bannedUntil:banned,mutedUntil:muted,reason}));return json({ok:true});
     }
     if(entity==='words') {
@@ -269,7 +311,8 @@ export function createCommunity({db, env, origin, auth, listeners}) {
         if(request.method==='GET')return await adminGet(actor,url);
         if(request.method!=='POST')fail('请求方法无效。',405);
         const input=await readBody(request);
-        return await db.transaction(async()=>adminWrite(await auth.authenticate(request),input));
+        const result=await db.transaction(async()=>adminWrite(await auth.authenticate(request),input));
+        result.afterCommit?.();return result;
       }
       if(path==='/api/inbox'){source(request);return await inbox(request,url);}
       if(request.method==='GET')return await publicGet(request,url);
