@@ -62,8 +62,11 @@ if (process.argv[2] === '--attempt-worker') {
   const challengeFor = (email, purpose = 'verify') => db.prepare('SELECT * FROM listener_email_codes WHERE email=? AND purpose=? ORDER BY created_at DESC LIMIT 1').get(email, purpose);
   const register = async (email, auth = authFor()) => {
     const response = await call(auth, 'register', { email, password, displayName: '验证码测试', consent: true });
-    await expect(response, 202, { emailVerificationRequired: true, email: email.trim().toLowerCase() });
-    assert.equal(response.headers.has('Set-Cookie'), false);
+    await expect(response, 201);
+    assert.equal(response.headers.has('Set-Cookie'), true);
+    // Explicitly exercise the retained legacy verification API; registration
+    // itself must neither create a challenge nor contact the mail provider.
+    await expect(await call(auth, 'resend-verification', { email }), 202);
     return rowFor(email.trim().toLowerCase());
   };
   const requestCode = async (email, purpose = 'verify', auth = authFor()) =>
@@ -110,15 +113,15 @@ if (process.argv[2] === '--attempt-worker') {
     await expect(await call(disabled, 'forgot-password', { email: oldAccount[1] }), 503);
     await expect(await call(disabled, 'login', { email: oldAccount[1], password }), 200);
     for (const enabled of [false, true]) await expect(await call(authFor(db, { ...mailer, enabled }), 'config'), 200, {
-      emailVerificationEnabled: enabled, emailVerificationMethod: 'code', emailCodeLength: 6, emailCodeExpiresIn: 600,
+      emailVerificationEnabled: false, emailPasswordResetEnabled: enabled, emailVerificationMethod: 'code', emailCodeLength: 6, emailCodeExpiresIn: 600,
     });
     await expect(await call(disabled, 'verify-email', { token: oldLink }), 200);
     await expect(await call(disabled, 'verify-email', { token: oldLink }), 400, { error: 'TOKEN_INVALID_OR_EXPIRED' });
     const toggled = { ...mailer, enabled: false }, noSecret = createListenerAuth(db, origin, toggled);
     toggled.enabled = true;
     const beforeToggle = sent.length;
-    await expect(await call(noSecret, 'register', { email: 'missing-secret@example.com', password, displayName: '密钥测试', consent: true }), 503);
-    assert.equal(await rowFor('missing-secret@example.com'), undefined, 'missing issuance secret rolls registration back');
+    await expect(await call(noSecret, 'register', { email: 'missing-secret@example.com', password, displayName: '密钥测试', consent: true }), 201);
+    assert.ok(await rowFor('missing-secret@example.com'), 'registration does not depend on the mail issuance secret');
     assert.equal(sent.length, beforeToggle);
     const withSecretMailer = { ...mailer, enabled: false }, withSecret = authFor(db, withSecretMailer);
     withSecretMailer.enabled = true;
@@ -137,13 +140,13 @@ if (process.argv[2] === '--attempt-worker') {
     for (const code of [7, '00007', '0000007', ' 000007', '１２３４５６', null])
       await expect(await verify(zeroEmail, code), 400, { error: 'INVALID_CODE' });
     assert.equal((await challengeFor(zeroEmail)).attempts, 0, 'malformed input is not a six-digit guess');
-    await expect(await call(authFor(), 'login', { email: zeroEmail, password }), 403, { error: 'EMAIL_NOT_VERIFIED' });
+    await expect(await call(authFor(), 'login', { email: zeroEmail, password }), 200);
     await invalid(await verify('unknown@example.com', '000007'));
     await invalid(await verify(zeroEmail, '000007', authFor(other, mailer, { codeSecret: 'another-explicit-fixture-secret'.repeat(2) })));
     assert.equal((await challengeFor(zeroEmail)).attempts, 1, 'wrong secret cannot authenticate a valid code');
     await expect(await verify(' ZERO@EXAMPLE.COM ', '000007'), 200, { ok: true });
     await invalid(await verify(zeroEmail, '000007'));
-    console.log('PASS: leading zeros, normalized mailbox, keyed hash, strict code syntax, single use and unverified login gate.');
+    console.log('PASS: leading zeros, normalized mailbox, keyed hash, strict code syntax, single use and login without verification.');
 
     await fixedRandom([123456, 654321, 432100], async () => {
       await register('alice@example.com'); await register('bob@example.com');

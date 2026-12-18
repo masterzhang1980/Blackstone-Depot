@@ -441,12 +441,12 @@
  const authErrors={INVALID_AVATAR:'头像格式无效，请重新选择图片。',REQUEST_TOO_LARGE:'图片过大，请重新选择图片。',INVALID_EMAIL:'请输入有效邮箱地址。',INVALID_PASSWORD:'密码需要 12–128 个字符。',CONSENT_REQUIRED:'请先确认已阅读隐私说明。',ACCOUNT_EXISTS:'此邮箱已注册，请切换到登录。',INVALID_CREDENTIALS:'邮箱或密码不正确。',RATE_LIMITED:'尝试次数过多，请 15 分钟后再试。',SERVICE_UNAVAILABLE:'账号服务暂不可用，请稍后重试。',INVALID_PROFILE:'请检查资料：昵称1–16字，简介最多60字，不能包含换行或控制字符。',EMAIL_NOT_VERIFIED:'请先验证邮箱，再使用邮箱和密码登录。',EMAIL_SERVICE_UNAVAILABLE:'邮件服务暂不可用，请稍后重试。',TOKEN_INVALID_OR_EXPIRED:'链接无效或已过期，请申请一封新邮件。',PASSWORD_MISMATCH:'两次输入的密码不一致。',INVALID_CODE:'请输入 6 位数字验证码。',CODE_INVALID_OR_EXPIRED:'验证码不正确或已过期，请重试或重新获取。',CODE_ATTEMPTS_EXCEEDED:'验证码错误次数已达 5 次，请重新获取验证码。'};
  function authMessage(code){return ui(authErrors[code]||code||'');}
  const authFeedback=()=>`<p class="auth-feedback" role="status" aria-live="polite">${escape(authMessage(state.authFeedback))}</p>`;
- const emailField=()=>`<label class="field">邮箱<input name="email" type="email" autocomplete="email" maxlength="254" required value="${escape(state.authEmail)}" ${state.authBusy?'disabled':''}></label>`;
+ const emailField=(account=false)=>`<label class="field">${account?'账号（邮箱）':'邮箱'}<input name="email" type="email" autocomplete="${account?'username':'email'}" maxlength="254" required value="${escape(state.authEmail)}" ${state.authBusy?'disabled':''}></label>`;
  const emailCooling=kind=>(state.emailCooldowns[kind]||0)>Date.now();
  function emailAction(kind,label){return `<button type="button" class="line-button" data-action="listener-email-send" data-kind="${kind}" data-email-cooldown="${kind}" data-email-label="${label}" ${state.authBusy||emailCooling(kind)?'disabled':''}>${label}</button>`;}
  function emailStatus(){
-  if(!state.user||state.emailConfig!==true)return '';
-  return `<div class="listener-email-status"><p>${state.user.emailVerified?'邮箱已验证':'邮箱尚未验证'}</p>${state.user.emailVerified?'':`<button type="button" class="line-button" data-action="listener-open-verification" ${state.authBusy?'disabled':''}>验证邮箱</button>`}${authFeedback()}</div>`;
+  if(!state.user)return '';
+  return '<p class="hint">邮箱用于登录和找回密码，无需注册验证。</p>';
  }
  function authView(){
   const busy=state.authBusy?'disabled':'',back=`<button type="button" class="quiet-button" data-action="listener-auth-mode" data-mode="login" ${busy}>返回登录</button>`;
@@ -461,8 +461,8 @@
    const reset=mode==='reset-code',kind=reset?'forgot-password':'resend-verification';
    return `<form id="listener-code-form" class="form-stack listener-email-flow" data-purpose="${reset?'reset':'verify'}" aria-busy="${state.authBusy}" novalidate><p class="notice">${reset?'输入邮箱中的 6 位验证码并设置新密码。':'输入邮箱中的 6 位验证码，验证后使用邮箱和密码登录。'}</p>${emailField()}<p class="hint">邮箱填错了？可修改邮箱后重新获取验证码；注册邮箱有误时也可返回注册。</p><label class="field">6 位验证码<input class="listener-code-input" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required aria-describedby="listener-code-help" ${busy}></label><p id="listener-code-help" class="hint">验证码 10 分钟内有效，输错 5 次后需重新获取。</p>${reset?`<label class="field">新密码<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required ${busy}></label><label class="field">再次输入新密码<input name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required ${busy}></label><p class="hint">密码需要 12–128 个字符。</p>`:''}${authFeedback()}<div class="listener-code-actions"><button type="submit" class="primary-button" ${busy}>${state.authBusy?'处理中…':reset?'保存新密码':'确认验证邮箱'}</button>${emailAction(kind,'重新获取验证码')}</div><p class="hint">未收到验证码？请检查垃圾邮件，60 秒后可重新获取。</p>${back}${reset?'':`<button type="button" class="quiet-button" data-action="listener-auth-mode" data-mode="register" ${busy}>返回注册</button>`}</form>`;
   }
-  const registering=mode!=='login',enabled=state.emailConfig===true;
-  return `<p class="notice">${enabled?'使用邮箱创建听众账号，验证邮箱后使用密码登录。':'使用邮箱创建听众账号，网页与 App 共用。邮箱验证暂未开通。'}</p>${state.emailConfigFailed?'<p class="hint">暂时无法确认邮件服务状态，请稍后重试。</p>':''}<form id="listener-auth-form" class="form-stack" aria-busy="${state.authBusy}" novalidate>${emailField()}${registering?`<label class="field">昵称<input name="displayName" maxlength="16" autocomplete="nickname" required value="${escape(state.authDisplayName)}" ${busy}></label>`:''}<label class="field">密码<input name="password" type="password" autocomplete="${registering?'new-password':'current-password'}" minlength="${registering?12:1}" maxlength="128" required ${busy}></label>${registering?`<p class="hint">${enabled?'密码需要 12–128 个字符。':'密码至少 12 位。邮箱验证尚未开通。'}</p><label class="check-field"><input name="consent" type="checkbox" required ${state.authConsent?'checked':''} ${busy}><span>我已阅读<a href="#legal">隐私说明</a>，同意创建听众账号</span></label>`:''}${authFeedback()}<button class="primary-button" type="submit" ${busy}>${state.authBusy?'处理中…':registering?'注册':'登录'}</button><button class="quiet-button" type="button" data-action="listener-auth-mode" data-mode="${registering?'login':'register'}" ${busy}>${registering?'已有账号？登录':'还没有账号？注册'}</button>${registering?'':`<button type="button" class="quiet-button" data-action="listener-auth-mode" data-mode="forgot" ${busy}>忘记密码？</button>`}</form><p class="hint">微信与短信登录暂不可用；听众账号不等于后台管理员账号。</p>`;
+  const registering=mode!=='login';
+  return `<p class="notice">${registering?'填写邮箱和密码即可注册，无需邮箱验证。':'使用账号和密码登录。'}</p><form id="listener-auth-form" class="form-stack" aria-busy="${state.authBusy}" novalidate>${emailField(true)}<label class="field">密码<input name="password" type="password" autocomplete="${registering?'new-password':'current-password'}" minlength="${registering?12:1}" maxlength="128" required ${busy}></label>${registering?`<p class="hint">邮箱用于登录和找回密码，请填写常用邮箱。昵称可在个人中心修改。</p><p class="hint">密码需要 12–128 个字符。</p><label class="check-field"><input name="consent" type="checkbox" required ${state.authConsent?'checked':''} ${busy}><span>我已阅读<a href="#legal">隐私说明</a>，同意创建听众账号</span></label>`:''}${authFeedback()}<button class="primary-button" type="submit" ${busy}>${state.authBusy?'处理中…':registering?'注册':'登录'}</button><button class="quiet-button" type="button" data-action="listener-auth-mode" data-mode="${registering?'login':'register'}" ${busy}>${registering?'已有账号？登录':'还没有账号？注册'}</button>${registering?'':`<button type="button" class="quiet-button" data-action="listener-auth-mode" data-mode="forgot" ${busy}>忘记密码？</button>`}</form>`;
  }
  function refreshEmailCooldowns(){
   root.querySelectorAll('[data-email-cooldown]').forEach(button=>{
@@ -541,14 +541,14 @@
   if(state.authBusy||!form.reportValidity())return;
   const registering=state.authMode==='register',data={email:form.elements.email.value.trim(),password:form.elements.password.value};
   state.authEmail=data.email;
-  if(registering){data.displayName=form.elements.displayName.value.trim();data.consent=form.elements.consent.checked;data.consentVersion=window.BlackstonePrivacy?.version;state.authDisplayName=data.displayName;state.authConsent=data.consent;}
+  if(registering){data.consent=form.elements.consent.checked;data.consentVersion=window.BlackstonePrivacy?.version;state.authConsent=data.consent;}
   state.authBusy=true;state.authFeedback='';render();
   try{
    const result=await listenerApi('/api/listener/'+(registering?'register':'login'),'POST',data);
    if(result.emailVerificationRequired){clearEmailDraft();emailDraft.purpose='verify';state.authEmail=result.email||data.email;state.emailConfig=true;state.authMode='awaiting';state.authOverride=true;state.accountPanel='profile';state.pendingWelcomeEmail=data.email.toLowerCase();emailCooldown('resend-verification',60000);return;}
    if(!result.user)throw new Error('SERVICE_UNAVAILABLE');
    clearEmailDraft();acceptListener(result.user);state.profileDraft=null;state.profileFeedback='';state.profileError=false;
-   state.profileWelcome=registering||state.pendingWelcomeEmail===result.user.email.toLowerCase();
+   state.profileWelcome=false;
    state.pendingWelcomeEmail='';state.authOverride=false;state.accountPanel=state.profileWelcome?'profile':'overview';
    const next=state.profileWelcome?'account':state.returnTo;state.returnTo='account';if(next!=='account')location.hash=next;
   }catch(error){state.authFeedback=authErrors[error.message]?error.message:'SERVICE_UNAVAILABLE';if(error.message==='EMAIL_NOT_VERIFIED'){clearEmailDraft();emailDraft.purpose='verify';state.authMode='awaiting';state.authOverride=true;state.accountPanel='profile';state.emailConfig=true;}}

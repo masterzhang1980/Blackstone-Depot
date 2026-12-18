@@ -1,15 +1,17 @@
 {
-  "version": "v1.22",
-  "announce": true,
-  "publishedAt": "2026-12-16",
+  "version": "v1.23",
+  "announce": false,
+  "publishedAt": "2026-12-18",
   "notes": {
     "zh": [
-      "打开安卓版黑石电台，就能看到这次更新了什么。同一版本只弹一次。",
-      "在「个人中心」的「消息通知」里，可以回看更新说明和新节目来信。"
+      "注册只需账号（邮箱）和密码，无需邮箱验证，注册后即可使用。",
+      "忘记密码时，通过注册邮箱接收验证码并重设密码。昵称可在个人中心修改。",
+      "网站和 App 共用中英文隐私政策，支持在个人设置中确认注销账号。"
     ],
     "en": [
-      "See what's new when you open the Android app. Each release appears just once.",
-      "Find update notes and new episode announcements in your account inbox."
+      "Register with your account email and password. No email verification is required.",
+      "Forgot your password? Receive a code at your account email to reset it. You can change your display name in your account.",
+      "Read the shared English and Chinese privacy policy and confirm account deletion in Settings."
     ]
   }
 }

@@ -240,7 +240,7 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
       if (source && source !== origin && !(native && ['capacitor://localhost', 'https://localhost'].includes(source))) fail('INVALID_ORIGIN', 403);
       if (!native && (![null, 'same-origin'].includes(request.headers.get('Sec-Fetch-Site')) || request.headers.get('X-Blackstone-Listener') !== '1' || source !== origin && request.method !== 'GET')) fail('INVALID_ORIGIN', 403);
       limit(clients, ip || 'unknown', 100);
-      if (route === '/api/listener/config' && request.method === 'GET') return json({ emailVerificationEnabled: Boolean(listenerMailer.enabled), emailVerificationMethod: 'code', emailCodeLength: 6, emailCodeExpiresIn: 600 });
+      if (route === '/api/listener/config' && request.method === 'GET') return json({ emailVerificationEnabled: false, emailPasswordResetEnabled: Boolean(listenerMailer.enabled), emailVerificationMethod: 'code', emailCodeLength: 6, emailCodeExpiresIn: 600 });
       if (route === '/api/listener/session' && request.method === 'GET') return json({ user: publicUser(await account(request, native)) });
       if (request.method !== 'POST') fail('METHOD_NOT_ALLOWED', 405);
       if (route === '/api/listener/profile') await account(request, native);
@@ -313,31 +313,27 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
             if (!row || !timingSafeEqual(candidate, Buffer.from(row.hash, 'hex'))) fail('INVALID_CREDENTIALS', 401);
             return await db.transaction(async () => {
               const current = await recheck(row);
-              if (current.verification_required && current.verified_at == null) fail('EMAIL_NOT_VERIFIED', 403);
+              // Mailbox ownership is only needed for recovery, not signing in.
+              // Existing pending accounts can sign in without falsely verifying them.
               return issue(current, native);
             });
           }
           if (!validPassword(input.password)) fail('INVALID_PASSWORD');
           if (input.consent !== true) fail('CONSENT_REQUIRED');
-          const displayName = typeof input.displayName === 'string' ? input.displayName.trim() : '';
+          const id = randomUUID();
+          const displayName = input.displayName === undefined ? '听众' + id.slice(-6) : typeof input.displayName === 'string' ? input.displayName.trim() : '';
           if (!displayName || displayName.length > 16 || /[\u0000-\u001f\u007f]/.test(displayName)) fail('INVALID_PROFILE');
           const salt = randomBytes(16).toString('hex'), passwordHash = (await hash(input.password, salt)).toString('hex');
-          const created = { id: randomUUID(), email, display_name: displayName, salt, hash: passwordHash, bio: '', avatar: 'stone', created_at: Date.now() };
-          let raw;
+          const created = { id, email, display_name: displayName, salt, hash: passwordHash, bio: '', avatar: 'stone', created_at: Date.now() };
           const result = await db.transaction(async () => {
-            const consentVersion = input.consentVersion === '2026-12-16' ? input.consentVersion : '2026-11-28';
+            const consentVersion = ['2026-12-16', '2026-12-18'].includes(input.consentVersion) ? input.consentVersion : '2026-11-28';
             try { await db.prepare('INSERT INTO listener_accounts VALUES (?,?,?,?,?,?,?,?,?)').run(created.id, email, displayName, salt, passwordHash, '', 'stone', created.created_at, consentVersion); }
             catch (error) { if (await db.prepare('SELECT id FROM listener_accounts WHERE email=?').get(email)) fail('ACCOUNT_EXISTS', 409); throw error; }
-            if (!listenerMailer.enabled) return issue(created, native, 201);
-            await db.prepare('INSERT INTO listener_email_status VALUES (?,?,?)').run(created.id, null, 1);
-            limit(mailLimits, 'ip:' + (ip || 'unknown'), 10);
-            if (mailAllowed(email, 'verify')) raw = await newEmailCode(created, 'verify');
-            return json({ emailVerificationRequired: true, email }, 202);
+            // Do not contact the mail provider or claim ownership at registration.
+            await db.prepare('INSERT INTO listener_email_status VALUES (?,?,?)').run(created.id, null, 0);
+            return issue(created, native, 201);
           });
-          // Credential work and the transaction are complete. Continue awaiting
-          // delivery, but let other requests use the bounded auth/scrypt slots.
           releaseSlot();
-          if (raw) await deliver(created, 'verify', raw);
           return result;
         }
         const row = await account(request, native);

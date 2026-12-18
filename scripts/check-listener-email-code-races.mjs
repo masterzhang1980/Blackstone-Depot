@@ -57,7 +57,8 @@ const enter = async (gate, request) => {
 };
 const latest = (email, purpose) => sent.filter(mail => mail.email === email && mail.purpose === purpose).at(-1).code;
 const setup = async email => {
-  assert.equal((await call('register', { email, password, displayName: '并发测试', consent: true })).status, 202);
+  assert.equal((await call('register', { email, password, displayName: '并发测试', consent: true })).status, 201);
+  assert.equal((await call('resend-verification', { email })).status, 202);
   assert.equal((await call('verify-email', { email, code: latest(email, 'verify') })).status, 200);
   const login = await call('login', { email, password }); assert.equal(login.status, 200);
   assert.equal((await call('forgot-password', { email })).status, 202);
@@ -108,7 +109,8 @@ try {
   assert.equal((await call('session', undefined, rollback.cookie)).status, 200);
   assert.equal((await call('reset-password', rollback.payload, '', other)).status, 200);
 
-  assert.equal((await call('register', { email: 'verify-rollback@example.com', password, displayName: '回滚', consent: true })).status, 202);
+  assert.equal((await call('register', { email: 'verify-rollback@example.com', password, displayName: '回滚', consent: true })).status, 201);
+  assert.equal((await call('resend-verification', { email: 'verify-rollback@example.com' })).status, 202);
   const verifyRow = await db.prepare('SELECT * FROM listener_accounts WHERE email=?').get('verify-rollback@example.com');
   const verifyPayload = { email: verifyRow.email, code: latest(verifyRow.email, 'verify') };
   const verifyBefore = await snapshot(verifyRow.id);
