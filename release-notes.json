@@ -1,17 +1,15 @@
 {
-  "version": "v1.24",
+  "version": "v1.25",
   "announce": false,
   "publishedAt": "2026-12-18",
   "notes": {
     "zh": [
-      "管理员可在会员列表开通或撤销频道主持及论坛版块管理权限，用户名同步显示到对应位置。",
-      "自己的节目留言、论坛帖子及回复支持编辑和删除，个人中心也可管理。",
-      "同一邮箱不可重复注册；管理员可在确认邮箱及原因后删除无用会员账号。"
+      "移除重复的创作者中心，统一使用发布电台入口。",
+      "发布电台登录后直接填写资料，无需邀请码；节目草稿保存在本机，正式上传与送审仍由已授权的频道管理入口处理。"
     ],
     "en": [
-      "Administrators can grant or revoke channel host and forum board permissions. Assigned members' current usernames appear publicly.",
-      "Edit and delete your own episode comments, forum posts and replies, including from your account.",
-      "Duplicate email registration is blocked. Administrators can delete unused member accounts after confirming the email and reason."
+      "Removed the duplicate Creator Center. Use Publish Radio for episode details.",
+      "Signed-in users can enter episode details without an invitation code. Drafts stay on this device; authorized channel management handles uploads and review submissions."
     ]
   }
 }
