@@ -10,7 +10,7 @@ const passwordOK = value => typeof value === 'string' && value.length >= 12 && v
 const hashPassword = (password, salt) => scrypt(password, salt, 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
 const cookie = (token, lifetime = 28800) => `${cookieName}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${lifetime}`;
 
-export function createAuth(db, env, origin) {
+export function createAuth(db, env, origin, { authenticateMember } = {}) {
   let activeHashes = 0;
   const failures = new Map();
   const now = () => Date.now();
@@ -34,11 +34,22 @@ export function createAuth(db, env, origin) {
   }
   async function authenticate(request) {
     const raw = sessionToken(request);
-    if (!/^[0-9a-f]{64}$/.test(raw)) error('请先登录电台内容后台。', 401);
-    const record = await db.prepare('SELECT * FROM sessions WHERE token=? AND expires>?').get(digest(raw), now());
-    if (!record) error('登录已过期，请重新登录。', 401);
+    const record = /^[0-9a-f]{64}$/.test(raw) ? await db.prepare('SELECT * FROM sessions WHERE token=? AND expires>?').get(digest(raw), now()) : null;
+    if (!record) {
+      try { return await memberActor(request); }
+      catch (e) { if (e.status !== 401) throw e; error('请先登录电台内容后台。', 401); }
+    }
     try { return await actorFor(record.email); }
     catch (e) { await db.prepare('DELETE FROM sessions WHERE email=?').run(record.email); throw e; }
+  }
+  async function memberActor(request) {
+    if (!authenticateMember) error('请先登录电台账号。', 401);
+    const member = await authenticateMember(request);
+    const { data } = await readState(env);
+    // Registration does not verify email; require an explicit link to this account ID.
+    const linked = (data.users || []).find(user => user.listenerId === member.id && user.email === member.email);
+    if (!linked || linked.status !== 'active' || !ROLE_PERMISSIONS[linked.role]?.length) error('当前账号尚未获得频道管理授权，请联系管理员。', 403);
+    return { ...await actorFor(member.email), memberSession: true };
   }
   async function issueInvite(email, issuer = 'server-console') {
     const raw = randomBytes(32).toString('hex');
@@ -128,5 +139,5 @@ export function createAuth(db, env, origin) {
       await db.prepare('DELETE FROM invitations WHERE email=?').run(user.email);
     }
   }
-  return { authenticate, handle, issueInvite, revokeDisabled };
+  return { authenticate, memberActor, handle, issueInvite, revokeDisabled };
 }

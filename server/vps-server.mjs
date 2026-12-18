@@ -12,7 +12,7 @@ import { createAppDownloads } from './app-downloads.mjs';
 import { createCommunity } from './community.mjs';
 import { announceRelease } from './station-notices.mjs';
 import { onRequest } from '../functions/_middleware.js';
-import { json, securityHeaders, readState } from './content.js';
+import { json, securityHeaders, readState, permissionsFor, hostChannels, CHANNELS } from './content.js';
 import { assertAccountAllowed } from './community-schema.mjs';
 
 export function createApplication({ publicRoot, storageRoot, origin, ownerEmails, sessionSecret, mysql, rssEmail, listenerMailer = createListenerEmail({ origin }) }) {
@@ -24,7 +24,7 @@ export function createApplication({ publicRoot, storageRoot, origin, ownerEmails
     if (account && !allowBanned) await assertAccountAllowed(db, id);
     return account;
   };
-  const auth = createAuth(db, env, origin);
+  const auth = createAuth(db, env, origin, { authenticateMember: request => listeners.authenticate(request) });
   const listeners = createListenerAuth(db, origin, listenerMailer, { codeSecret: sessionSecret, avatarBucket: bucket,
     onAccountDeleted: async account => {
       const {data,etag}=await readState(env);
@@ -56,6 +56,13 @@ export function createApplication({ publicRoot, storageRoot, origin, ownerEmails
   async function handle(request, ip = 'local') {
     const url = new URL(request.url);
     if (url.origin !== origin) return json({ error: 'Unknown origin' }, 421);
+    if (url.pathname === '/api/listener/publishing') {
+      if (request.method !== 'GET') return json({ error: '仅支持 GET 请求。' }, 405);
+      try {
+        const actor = await auth.memberActor(request), canUpload = permissionsFor(actor).includes('episodes');
+        return json({ canUpload, channels: canUpload ? actor.role === 'channel_host' ? hostChannels(actor) : CHANNELS : [] });
+      } catch (error) { return json({ error: error.status ? error.message : '暂时无法核对上传权限，请重试。' }, error.status || 503); }
+    }
     const download = appDownloads(request); if (download) return download;
     const communityResponse = await community.handle(request, ip); if (communityResponse) return communityResponse;
     const listenerResponse = await listeners.handle(request, ip); if (listenerResponse) return listenerResponse;

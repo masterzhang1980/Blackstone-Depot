@@ -40,7 +40,7 @@
     } else if(view==='audit') {
       $('#workspace').innerHTML=heading('AUDIT / 可追溯','操作记录')+`<p class="muted">最近 200 次修改。完整内容快照保存在私有存储，便于核查和恢复。</p><div class="studio-card">${data.audit.length?[...data.audit].reverse().map(r=>`<div class="audit-row"><time>${esc(date(r.at))}</time><div>${esc(r.actor)} · ${esc({save:'保存',publish:'发布',unpublish:'下架'}[r.action]||r.action)}<br>${esc(r.title)}</div></div>`).join(''):'<p class="empty">尚无操作记录。</p>'}</div>`;
     } else {
-      $('#workspace').innerHTML=heading('SECURITY / 状态','安全与上线')+`<div class="studio-card"><h2>${session.local?'当前为本机测试':'管理员身份已验证'}</h2><ul class="security-list"><li>当前角色：${esc(roles[session.role])} · ${esc(session.email)}</li><li>管理路径：/admin/；独立于听众账户。</li><li>${session.authMode==='password'?'邮箱与独立密码登录；HTTPS、安全会话、失败限流。当前未启用双重验证。':'线上必须配置 Cloudflare Access，建议使用带双重验证的身份提供商。'}</li><li>API 验证身份、角色及请求来源，未配置时拒绝访问。</li><li>音频存放在私有存储；MP3 ≤ 90MB，封面 ≤ 6MB。</li><li>草稿与已发布内容分离，禁止多人静默覆盖。</li><li>允许的结账域名：${esc((session.checkoutHosts||[]).join('、'))}。</li><li>数字商品的文件交付和退款需要由商户服务配置；这里不公开上传数字商品原件。</li><li>正式听众注册已接入；社区内容、封禁与站内信保存在服务器。订单同步尚未接入。</li></ul>${session.authMode==='password'?'<p><a class="btn" href="/admin/login#password">修改我的密码</a></p>':''}<a class="btn" href="/admin/vendor/TABLER-LICENSE.txt" target="_blank" rel="noopener">开源组件许可 ↗</a></div>`;
+      $('#workspace').innerHTML=heading('SECURITY / 状态','安全与上线')+`<div class="studio-card"><h2>${session.local?'当前为本机测试':'管理员身份已验证'}</h2><ul class="security-list"><li>当前角色：${esc(roles[session.role])} · ${esc(session.email)}</li><li>管理路径：/admin/；${session.memberSession?'沿用已授权会员登录。':'独立管理登录。'}</li><li>${session.memberSession?'沿用会员账号；每次操作核对有效会话和管理授权。':session.authMode==='password'?'邮箱与独立密码登录；HTTPS、安全会话、失败限流。当前未启用双重验证。':'线上必须配置 Cloudflare Access，建议使用带双重验证的身份提供商。'}</li><li>API 验证身份、角色及请求来源，未配置时拒绝访问。</li><li>音频存放在私有存储；MP3 ≤ 90MB，封面 ≤ 6MB。</li><li>草稿与已发布内容分离，禁止多人静默覆盖。</li><li>允许的结账域名：${esc((session.checkoutHosts||[]).join('、'))}。</li><li>数字商品的文件交付和退款需要由商户服务配置；这里不公开上传数字商品原件。</li><li>正式听众注册已接入；社区内容、封禁与站内信保存在服务器。订单同步尚未接入。</li></ul>${session.authMode==='password'&&!session.memberSession?'<p><a class="btn" href="/admin/login#password">修改我的密码</a></p>':''}<a class="btn" href="/admin/vendor/TABLER-LICENSE.txt" target="_blank" rel="noopener">开源组件许可 ↗</a></div>`;
     }
   }
   function field(label,name,value='',type='text',extra='') {return `<label class="field">${label}<input class="form-control" name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;}
@@ -128,7 +128,23 @@
     }catch(e){notice(e.message);}
   }
   async function start(){
-    try{session=await api('session');$('#identity').textContent=roles[session.role]+' · '+session.email;$('#local-banner').hidden=!session.local;document.querySelector('a[href="/cdn-cgi/access/logout"]').hidden=!!session.local;if(session.authMode==='password'){const logout=document.querySelector('a[href="/cdn-cgi/access/logout"]');logout.href='/admin/login';logout.onclick=async e=>{e.preventDefault();await fetch('/api/auth/logout',{method:'POST',headers:{'Content-Type':'application/json','X-Blackstone-Admin':'1'},body:'{}'});location.replace('/admin/login');};}data=await api('content');communityAdmin=window.BlackstoneAdminCommunity.create({api,session,workspace:$('#workspace'),notice,esc,date,onAccessSaved:result=>{data=result;},onInvite:inviteUser});render();}
+    try{
+      session=await api('session');$('#identity').textContent=roles[session.role]+' · '+session.email;$('#local-banner').hidden=!session.local;
+      const logout=document.querySelector('[data-admin-logout],a[href="/cdn-cgi/access/logout"]');
+      if(logout){logout.dataset.adminLogout='1';logout.hidden=!!session.local;if(session.authMode==='password'){
+        logout.href=session.memberSession?'/#account':'/admin/login';
+        logout.onclick=async e=>{e.preventDefault();const response=await fetch(session.memberSession?'/api/listener/logout':'/api/auth/logout',{method:'POST',headers:{'Content-Type':'application/json',[session.memberSession?'X-Blackstone-Listener':'X-Blackstone-Admin']:'1'},body:'{}'});if(response.ok)location.replace(logout.href);else notice('退出失败，请重试。');};
+      }}
+      data=await api('content');communityAdmin=window.BlackstoneAdminCommunity.create({api,session,workspace:$('#workspace'),notice,esc,date,onAccessSaved:result=>{data=result;},onInvite:inviteUser});
+      const params=new URLSearchParams(location.search),channel=params.get('channel');
+      if(params.get('new')==='episode'&&can('episodes')){
+        view='episodes';render();edit('episodes',null);
+        const select=$('#content-form [name=channel]');
+        if([...select.options].some(option=>option.value===channel))select.value=channel;
+        const next=Math.max(0,...data.episodes.filter(row=>row.draft.channel===select.value).map(row=>Number(row.draft.number)||0))+1;
+        $('#content-form [name=number]').value=String(next).padStart(3,'0');
+      }else render();
+    }
     catch(e){$('#identity').textContent='尚未登录';$('#workspace').innerHTML=heading('ACCESS / 管理入口','先验证管理员身份。')+`<div class="studio-card"><h2>后台未开放</h2><p>${esc(e.message)}</p><p>正式入口需要配置管理员邮箱和安全登录。请使用已启动的本机后台服务进行预览。</p><button class="btn" id="retry">重新连接</button></div>`;$('#retry').onclick=start;}
   }
   start();

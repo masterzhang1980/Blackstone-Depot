@@ -1,12 +1,12 @@
 {
-  "version": "v1.25",
+  "version": "v1.26",
   "status": "development",
   "privacyPolicyVersion": "2026-12-18",
   "listenerDeletion": "settings-and-web-password-confirmation",
-  "productionRelease": "v1.24-member-management-20261218",
+  "productionRelease": "v1.25-publish-simplification-20261218",
   "baselineVerifiedOn": "2026-12-18",
-  "productionBaseline": "v1.24-member-management-20261218",
-  "targetRelease": "v1.25-publish-simplification-20261218",
+  "productionBaseline": "v1.25-publish-simplification-20261218",
+  "targetRelease": "v1.26-channel-upload-20261218",
   "listenerRegistration": "email-password-immediate-session-no-verification",
   "listenerRecovery": "email-code-sms-not-connected",
   "emailRollout": "large-code-html-templates-approved",
@@ -41,5 +41,5 @@
   "nativePlayer": "volume-light-dials-dark-glass",
   "communityOwnership": "author-edit-delete-comments-topics-replies",
   "publicAssignments": "current-member-usernames",
-  "publishingEntry": "single-publish-entry-login-only-local-draft-no-invitation"
+  "publishingEntry": "member-session-scoped-real-channel-upload"
 }

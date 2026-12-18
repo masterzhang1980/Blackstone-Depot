@@ -140,7 +140,7 @@ try{
  assert.equal(await app.db.prepare('SELECT id FROM listener_accounts WHERE id=?').get(bob.id),undefined);
  assert(!(await expect(call('/api/admin/content',undefined,admin))).users.some(u=>u.email===bob.email));
  await expect(call('/api/listener/session',undefined,bob.cookie),401);
- const fresh=await register('BOB@EXAMPLE.COM');assert.notEqual(fresh.id,bob.id);await expect(call('/api/admin/content',undefined,fresh.cookie),401);
+ const fresh=await register('BOB@EXAMPLE.COM');assert.notEqual(fresh.id,bob.id);await expect(call('/api/admin/content',undefined,fresh.cookie),403);
  await save({email:fresh.email,listenerId:fresh.id,role:'moderator',status:'active',boards:['news'],channels:[]});
  await expect(call('/api/listener/delete',{currentPassword:password,accountId:fresh.id},fresh.cookie));
  assert(!(await expect(call('/api/admin/content',undefined,admin))).users.some(user=>user.listenerId===fresh.id),'self deletion revokes and removes linked staff identity');

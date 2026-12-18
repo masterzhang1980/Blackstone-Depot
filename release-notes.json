@@ -1,15 +1,15 @@
 {
-  "version": "v1.25",
+  "version": "v1.26",
   "announce": false,
   "publishedAt": "2026-12-18",
   "notes": {
     "zh": [
-      "移除重复的创作者中心，统一使用发布电台入口。",
-      "发布电台登录后直接填写资料，无需邀请码；节目草稿保存在本机，正式上传与送审仍由已授权的频道管理入口处理。"
+      "发布电台已接通真实频道上传入口。",
+      "已授权的频道主持使用当前账号即可上传节目并提交审核，无需另设后台密码。"
     ],
     "en": [
-      "Removed the duplicate Creator Center. Use Publish Radio for episode details.",
-      "Signed-in users can enter episode details without an invitation code. Drafts stay on this device; authorized channel management handles uploads and review submissions."
+      "Publish Radio now opens real channel uploads.",
+      "Authorized channel hosts can upload and submit episodes for review using their existing member session."
     ]
   }
 }

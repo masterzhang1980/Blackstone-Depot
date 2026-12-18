@@ -80,6 +80,15 @@
  const readMessages=()=>serverCommunity?notices.filter(item=>item.read).map(item=>item.id):(Array.isArray(messageReads[state.user?.name||'guest'])?messageReads[state.user?.name||'guest']:[]);
  const unreadMessages=()=>serverCommunity?inboxUnread:notices.filter(item=>!readMessages().includes(item.id)).length;
  const serverCommunity=protectedPlayback||!!native;
+ let publisherAccount='',publisherAccess=null,publisherError='',publisherLoading=false;
+ async function loadPublisher(){
+  const id=state.user?.id;if(!id||publisherLoading)return;
+  publisherAccount=id;publisherLoading=true;publisherAccess=null;publisherError='';
+  try{const result=await listenerApi('/api/listener/publishing');if(state.user?.id===id)publisherAccess=result;}
+  catch(error){if(state.user?.id===id)publisherError=socialError(error);}
+  finally{publisherLoading=false;if(state.page==='publish')render();}
+ }
+ document.addEventListener('click',e=>{if(e.target.closest('[data-action=publisher-retry]'))loadPublisher();});
  let communityLoading=false,communityError='',communityPage=0,communityMore=false,communitySequence=0,communityWriting=false;
  let boardModerators={},minePosts=[],mineLoading=false,mineError='',minePage=0,mineMore=false;
  let inboxLoading=false,inboxError='',inboxPage=0,inboxMore=false,inboxUnread=0,inboxSequence=0,lastInboxCheck=0;
@@ -242,6 +251,7 @@
   finishLogout();
  }
  function finishLogout(deletedId){
+  publisherAccount='';publisherAccess=null;publisherError='';
   state.logoutBusy=false;state.profileDraft=null;state.profileFeedback='';state.profileWelcome=false;
   if(miniPreview){savePlayback();detachAudio();}else stopLocal();
   if(deletedId)clearOwnedData(deletedId);
@@ -578,6 +588,12 @@
 
  function prototypeControls(includeAudio=true){return `<details class="prototype-controls"><summary>原型体验设置</summary><a class="quiet-button" href="#stats">查看本次体验数据 ↗</a><a class="quiet-button" href="#community-admin">社区编辑预览 ↗</a>${includeAudio?`<section class="audio-settings"><h3>本机音频试听</h3><p>选择有权使用的本机音频测试播放；不上传，不代表同步广播。</p><button class="line-button" type="button" data-action="local-audio">选择音频文件</button>${state.localName?`<p>${verbatim(state.localName)}</p><button class="quiet-button" type="button" data-action="clear-audio">结束本机试听</button>`:''}</section>`:''}</details>`;}
  function publish(){if(!state.user)return pageShell('PUBLISH / 发布电台','登录后，准备这一期节目。','登录后可以填写节目资料、保存本机草稿。','<button type="button" class="primary-button" data-action="creator-account">进入登录 / 注册 ↗</button>');
+ if(serverCommunity){
+  if(publisherAccount!==state.user.id||publisherLoading)return pageShell('PUBLISH / 发布电台','准备上传节目。','正在核对你的频道授权…','<p role="status">请稍候。</p>');
+  if(!publisherAccess?.canUpload)return pageShell('PUBLISH / 发布电台','上传权限尚未开通。',publisherError||'当前账号尚未获得频道上传权限，请联系管理员授权。','<p class="hint">授权后使用当前账号登录，即可上传整期 MP3。</p><a class="line-button" href="#account">返回个人中心</a><button class="quiet-button" type="button" data-action="publisher-retry">重新核对权限</button>');
+  const links=publisherAccess.channels.map(id=>{const c=catalog.channels.find(c=>c.id===id);return c?'<a class="primary-button" href="'+(native?'https://blkstone.net/#publish':'/admin/?new=episode&channel='+encodeURIComponent(id))+'">上传到'+escape(c.name)+' ↗</a>':'';}).join('');
+  return pageShell('PUBLISH / 发布电台','把这一期，上传好。',native?'请在网页打开上传入口，登录同一个已授权账号。':'频道授权已核对，使用当前账号即可上传，无需另外设置后台密码。','<div class="button-row">'+links+'</div><p class="hint">整期音频支持 MP3，最大 90MB。上传后可保存服务器草稿、添加封面并提交审核；审核通过后公开。</p><p class="hint">以前保存的本机文字草稿仍可在「我的发布 → 电台帖」查看。</p>');
+ }
  if(state.result)return pageShell('DRAFT / 资料预览','这一期，已整理好。',miniPreview?'节目审核资料已保存为本机草稿，尚未送审或发布。':'音频未上传，节目尚未发布。',`<div class="result-panel"><span class="creator-account">@${escape(state.result.creator===state.user?.id?listenerName():state.result.creator)}</span><h2>${verbatim(state.result.title)}</h2><p>${verbatim(state.result.description)}</p><p class="hint">${escape(catalog.channels.find(c=>c.id===state.result.channel)?.name)} / ${verbatim(state.result.fileName)}</p>${englishEditor(state.result)}<span class="tag">本机草稿</span><p class="hint">本机只保存节目文字资料；音频不会存入草稿。正式上传与送审请使用管理员已授权的频道管理入口。</p><div class="button-row"><button type="button" class="primary-button" data-action="edit-draft">继续编辑</button><a href="#radio?channel=${state.result.channel}" class="line-button">查看频道 ↗</a></div></div>`);
 
  const v=state.publishValues;return pageShell('PUBLISH / 节目资料','给这一期一个名字。','填写节目资料并保存本机草稿，无需邀请码。音频不会上传，节目尚未送审或发布。',`<form id="upload-form" class="form-stack"><label class="field">创作者账户<input readonly value="@${escape(listenerName())}"></label><label class="field">节目名称<input name="title" required maxlength="60" placeholder="这一期的标题" value="${escape(v.title)}"></label><label class="field">发布频道<select name="channel">${availableChannels.slice(1).map(c=>`<option value="${c.id}" ${v.channel===c.id?'selected':''}>${escape(c.name)}</option>`).join('')}</select></label><label class="field">整期情绪<textarea name="description" required maxlength="${miniPreview?100:500}" placeholder="不用逐首介绍，描述这段音乐带来的感受">${escape(v.description)}</textarea></label><label class="file-zone"><strong>选择节目音频</strong><input type="file" id="publish-file" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg"><span class="hint" id="publish-file-info">${state.publishFile?verbatim(state.publishFile.name):'仅在本机选择，不会上传'}</span></label><label class="check-field"><input type="checkbox" name="rights" required><span>我确认有权上传节目及其中使用的内容。</span></label><label class="check-field"><input type="checkbox" name="autoEnglish" checked><span>生成英文版</span></label><p class="hint">保存时翻译中文标题和简介；仅处理这两项文字，不发送音频。</p><p class="error" id="upload-error" role="alert"></p><button class="primary-button" type="submit">${miniPreview?'保存节目审核资料草稿':'预览节目资料 ↗'}</button>${miniPreview?'<p class="hint">本机保存，不上传或送审；接入正式服务后由审核人员审核发布。</p>':''}<button class="quiet-button" type="button" data-action="reset-publish">清空当前表单</button></form>`);}
@@ -686,6 +702,7 @@
   if(!root.classList.contains('is-simple'))leaveFocusFullscreen();
   main.innerHTML=({home,radio,book,account,publish,store,cart,legal,stats,about,messages,community,'community-admin':communityAdmin}[state.page]||home)();header();updateDock();
   syncLanguage();restoreEmailDraft();appUpdates?.render();
+  if(state.page==='publish'&&serverCommunity&&state.user&&publisherAccount!==state.user.id&&!publisherLoading)loadPublisher();
   const nav=$('#mobile-channel-scroll');if(nav)nav.scrollLeft=navOffset;
  }
  function rememberForm(){const form=$('#upload-form')||$('#review-form');if(form)state.publishValues={title:form.elements.title.value,description:form.elements.description.value,channel:form.elements.channel.value};}
