@@ -87,7 +87,7 @@ async function session(runtime, options = {}) {
     async addListener(name, callback) {assert.equal(name, 'playbackState'); nativeListener = callback; return {remove() {}};},
     async getState() {calls.push(['getState']); return {...state};},
     async load(payload) {calls.push(['load', clone(payload)]); return update({episodeId: payload.episodeId,
-      position: payload.position ?? bookmarks[payload.episodeId] ?? 0, duration: 300, paused: true, loaded: true, volume: payload.volume});},
+      position: payload.position ?? bookmarks[payload.episodeId] ?? 0, duration: 300, paused: true, loaded: true, ended: false, volume: payload.volume});},
     async play() {calls.push(['play']); return update({paused: false});},
     async pause() {calls.push(['pause']); return update({paused: true});},
     async stop() {calls.push(['stop']); return update({episodeId: '', position: 0, duration: 0, paused: true, loaded: false, sleepDeadline: 0});},
@@ -140,7 +140,8 @@ async function session(runtime, options = {}) {
           }};
           if (url.pathname === '/api/community')return {status:200,data:{posts:[],moderators:{},hasMore:false}};
           if(url.pathname==='/app-release.json')return {status:200,data:{schemaVersion:1,version:'v1.17',android:{available:true,versionName:'0.1.3',versionCode:4,url:'/downloads/blackstone-v1.17-android.apk',bytes:1024,sha256:'a'.repeat(64),minimumOS:'7.0',buildType:'release'}}};
-          if (url.pathname === '/api/listener/session') return {status: 200, data: {user: null}};
+          if (url.pathname === '/api/listener/session') return {status: 200, data: {user: options.listener || null}};
+          if (url.pathname === '/api/inbox') return {status:200,data:{messages:[], unreadCount:0, hasMore:false}};
           assert.equal(url.pathname, '/api/native/radio/session'); assert.equal(request.method, 'POST');
           return {status: 200, data: {url: 'https://blkstone.net/api/native/radio/episode/'+request.data.episodeId,
             authorization: 'mock-native-session', expiresAt: clock+3600000}};
@@ -165,6 +166,7 @@ async function session(runtime, options = {}) {
   };
   const result = {calls, requests, values, systemBars, audio: context.BlackstoneNative?.audio || element('audio'), catalog: context.BlackstoneCatalog,
     nativeState: () => state, html: () => main.innerHTML, hash: () => location.hash,
+    finish() {update({position: 300, ended: true, paused: true});},
     page: () => app.dataset.page, channel: () => app.dataset.channel, ready, settle,
     mutations: () => calls.filter(([name]) => name !== 'getState'),
     route(hash) {location.hash = hash; emit('window:hashchange');},
@@ -228,24 +230,53 @@ async function session(runtime, options = {}) {
     releaseContent(); releaseAuth(); await app.ready();
     assert.equal(app.page(), 'radio'); assert.doesNotMatch(app.html(), /brand-splash/);
   });
-  await check('late content restores the paused episode after the two-second transition without replay or another splash', async () => {
+  await check('late content starts the featured bookmark exactly once after the splash', async () => {
     let release;
     const app = await session(runtime, {inspectSplash: true, deferReady: true,
-      state: live({paused: true}), contentGate: new Promise(resolve => {release = resolve;}),
+      state: live({paused: true, loaded: false}), contentGate: new Promise(resolve => {release = resolve;}),
       saved: {'blackstone-v2-sleep-deadline': JSON.stringify(now-10000)}});
     await app.settle(); app.tick(2000); await app.settle();
     assert.equal(app.page(), 'radio'); assert.deepEqual(app.mutations(), []);
     release(); await app.ready();
     assert.match(app.hash(), /#radio\?channel=blackstone&episode=001$/);
-    assert.equal(app.audio.currentTime, 73); assert.equal(app.audio.paused, true);
-    assert.deepEqual(app.mutations(), []); assert.doesNotMatch(app.html(), /brand-splash/);
+    assert.equal(app.audio.currentTime, 73); assert.equal(app.audio.paused, false);
+    assert.equal(app.calls.filter(([name])=>name==='play').length,1); assert.doesNotMatch(app.html(), /brand-splash/);
   });
-  await check('App startup splash preserves a restored paused episode and does not start playback', async () => {
-    const app = await session(runtime, {hash: '', inspectSplash: true, state: live({paused: true})});
-    assert.equal(app.page(), 'home'); assert.deepEqual(app.mutations(), []);
-    app.tick(2000); await app.settle();
-    assert.equal(app.page(), 'radio'); assert.equal(app.audio.currentTime, 73);
-    assert.equal(app.audio.paused, true); assert.deepEqual(app.mutations(), []);
+  await check('a normal launch resumes the featured episode only after the splash', async () => {
+    for (const loaded of [false,true]) {
+      const app = await session(runtime, {inspectSplash: true, state: live({episodeId: second, paused: true, loaded})});
+      assert.equal(app.page(), 'home'); assert.deepEqual(app.mutations(), []);
+      app.tick(2000); await app.settle();
+      assert.equal(app.page(), 'radio'); assert.equal(app.audio.currentTime, 73);
+      assert.equal(app.audio.episodeId, second); assert.equal(app.audio.paused, false);
+      assert.equal(app.calls.filter(([name])=>name==='play').length,1);
+      assert.equal(app.calls.find(([name])=>name==='load')[1].position,73);
+    }
+  });
+  await check('a jazz bookmark does not hijack featured playback or overwrite either position', async () => {
+    for(const late of [false,true]){
+      let release;
+      const app = await session(runtime, {state: live({episodeId:second, paused:true, loaded:false}),
+        bookmarks:{[id]:91}, content:{episodes:[episode(),episode(second,'001','jazz')]},
+        inspectSplash:true,deferReady:late,contentGate:late?new Promise(resolve=>{release=resolve;}):null});
+      await app.settle(); app.tick(2000); await app.settle();
+      if(late){assert.deepEqual(app.mutations(),[]);release();await app.ready();}
+      assert.equal(app.channel(),'blackstone'); assert.equal(app.audio.episodeId,id);
+      assert.equal(app.audio.paused,false); assert.equal(app.audio.currentTime,91);
+      assert.equal(app.calls.filter(([name])=>name==='play').length,1);
+      assert.equal(JSON.parse(app.values['blackstone-v2-playback-positions'])['guest:jazz:001'].position,73);
+    }
+  });
+  await check('an explicit episode wins over a different restored episode',async()=>{
+    const app=await session(runtime,{hash:'#radio?channel=blackstone&episode=002',state:live()});
+    assert.equal(app.audio.episodeId,second); assert.equal(app.audio.paused,false);
+  });
+  await check('a playing jazz service survives WebView recreation and foregrounding', async()=>{
+    const app=await session(runtime,{state:live({episodeId:second}),content:{episodes:[episode(),episode(second,'001','jazz')]},
+      listener:{id:'fixture',displayName:'Native listener',accountType:'listener'}});
+    app.foreground(); await app.settle();
+    assert.equal(app.channel(),'jazz');assert.equal(app.audio.episodeId,second);
+    assert.equal(app.audio.currentTime,73);assert.deepEqual(app.mutations(),[]);
   });
   await check('fullscreen is applied before routing and restored on foreground on every app page', async () => {
     const app = await session(runtime, {state: live()});
@@ -285,10 +316,11 @@ async function session(runtime, options = {}) {
     assert.equal(app.page(), 'radio'); assert.deepEqual(app.mutations(), []);
     assert.equal(app.calls.filter(([name]) => name === 'getState').length, 1);
   });
-  await check('paused native restore remains paused through startup, tick, and foreground refresh', async () => {
-    const app = await session(runtime, {state: live({paused: true})});
+  await check('a user pause stays paused on foreground without restarting featured', async () => {
+    const app = await session(runtime, {state: live()});
+    app.toggle(); await app.settle(); const before=clone(app.mutations());
     app.tick(); app.visibility(true); app.visibility(false); app.foreground(); await app.settle();
-    assert.equal(app.audio.paused, true); assert.equal(app.audio.currentTime, 73); assert.deepEqual(app.mutations(), []);
+    assert.equal(app.audio.paused, true); assert.equal(app.audio.currentTime, 73); assert.deepEqual(app.mutations(), before);
   });
   await check('restore on the shop route adopts the actual channel without interrupting its service', async () => {
     const app = await session(runtime, {hash: '#store', state: live({episodeId: second}),
@@ -341,10 +373,38 @@ async function session(runtime, options = {}) {
     assert.equal(app.calls.find(([name]) => name === 'load')[1].authorization, 'mock-native-session');
   });
   await check('fresh WebView with no web checkpoint lets native load its bookmark without seek zero', async () => {
-    const app = await session(runtime, {bookmarks: {[second]: 91}});
-    assert.equal(app.audio.episodeId, second); assert.equal(app.audio.currentTime, 91); assert.equal(app.audio.paused, false);
+    const app = await session(runtime, {bookmarks: {[id]: 91}});
+    assert.equal(app.audio.episodeId, id); assert.equal(app.audio.currentTime, 91); assert.equal(app.audio.paused, false);
     const load = app.calls.find(([name]) => name === 'load')[1];
     assert.equal(Object.hasOwn(load, 'position'), false); assert.ok(!app.calls.some(([name]) => name === 'seek'));
+  });
+  await check('channels start at the first episode, ignore old order preferences, and honour explicit selections', async () => {
+    const oldest = await session(runtime);
+    assert.equal(oldest.audio.episodeId, id);
+    const newest = await session(runtime, {saved: {'blackstone-v2-episode-orders': JSON.stringify({guest: 'newest'})}});
+    assert.equal(newest.audio.episodeId, id);
+    const direct = await session(runtime, {hash: '#radio?channel=blackstone&episode=002', saved: {'blackstone-v2-episode-orders': JSON.stringify({guest: 'newest'})}});
+    assert.equal(direct.audio.episodeId, second);
+  });
+  await check('native ended events advance by episode number and stop at the end regardless of old preferences', async () => {
+    for (const newest of [false, true]) {
+      const app = await session(runtime, {saved: {'blackstone-v2-episode-orders': JSON.stringify({guest: newest ? 'newest' : 'oldest'})}});
+      assert.equal(app.audio.episodeId, id);
+      app.finish(); await app.settle();
+      assert.equal(app.audio.episodeId, second);
+      assert.equal(app.audio.paused, false);
+      const count = app.calls.filter(([name]) => name === 'load').length;
+      app.finish(); await app.settle();
+      assert.equal(app.audio.paused, true);
+      assert.equal(app.calls.filter(([name]) => name === 'load').length, count);
+    }
+  });
+  await check('sleep expiry prevents native episode advance', async () => {
+    const app = await session(runtime, {saved: {'blackstone-v2-sleep-deadline': JSON.stringify(now + 1500)}});
+    app.tick(2000); await app.settle();
+    app.finish(); await app.settle();
+    assert.equal(app.audio.episodeId, id); assert.equal(app.audio.paused, true);
+    assert.equal(app.calls.filter(([name]) => name === 'load').length, 1);
   });
   await check('content failure keeps every channel managed and excludes browser/demo audio on navigation and play', async () => {
     const app = await session(runtime, {contentFails: true});

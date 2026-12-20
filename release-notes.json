@@ -1,15 +1,17 @@
 {
-  "version": "v1.28",
+  "version": "v1.29",
   "announce": false,
-  "publishedAt": "2026-12-19",
+  "publishedAt": "2026-12-20",
   "notes": {
     "zh": [
-      "各频道仅展示正式节目，清理旧分期草案和草稿后释放期号。",
-      "暗地可在个人中心管理已有电台节目，编辑或输入完整标题后删除。"
+      "打开 App，开屏结束后自动播放精选频道。切回前台不打断正在收听的节目，暂停状态也会保留。",
+      "分享时收听网址放在第一行，连同频道、期号和节目名一键复制。",
+      "展开播放器下方的节目列表即可选集，播放结束后按期号顺序续播本频道。"
     ],
     "en": [
-      "Channels display published episodes only; removing old drafts releases their episode numbers.",
-      "The designated radio manager can edit episodes or delete them after confirming the full title."
+      "Launch the app to play Featured automatically after the splash. Returning from the background keeps your playback or pause intact.",
+      "Copy the listening link first, followed by the channel, episode number and title, in one tap.",
+      "Open the episode list below the player to choose an episode, or listen in order within a channel."
     ]
   }
 }

@@ -37,8 +37,8 @@ public class BlackstoneSharePlugin extends Plugin {
 
     @PluginMethod public void copyText(PluginCall call) {
         String text = call.getString("text", "");
-        if (!text.startsWith("https://blkstone.net/#radio?channel=") || text.length() > 512) {
-            call.reject("Invalid station URL"); return;
+        if (!StationClipboard.accepts(text)) {
+            call.reject("Invalid station share"); return;
         }
         ClipboardManager clipboard = (ClipboardManager)getContext().getSystemService(Context.CLIPBOARD_SERVICE);
         clipboard.setPrimaryClip(ClipData.newPlainText("Blackstone Radio", text));

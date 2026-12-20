@@ -73,14 +73,16 @@
       <button class="close-dialog" type="button" data-action="close-share" aria-label="关闭分享">×</button>
       <p class="eyebrow">SHARE THE NIGHT</p><h2 id="share-title">分享电台，遇见同频的人</h2>
       <div id="share-card" class="share-card"></div>
-      <div class="share-options"><button type="button" data-share="wechat">微信好友</button><button type="button" data-share="timeline">朋友圈海报</button><button type="button" data-share="system">更多分享</button></div>
+      <label class="share-link-label" for="share-text">分享文案和链接</label>
+      <textarea id="share-text" rows="6" readonly spellcheck="false" translate="no"></textarea>
+      <button class="share-copy-button" type="button" data-share="copy-text">复制文案和链接</button>
+      <p id="share-feedback" class="hint" role="status" aria-live="polite"></p>
       <div id="share-poster-panel" hidden>
         <img id="share-poster-image" alt="电台分享海报，含当前频道与期数的收听二维码">
         <div id="share-poster-actions" class="share-options"><button type="button" data-share="poster">分享海报</button><button type="button" data-share="save">保存海报</button></div>
         <a id="share-poster-download" hidden download="blackstone-radio.png">下载海报</a>
       </div>
       <label class="share-link-label" for="share-link">收听链接</label><div class="share-link-row"><input id="share-link" type="url" readonly aria-label="收听链接"><button type="button" data-share="copy">复制链接</button></div>
-      <p id="share-feedback" class="hint" role="status" aria-live="polite"></p>
     </dialog>
     <dialog id="archive-dialog" aria-labelledby="archive-title"><button type="button" class="close-dialog" data-action="close-archive" aria-label="关闭往期节目">×</button><p class="eyebrow">PAST EPISODES</p><h2 id="archive-title">往期节目</h2><div id="archive-content"></div></dialog>
     <dialog id="image-dialog" aria-label="图片预览"><button type="button" class="close-dialog" data-action="close-image" aria-label="关闭图片">×</button><img id="expanded-image" alt="帖子图片"></dialog>

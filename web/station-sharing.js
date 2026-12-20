@@ -11,6 +11,10 @@
     if(episode)params.set('episode',episode);
     return origin+'#radio?'+params;
   }
+  function makeShareText(data,ui=s=>s){
+    const episode=[data.period,data.title].filter(Boolean).map(ui).join(' · ').replace(/[\r\n]+/g,' ');
+    return [data.url,ui('黑石电台')+' · '+ui(data.name),episode,ui('幸好还有音乐，一起听十分钟，晚点再睡吧')].filter(Boolean).join('\n');
+  }
   function makePoster(data,{document,qrcode}){
     const canvas=document.createElement('canvas');canvas.width=720;canvas.height=960;
     const ctx=canvas.getContext('2d');if(!ctx)throw new Error('CANVAS_UNAVAILABLE');
@@ -41,7 +45,7 @@
   function create({root,native,ui=s=>s,document=window.document,navigator=window.navigator,qrcode=window.qrcode,File=window.File,atob=window.atob}){
     const $=selector=>root.querySelector(selector),feedback=text=>{$('#share-feedback').textContent=ui(text);};
     const wechat=/MicroMessenger/i.test(navigator.userAgent||'');
-    let data,poster='',file=null,busy=false;
+    let data,shareText='',poster='',file=null,busy=false;
     function showPoster(){
       $('#share-card').hidden=true;$('#share-poster-panel').hidden=false;
       $('#share-poster-image').hidden=!poster;$('#share-poster-actions').hidden=!poster;
@@ -50,6 +54,7 @@
     return {
       open(channel){
         data={...channel,url:stationURL(channel.id,channel.episode)};poster='';file=null;
+        shareText=makeShareText(data,ui);$('#share-text').value=shareText;
         $('#share-link').value=data.url;$('#share-card').hidden=false;$('#share-poster-panel').hidden=true;
         try{
           poster=makePoster(data,{document,qrcode});
@@ -58,18 +63,22 @@
           $('#share-poster-download').download='blackstone-'+data.id+'-'+(data.episode||'radio')+'.png';
         }catch{poster='';}
         if(poster&&File)try{const bytes=Uint8Array.from(atob(poster.split(',')[1]),c=>c.charCodeAt(0));file=new File([bytes],'blackstone-radio.png',{type:'image/png'});}catch{file=null;}
-        feedback(wechat?'微信内请点右上角“…”发送给朋友；朋友圈也可以分享二维码海报。':'选择微信好友分享收听入口，或生成朋友圈二维码海报。');
+        feedback('文案和链接已生成，复制后打开微信粘贴给好友。');
       },
       async share(kind){
         if(!data||busy)return;
         if(kind==='timeline'){showPoster();return;}
-        if(kind==='copy'){
+        if(kind==='copy'||kind==='copy-text'){
+          const fullText=kind==='copy-text',text=fullText?shareText:data.url;
           try{
-            if(native?.copyText)await native.copyText(data.url);
-            else if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(data.url);
+            if(native?.copyText)await native.copyText(text);
+            else if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(text);
             else throw new Error('NO_CLIPBOARD');
-            feedback('已复制收听链接，打开微信粘贴给好友。');
-          }catch{$('#share-link').focus();$('#share-link').select();feedback('请长按上方链接复制，再到微信粘贴给好友。');}
+            feedback(fullText?'已复制文案和链接，打开微信粘贴给好友。':'已复制收听链接，打开微信粘贴给好友。');
+          }catch{
+            const field=$(fullText?'#share-text':'#share-link');field.focus();field.select();
+            feedback(fullText?'请长按上方文案全选复制，再到微信粘贴给好友。':'请长按上方链接复制，再到微信粘贴给好友。');
+          }
           return;
         }
         if(kind==='wechat'&&wechat){feedback('请点微信右上角“…”→“发送给朋友”。分享到朋友圈请使用二维码海报。');return;}
@@ -100,5 +109,5 @@
       }
     };
   }
-  return {stationURL,makePoster,create};
+  return {stationURL,makeShareText,makePoster,create};
 });

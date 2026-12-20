@@ -34,7 +34,7 @@
  const protectedPlayback=document.querySelector('meta[name=blackstone-playback]')?.content==='protected';
  function clearChannelSamples(channel){Object.assign(channel,{managedContent:true,episodes:[],currentEpisodeId:null,episode:'暂无节目',title:'等待主持人上传节目',description:'',status:'暂无节目',tracks:[],picks:[],reserveIds:[]});}
  // Published server records are authoritative; samples must not flash or return on failure.
- if(protectedPlayback||native)for(const channel of catalog.channels)if(channel.id!=='blackstone')clearChannelSamples(channel);
+ if(protectedPlayback||native)for(const channel of catalog.channels)clearChannelSamples(channel);
  const $=selector=>root.querySelector(selector);
  const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const storage={get(key,fallback){try{return JSON.parse(localStorage.getItem('blackstone-v2-'+key))??fallback;}catch{return fallback;}},set(key,value){try{localStorage.setItem('blackstone-v2-'+key,JSON.stringify(value));return true;}catch{return false;}}};
@@ -146,9 +146,9 @@
 
  const programSources=new Map();
  let playbackPositions=storage.get('playback-positions',{});if(!playbackPositions||Array.isArray(playbackPositions)||typeof playbackPositions!=='object')playbackPositions={};
- let loadedProgramKey=null,pendingSeek=null,playRequest=0,resumeOnVisible=false,playbackFeedback='',nativeRestored=false;
+ let loadedProgramKey=null,pendingSeek=null,playRequest=0,resumeOnVisible=false,playbackFeedback='',nativeRestoredPlaying=false;
  let nativeContentReady=!native,nativeStartupTarget=null;
- const programKey=(index=state.channel)=>{const c=catalog.channels[index];return c.id+':'+(c.managedContent?(state.episodeId||c.currentEpisodeId||'unpublished'):c.episode);};
+ const programKey=(index=state.channel)=>{const c=catalog.channels[index];return c.id+':'+(c.managedContent?(state.episodeId||preferredEpisodeId(c)||'unpublished'):c.episode);};
  const defaultProgram=protectedPlayback
   ?{url:'/api/radio/blackstone-001',name:'黑石精选 · 第001期',fingerprint:'blackstone-001',protected:true}
   :{url:'assets/continuous-test/first-song.mp3',name:'第001期首曲试听',fingerprint:'satie-gymnopedie-no-1-kevin-macleod'};
@@ -173,7 +173,9 @@
   if(Array.isArray(channel.episodes)&&(channel.episodes.length||channel.managedContent))return channel.episodes;
   return [{id:channel.currentEpisodeId||'001',label:channel.episode||'第001期',title:channel.title||'筹备中',description:channel.description||'',status:channel.status||'筹备中'}];
  }
- function selectedEpisode(channel){const entries=episodeEntries(channel),requested=state.episodeId;return entries.find(ep=>ep.id===requested)||entries.find(ep=>ep.id===channel.currentEpisodeId)||entries[0];}
+ function orderedEpisodes(channel){return [...episodeEntries(channel)].sort((a,b)=>String(a.number||a.id).localeCompare(String(b.number||b.id),'en',{numeric:true}));}
+ function preferredEpisodeId(channel){return orderedEpisodes(channel)[0]?.id||null;}
+ function selectedEpisode(channel){const entries=orderedEpisodes(channel),requested=state.episodeId;return entries.find(ep=>ep.id===requested)||entries[0];}
  function episodeChannel(channel){const episode=selectedEpisode(channel)||{},trackIds=Array.isArray(episode.trackIds)?episode.trackIds:[],tracks=trackIds.map(id=>channel.tracks.find(track=>track.id===id)).filter(Boolean);return {...channel,episode:episode.label||channel.episode,currentEpisodeId:episode.id,title:channel.managedContent?(english()?(episode.titleEn||episode.title):episode.title)||'节目准备中':episode.title||channel.title,description:channel.managedContent?(english()?(episode.descriptionEn||episode.description):episode.description)||'':episode.description||channel.description,hostName:channel.managedContent?episode.host:channel.hostName,hostNameEn:channel.managedContent?episode.hostEn:channel.hostNameEn,tracks:tracks.length?tracks:channel.tracks,picks:tracks.length?trackIds:channel.picks};}
  const current=()=>episodeChannel(catalog.channels[state.channel]);
  const avatarSource=(id=state.user?.avatar)=> /^[A-Za-z0-9_-]{16}$/.test(id)?(native?'https://blkstone.net':'')+'/api/listener/avatar/'+id:'assets/'+(profileAvatars.find(a=>a.id===id)||profileAvatars[0]).file;
@@ -320,9 +322,14 @@
  function tracksForCollection(){const c=current();return state.collection==='pool'?c.tracks:state.collection==='next'?[]:c.picks.map(id=>c.tracks.find(t=>t.id===id)).filter(Boolean);}
  function episodeLabel(c){return c.managedContent?(c.currentEpisodeId?c.episode:'暂无节目'):(c.tracks.length?c.episode:'筹备中');}
  function episodeHref(channel,episode){return '#radio?channel='+encodeURIComponent(channel.id)+'&episode='+encodeURIComponent(episode.id);}
+ function episodeMenuContent(channel,menuId){
+  const episodes=orderedEpisodes(channel),active=state.page==='radio'&&channel.id===current().id,compact=menuId.startsWith('nav-');
+  return `<div class="episode-list">${episodes.length?episodes.map(ep=>{const selected=active&&ep.id===state.episodeId;return `<a class="episode-list-item ${selected?'is-current':''}" href="${episodeHref(channel,ep)}" ${selected?'aria-current="true"':''}><span>${escape(ep.label||'第'+ep.id+'期')}</span>${compact?'':`<small>${escape(english()?(ep.titleEn||ep.title):ep.title)}</small>${selected?'<em>当前节目</em>':''}`}</a>`;}).join(''):'<p class="episode-empty">暂无已发布节目，发布后会出现在这里。</p>'}</div>`;
+ }
+ function channelEpisodePicker(){const c=current();return `<details class="episode-menu channel-episodes" id="channel-episodes"><summary><span><strong>节目列表</strong><small>${escape(periodLabel(c))}</small></span><span class="episode-chevron" aria-hidden="true">⌄</span></summary><div class="channel-episode-content">${episodeMenuContent(c,'channel')}</div></details>`;}
  function header(){
   $('.personal-center').hidden=!miniPreview;$('#channel-menu').hidden=miniPreview;$('.account-home-link').hidden=miniPreview;
-  if(!miniPreview)$('#channel-menu').innerHTML=availableChannels.map(c=>{const shortName=stationShortName(c),isCurrent=state.page==='radio'&&current().id===c.id,episodes=episodeEntries(c);return `<div class="station-nav-item ${isCurrent?'is-current':''}"><a href="#radio?channel=${c.id}" aria-label="${escape(c.name)}" ${isCurrent?'aria-current="page"':''}>${escape(shortName)}</a><details class="episode-menu"><summary aria-label="${escape(c.name)}各期节目"><span aria-hidden="true">⌄</span></summary><div class="episode-popover"><p>${escape(shortName)} · 各期节目</p>${episodes.map(ep=>`<a class="${ep.id===state.episodeId&&isCurrent?'is-current':''}" href="${episodeHref(c,ep)}"><span>${escape(ep.label||'第'+ep.id+'期')}</span><small>${escape(ep.title||'')}</small></a>`).join('')}</div></details></div>`}).join('')+`<a class="station-nav-community" href="${boardHref(current().id)}">社区</a>
+  if(!miniPreview)$('#channel-menu').innerHTML=availableChannels.map(c=>{const shortName=stationShortName(c),isCurrent=state.page==='radio'&&current().id===c.id;return `<div class="station-nav-item ${isCurrent?'is-current':''}"><a href="#radio?channel=${c.id}" aria-label="${escape(c.name)}" ${isCurrent?'aria-current="page"':''}>${escape(shortName)}</a><details class="episode-menu" id="nav-episodes-${c.id}"><summary aria-label="${escape(c.name)}各期节目"><span aria-hidden="true">⌄</span></summary><div class="episode-popover"><p>${escape(shortName)} · 各期节目</p>${episodeMenuContent(c,'nav-'+c.id)}</div></details></div>`}).join('')+`<a class="station-nav-community" href="${boardHref(current().id)}">社区</a>
    <a class="station-nav-store" href="#store" translate="no" data-original="黑石商店" data-en="Store">黑石商店</a>`;
   $('#account-label').setAttribute('translate',state.user?'no':'yes');$('#account-label').textContent=state.user?'@'+listenerName():'登录 / 注册';
   root.querySelectorAll('[data-bottom-page]').forEach(link=>{const active=link.dataset.bottomPage===state.page;link.setAttribute('aria-current',active?'page':'false');});
@@ -330,7 +337,7 @@
   root.querySelectorAll('.personal-center,.account-home-link,.account-link').forEach(link=>{if(state.page==='account')link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
  }
  function channelKeys(){const labels=['黑石精选','爵士','电子嘻哈','复古流行','纯音乐'];if(english())labels[0]='Select';return `<section class="channel-selection" aria-label="切换频道"><div class="station-keys" id="mobile-channel-scroll">${catalog.channels.map((ch,index)=>`<div class="channel-key-group"><button type="button" class="station-key" data-channel="${index}" aria-label="${escape(ch.name)}" aria-pressed="${index===state.channel}">${labels[index]}</button></div>`).join('')}</div></section>`;}
- function mobileEpisodePicker(){const c=current(),episodes=episodeEntries(c);return `<div class="episode-picker"><button class="episode-select-button station-period" type="button" data-action="mobile-archive" data-id="${c.id}" aria-label="${escape(c.name)}，${escape(periodLabel(c))}，选择期数" aria-controls="mobile-episode-menu" aria-expanded="${state.mobileArchive===c.id}">${escape(periodLabel(c))}<span aria-hidden="true">⌄</span></button>${state.mobileArchive===c.id?`<div class="mobile-episode-menu" id="mobile-episode-menu"><div class="mobile-episode-heading"><span>${escape(c.name)} · 各期节目</span><button type="button" data-action="mobile-archive" data-id="${c.id}" aria-label="收起各期节目">收起</button></div>${episodes.map(ep=>`<a class="${ep.id===state.episodeId?'is-current':''}" href="${episodeHref(c,ep)}" data-channel="${state.channel}"><strong>${escape(ep.label||'第'+ep.id+'期')}${ep.status&&/筹备|未制作|未发布/.test(ep.status)?' · 筹备中':''}</strong><small>${escape(ep.title||'')}</small></a>`).join('')}</div>`:''}</div>`;}
+ function mobileEpisodePicker(){return `<span class="episode-picker station-period">${escape(periodLabel(current()))}</span>`;}
 
 
  function lightMeter(){const channels=availableChannels,index=channels.findIndex(c=>c.id===current().id),last=Math.min(lastTunedChannel,channels.length-1),position=i=>8+i*84/(channels.length-1);lastTunedChannel=index;return '<div class="frequency-dial" aria-label="频道调频刻度"><div class="frequency-track" style="--needle-from:'+position(last)+'%;--needle-to:'+position(index)+'%"><span class="frequency-needle" aria-hidden="true"></span>'+channels.map((c,i)=>'<button type="button" class="frequency-point '+(i===index?'selected':'')+'" style="left:'+position(i)+'%" data-channel="'+catalog.channels.indexOf(c)+'" aria-label="切换到'+escape(c.name)+'" aria-pressed="'+(i===index)+'"><i></i><span>'+['黑石','爵士','电子','复古','纯音'][i]+'</span></button>').join('')+'</div></div>';}
@@ -377,7 +384,7 @@
  function mobileRadio(){const c=current(),stationName=c.id==='blackstone'?(english()?'Select':'黑石精选频道'):c.name;return `
   <section class="radio-page"><button type="button" class="simple-exit" data-action="simple-mode" aria-label="退出简洁">退出简洁 ↗</button>${channelKeys()}
   <section class="receiver" aria-label="收音机播放面板"><div class="dial"><div class="player-heading"><div class="dial-station"><div class="station-identity"><h1 class="station-name">${escape(stationName)}</h1><p class="station-en">${escape(c.en)}</p></div></div><div class="episode-meta"><div class="station-reading-line">${mobileEpisodePicker()}<span class="station-theme" title="${escape(c.title)}">${escape(c.title)}</span></div><button type="button" class="episode-time-toggle" data-action="seek-toggle" aria-expanded="${state.seekOpen}" aria-controls="seek-controls" title="点击调整播放进度"><span id="player-time">0:00</span><span aria-hidden="true"> / </span><span class="sr-only">整期总时长</span><span id="player-duration">待上传</span><span class="seek-toggle-icon" aria-hidden="true">⌄</span></button></div></div><div class="episode-timeline"><div class="timeline-actions"><button type="button" class="play-circle" data-action="play" aria-label="播放节目" aria-pressed="false">▶</button></div><div class="seek-controls" id="seek-controls" ${state.seekOpen?'':'hidden'}><input id="progress" type="range" min="0" max="100" step="0.1" value="0" aria-label="整期节目播放进度" disabled><div class="seek-caption"><span>拖动调整播放位置</span><button type="button" data-action="seek-close">收起</button></div></div></div>${lightMeter()}</div>
-  <span class="sr-only" id="player-status" role="status">线上音源待接入</span><p class="channel-playback-feedback" id="channel-playback-feedback" role="status"></p></section>
+  <span class="sr-only" id="player-status" role="status">线上音源待接入</span><p class="channel-playback-feedback" id="channel-playback-feedback" role="status"></p></section>${channelEpisodePicker()}
   <section class="episode-copy"><p>${escape(c.managedContent?c.description:episodeNotes[c.id]||c.description)}</p><div class="receiver-share"><button type="button" class="line-button" data-action="share">分享电台 ↗</button></div></section>
   ${creatorModule()}${hostSignature(c)}
   <section class="radio-notebook" aria-label="想说几句">${notebook()}</section></section>`;}
@@ -392,7 +399,7 @@
   <section class="radio-page"><div class="radio-topline"><span class="hint">为夜里还醒着的人。</span></div>
   <div class="radio-grid"><div class="radio-left"><section class="receiver" aria-label="收音机播放面板"><div class="dial"><div class="dial-top"><span>CHANNEL SELECTOR</span><span>${escape(episodeLabel(c))}${protectedPlayback?'':' · 上传时间：待上传'}</span></div><div class="dial-station"><div class="station-identity"><div class="station-reading-line"><h1>${escape(c.id==='blackstone'?'黑石精选频道':c.name)}</h1><span class="station-period">${escape(periodLabel(c))}</span><span class="station-theme">${escape(c.title)}</span></div><p>${escape(c.en)}</p></div></div><div class="dial-mood"><button type="button" class="play-circle" data-action="play" aria-label="播放节目">▶</button></div>${lightMeter()}<p class="hint" id="channel-playback-feedback" role="status" hidden></p><span class="sr-only" id="player-status" role="status">节目准备中</span></div>
 
-</section></div>
+</section>${channelEpisodePicker()}</div>
   <div class="program-panel"><section class="episode-story"><p class="eyebrow">${state.collection==='next'?'第002期 / 筹备中':escape(c.episode)}</p><h2>${escape(state.collection==='next'?'下一段声音，正在准备':c.title)}</h2>${hostSignature(c)}<div class="episode-paragraphs"><p>${escape(state.collection==='next'?'新的音乐，会在这里出现。':c.description)}</p><p>${escape(c.managedContent?'':(window.BlackstoneDesktopEpisodeNotes||{})[c.id]||c.description)}</p></div></section>
   ${desktopCreatorModule()}<div class="receiver-share"><button type="button" class="line-button" data-action="share">分享电台 ↗</button></div></div></div>
   <section class="radio-notebook" aria-label="想说几句">${notebook()}</section></section>`;}
@@ -753,7 +760,18 @@
   updateDock();
  }
  function activateProgram(autoPlay=true){if(channelLocked()){savePlayback();detachAudio();return;}const key=programKey(),source=getProgram(key);if(loadedProgramKey!==key){savePlayback();detachAudio();if(source){const checkpointKey=progressKey(key),saved=playbackPositions[checkpointKey+':'+source.fingerprint]||playbackPositions[checkpointKey],hasCheckpoint=saved?.fingerprint===source.fingerprint&&Number.isFinite(Number(saved.position)),position=hasCheckpoint?Number(saved.position):0;loadedProgramKey=key;state.localURL=source.url;state.localName=source.name;state.sourceChannel=state.channel;pendingSeek=native&&!hasCheckpoint?null:{key,position:Math.max(0,position)};audio.src=source.url;audio.load();applyPendingSeek();}}if(autoPlay)startCurrentProgram();}
- function setChannel(n,active){closeSeekControls();if(!catalog.channels[n])return;state.mobileArchive=null;const changed=state.channel!==n;if(changed){savePlayback();detachAudio();}state.channel=n;state.reply=null;state.notesExpanded=false;state.composer=false;state.collection='current';state.expanded=false;metrics.views[n]++;if(active&&changed)metrics.switches++;}
+ function setChannel(n,active){closeSeekControls();if(!catalog.channels[n])return;state.mobileArchive=null;const changed=state.channel!==n;if(changed){savePlayback();detachAudio();}state.channel=n;if(changed||!state.episodeId)state.episodeId=preferredEpisodeId(catalog.channels[n]);state.reply=null;state.notesExpanded=false;state.composer=false;state.collection='current';state.expanded=false;metrics.views[n]++;if(active&&changed)metrics.switches++;}
+
+ function advanceEpisode(){
+  if(!nativeContentReady||!audio.ended||channelLocked()||state.sleepExpired||checkSleep()||loadedProgramKey!==programKey())return;
+  if(!native&&!['radio','community','book'].includes(state.page))return;
+  const channel=catalog.channels[state.channel];if(!channel.managedContent)return;
+  const entries=orderedEpisodes(channel),index=entries.findIndex(ep=>ep.id===state.episodeId),next=entries[index+1];
+  if(index<0||!next)return;
+  savePlayback();state.episodeId=next.id;state.reply=null;state.notesExpanded=false;
+  if(state.page==='radio'){history.replaceState(history.state,'',episodeHref(channel,next));render();loadEpisodeNotes();}
+  activateProgram();
+ }
 
  function route(){
   notesRequest++;state.notesExpanded=false;episodeNotesLoading=false;episodeNotesMore=false;episodeNotesError=false;
@@ -773,7 +791,9 @@
    if(!state.entered){setChannel(n>=0?n:0,false);state.entered=true;}
    else if(n>=0&&n!==state.channel)setChannel(n,true);
    if(['current','next'].includes(params.get('collection')))state.collection=params.get('collection');
-   const requestedEpisode=params.get('episode'),entries=episodeEntries(catalog.channels[state.channel]);state.episodeId=entries.some(ep=>ep.id===requestedEpisode)?requestedEpisode:(catalog.channels[state.channel].currentEpisodeId||entries[0]?.id||null);
+   const requestedEpisode=params.get('episode'),channel=catalog.channels[state.channel],entries=episodeEntries(channel);
+   const returningToPlayback=['community','book'].includes(previousPage)&&loadedProgramKey===programKey();
+   state.episodeId=entries.some(ep=>ep.id===requestedEpisode)?requestedEpisode:(!requestedEpisode&&returningToPlayback?state.episodeId:preferredEpisodeId(channel));
   }
   if(['community','community-admin','book'].includes(next)){const requested=params.get('channel');const oldBoard=state.communityChannel;const post=params.get('post');
    const allowed=next==='community-admin'||post?communityModel.boards:publicBoards;
@@ -781,7 +801,20 @@
    state.topicId=allowed.includes(requested)?post:null;
    if(serverCommunity)posts=posts.filter(p=>p.channel!==state.communityChannel);
    state.forumComposer=false;if(!['community','book'].includes(previousPage)||oldBoard!==state.communityChannel){state.forumSort='hot';}}
-  if(['radio','community','book'].includes(previousPage)&&!['radio','community','book'].includes(next)&&!native){savePlayback();playRequest++;audio.pause();}closeSeekControls();clearTimeout(splashTimer);state.mobileArchive=null;state.accountMenu=false;if(next!=='radio'||channelLocked())state.simpleMode=false;if(next==='messages')state.selectedMessage=null;state.page=next;render();if(serverCommunity){if(next==='radio')loadEpisodeNotes();if(['community','book'].includes(next))loadCommunity();if(next==='messages')loadInbox();if(next==='account'&&['notes','publications'].includes(state.accountPanel))loadMine();}if(next==='radio'&&nativeContentReady){activateProgram(!nativeRestored&&!(['community','book'].includes(previousPage)&&loadedProgramKey===programKey()));nativeRestored=false;}if(native&&next==='home')splashTimer=setTimeout(()=>{if(state.page==='home'){nativeStartupTarget=native.startupRadioRoute||'#radio?channel=blackstone';location.replace(nativeStartupTarget);}},2000);window.scrollTo({top:0,behavior:'instant'});
+  if(['radio','community','book'].includes(previousPage)&&!['radio','community','book'].includes(next)&&!native){savePlayback();playRequest++;audio.pause();}closeSeekControls();clearTimeout(splashTimer);state.mobileArchive=null;state.accountMenu=false;if(next!=='radio'||channelLocked())state.simpleMode=false;if(next==='messages')state.selectedMessage=null;state.page=next;render();if(serverCommunity){if(next==='radio')loadEpisodeNotes();if(['community','book'].includes(next))loadCommunity();if(next==='messages')loadInbox();if(next==='account'&&['notes','publications'].includes(state.accountPanel))loadMine();}
+  if(next==='radio'&&nativeContentReady){
+   const sameProgram=loadedProgramKey===programKey();
+   const keepPlaying=sameProgram&&(nativeRestoredPlaying||['community','book'].includes(previousPage));
+   activateProgram((native||previousPage==='radio')&&!keepPlaying);
+   nativeRestoredPlaying=false;
+   nativeStartupTarget=null;
+  }
+  if(native&&next==='home')splashTimer=setTimeout(()=>{
+   if(state.page!=='home')return;
+   nativeStartupTarget=native.startupRadioRoute||'#radio?channel=blackstone';
+   location.replace(nativeStartupTarget);
+  },2000);
+  window.scrollTo({top:0,behavior:'instant'});
  }
  function closeSeekControls(){clearTimeout(seekTimer);state.seekOpen=false;seekDragging=false;const panel=$('#seek-controls'),toggle=$('[data-action="seek-toggle"]');if(panel){if(panel.contains?.(document.activeElement))toggle?.focus();panel.hidden=true;}toggle?.setAttribute('aria-expanded','false');}
  function scheduleSeekClose(delay=6000){clearTimeout(seekTimer);if(state.seekOpen&&!seekDragging)seekTimer=setTimeout(()=>closeSeekControls(),delay);}
@@ -812,10 +845,10 @@
   appUpdates.check();
  }
  function openShare(){
-  const c=current();
-  $('#share-card').innerHTML=`<small>BLACKSTONE / ${escape(periodLabel(c))}</small><h3>${escape(c.name)}</h3><p>${escape(c.title)}<br>幸好还有音乐，一起听十分钟，晚点再睡吧<br>全天开放，随时点播。</p>`;
+  const c=current(),period=c.managedContent?episodeLabel(c):periodLabel(c);
+  $('#share-card').innerHTML=`<small>BLACKSTONE / ${escape(period)}</small><h3>${escape(c.name)}</h3>`;
   stationSharing ||= window.BlackstoneSharing.create({root,native,ui});
-  stationSharing.open({id:c.id,name:c.name,title:c.title,period:periodLabel(c),episode:c.currentEpisodeId});
+  stationSharing.open({id:c.id,name:c.name,title:c.title,period,episode:c.currentEpisodeId});
   locale.apply($('#share-dialog'),english());$('#share-dialog').showModal();
  }
  function openSupport(){
@@ -834,7 +867,8 @@
   if(target.dataset.return){state.returnTo=target.dataset.return;state.accountPanel='profile';}
   if(miniPreview&&target.classList?.contains('account-link'))state.accountPanel='profile';
   if(target.matches?.('.personal-center,.account-home-link')){state.authOverride=false;emailLink=null;state.accountPanel='overview';if(state.page==='account')render();}
-  if(target.dataset.channel!==undefined){setChannel(Number(target.dataset.channel),true);render();activateProgram();loadEpisodeNotes();return;}
+  if(target.dataset.channel!==undefined){setChannel(Number(target.dataset.channel),true);history.replaceState(history.state,'',state.episodeId?episodeHref(catalog.channels[state.channel],{id:state.episodeId}):'#radio?channel='+current().id);render();activateProgram();loadEpisodeNotes();return;}
+  if(target.matches?.('.episode-list-item')&&target.hash===location.hash){event.preventDefault();root.querySelectorAll('.episode-menu').forEach(d=>d.open=false);return;}
   if(target.dataset.share){share(target.dataset.share);return;}
   if(target.dataset.communityChannel){if(state.page==='community-admin'&&communityModel.boards.includes(target.dataset.communityChannel)){state.communityChannel=target.dataset.communityChannel;state.forumComposer=false;render();}return;}
   if(serverCommunity&&state.page==='community-admin'&&(target.dataset.pin||target.dataset.communityChannel))return;
@@ -1035,6 +1069,7 @@
  audio.addEventListener('loadedmetadata',()=>{applyPendingSeek();updateDock();});
  ['timeupdate','pause','ended'].forEach(name=>audio.addEventListener(name,savePlayback));
  ['timeupdate','loadedmetadata','play','pause','ended','error'].forEach(name=>audio.addEventListener(name,updateDock));
+ audio.addEventListener('ended',advanceEpisode);
  document.addEventListener('visibilitychange',()=>{if(miniPreview&&!native){if(document.hidden){closeSeekControls();resumeOnVisible=!audio.paused;savePlayback();playRequest++;audio.pause();}else if(resumeOnVisible&&['radio','community','book'].includes(state.page)){resumeOnVisible=false;activateProgram();}}tickPlayback();});
  function tickPlayback(){
   if(native&&!nativeContentReady)return;
@@ -1070,13 +1105,13 @@
    const restored=await native.restorePlayback().catch(()=>null);
    if(restored){
     const {episode}=restored,index=catalog.channels.findIndex(channel=>channel.id===episode.channel);
-    if(index>=0){state.channel=index;state.episodeId=episode.number;state.entered=true;loadedProgramKey=programKey();state.localURL=episode.audio;state.localName=episode.title;state.sourceChannel=index;pendingSeek=null;nativeRestored=true;}
+    if(index>=0){state.channel=index;state.episodeId=episode.number;state.entered=true;loadedProgramKey=programKey();state.localURL=episode.audio;state.localName=episode.title;state.sourceChannel=index;pendingSeek=null;nativeRestoredPlaying=restored.playing;}
     state.sleepDeadline=Math.max(0,Number(audio.sleepDeadline)||0);state.sleepExpired=false;storage.set('sleep-deadline',state.sleepDeadline);
    }else await native.sleep(state.sleepDeadline).catch(()=>{});
   }
   const selected=catalog.channels[state.channel];
   if(selected.managedContent){
-   if(!selected.episodes.some(ep=>ep.id===state.episodeId))state.episodeId=selected.currentEpisodeId;
+   if(!selected.episodes.some(ep=>ep.id===state.episodeId))state.episodeId=preferredEpisodeId(selected);
    if(!native&&state.page==='radio')activateProgram(false);
   }
   // Initial content loading must not briefly render the brand page before routing.
@@ -1099,7 +1134,7 @@
    nativeContentReady=true;
    if(state.page==='radio'){
     // A slow response may restore an older episode after the splash has ended.
-    if(nativeRestored&&nativeStartupTarget===location.hash&&native.startupRadioRoute){nativeStartupTarget=native.startupRadioRoute;history.replaceState(null,'',nativeStartupTarget);}
+    if(nativeStartupTarget===location.hash&&native.startupRadioRoute){nativeStartupTarget=native.startupRadioRoute;history.replaceState(null,'',nativeStartupTarget);}
     route();
    }else if(state.page!=='home')render();
   });

@@ -64,8 +64,11 @@ window.BlackstoneNative={audio,platform,mountReceiver,
     if(!state)return null;
     const episode=episodes.find(row=>row.id===state.episodeId);
     if(!episode){await audio.stop();return null;}
-    if(defaultRadioRoute)this.startupRadioRoute='#radio?channel='+encodeURIComponent(episode.channel)+'&episode='+encodeURIComponent(episode.number);
-    return {state,episode};
+    // A cold bookmark in another channel must not redirect a normal launch.
+    // A playing service, however, owns the audio even if Android recreated the WebView.
+    const playing=state.loaded!==false && state.paused===false && !state.ended;
+    if(defaultRadioRoute && (playing || episode.channel==='blackstone'))this.startupRadioRoute='#radio?channel='+encodeURIComponent(episode.channel)+'&episode='+encodeURIComponent(episode.number);
+    return {state,episode,playing};
   },
   async fetchContent(){
     const data=await request('/api/content');
