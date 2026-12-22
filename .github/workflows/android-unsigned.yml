@@ -1,0 +1,77 @@
+name: Android unsigned APK
+
+on:
+  workflow_dispatch:
+  # Bootstrap on the isolated branch before the workflow exists on main.
+  push:
+    branches: [feature/v1.31-android-cloud]
+    paths: [.github/workflows/android-unsigned.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: native-app
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          overwrite-settings: false
+      - name: Prepare Android SDK
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" || ! -x "$ANDROID_HOME/build-tools/36.0.0/aapt" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          fi
+      - name: Test and sync Android assets
+        run: |
+          npm install --global --no-fund --no-audit pnpm@11.25.0
+          pnpm install --frozen-lockfile
+          pnpm run check
+          node scripts/build.mjs
+          pnpm exec cap sync android
+      - name: Assemble release without signing
+        working-directory: native-app/android
+        run: |
+          ./gradlew --no-daemon --max-workers=2 :app:assembleRelease
+      - name: Verify APK and calculate checksum
+        working-directory: native-app/android/app/build/outputs/apk/release
+        run: |
+          apk=app-release-unsigned.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          unzip -tq "$apk"
+          "$tools/aapt" dump badging "$apk" > badging.txt
+          grep -F "package: name='net.blkstone.radio'" badging.txt
+          if grep -q '^application-debuggable' badging.txt; then exit 1; fi
+          unzip -Z1 "$apk" > entries.txt
+          grep -Fx 'assets/public/native-runtime.js' entries.txt
+          if grep -Ei '(^META-INF/.*\.(RSA|DSA|EC|SF)$|\.(jks|keystore|p12|pem|key|mp3|m4a|flac|wav|ogg|aac|opus)$)' entries.txt; then exit 1; fi
+          if LC_ALL=C grep -aqF 'APK Sig Block 42' "$apk"; then exit 1; fi
+          sha256sum "$apk" | tee "$apk.sha256"
+          sha256sum --check "$apk.sha256"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: blackstone-android-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            native-app/android/app/build/outputs/apk/release/app-release-unsigned.apk
+            native-app/android/app/build/outputs/apk/release/app-release-unsigned.apk.sha256
+          retention-days: 3
+          if-no-files-found: error
+          compression-level: 0
