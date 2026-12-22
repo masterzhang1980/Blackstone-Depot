@@ -30,6 +30,7 @@ await fs.writeFile(path.join(out,'index.html'),html
   // First paint must already be the brand screen, before any bridge or network request.
   .replace('<html lang="zh-CN">','<html lang="zh-CN" class="native-app">')
   .replace('<div id="blackstone-app" data-channel="blackstone">','<div id="blackstone-app" data-channel="blackstone" data-page="home" class="phone-preview">')
+  .replace('<button type="button" data-action="simple-mode"', '<a class="account-home-entry" href="#radio"><img src="assets/icons/house.svg" alt=""><span data-original="主页" data-en="Home">主页</span></a>\n      $&')
   .replace('<main id="main"></main>',`<main id="main">${splash}</main>`)
   .replace('<head>','<head>\n<meta name="blackstone-playback" content="protected">\n<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: https://blkstone.net; connect-src \'self\' https://blkstone.net; media-src \'none\'; object-src \'none\'; base-uri \'self\'; form-action \'none\'">')
   .replace(/(<script defer src="app\.js[^>]+>)/,'<script defer src="native-runtime.js"></script>\n$1')

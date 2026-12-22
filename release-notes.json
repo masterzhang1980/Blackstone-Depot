@@ -1,17 +1,15 @@
 {
-  "version": "v1.32",
+  "version": "v1.33",
   "announce": false,
   "publishedAt": "2026-12-22",
   "notes": {
     "zh": [
-      "手机网页版各音乐频道和个人中心的底栏中，商店排在社区前面。",
-      "论坛五个版块在手机网页上排成一行，无需横向滑动。",
-      "手机网页版消息页移除「支持我们」按钮。"
+      "个人中心左下角改为「主页」，轻点即可返回电台播放页。",
+      "播放页左下角仍可切换「简洁」模式。"
     ],
     "en": [
-      "On mobile web, Store now comes before Community on channel and profile pages.",
-      "All five forum sections fit in one row without sideways scrolling.",
-      "Removed the support button from the mobile web inbox."
+      "Tap Home in the lower-left corner of your profile to return to the radio player.",
+      "Simple mode remains available on the player."
     ]
   }
 }

@@ -1,6 +1,9 @@
-/* App radio home and account: 简洁 · 商店 · 社区 · 消息 · 我 */
+/* App radio / account: 简洁 / 主页 · 商店 · 社区 · 消息 · 我 */
 .phone-preview:is([data-page=radio],[data-page=account]) .mini-bottom-nav{reading-flow:grid-rows}
-.phone-preview:is([data-page=radio],[data-page=account]) .mini-bottom-nav>.simple-mode-entry{order:-2}
+.phone-preview[data-page=radio] .mini-bottom-nav>.simple-mode-entry,
+.phone-preview[data-page=account] .mini-bottom-nav>.account-home-entry{order:-2}
+#blackstone-app:not([data-page=account]) .mini-bottom-nav>.account-home-entry,
+#blackstone-app[data-page=account] .mini-bottom-nav>.simple-mode-entry{display:none}
 .phone-preview:is([data-page=radio],[data-page=account]) .mini-bottom-nav>[data-bottom-page=store]{order:-1}
 
 /* Same amber source and smoked glass as the website; only the App has hardware controls. */
