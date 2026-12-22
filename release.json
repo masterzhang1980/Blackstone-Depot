@@ -1,5 +1,6 @@
 {
-  "version": "v1.33",
+  "version": "v1.34",
+  "columnPublisher": "desktop-admin-confirmed",
   "status": "release-candidate",
   "privacyPolicyVersion": "2026-12-18",
   "listenerDeletion": "settings-and-web-password-confirmation",

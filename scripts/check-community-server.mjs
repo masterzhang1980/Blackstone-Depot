@@ -99,6 +99,20 @@ try{
  const carol=await register('carol@example.com');assert.equal((await expect(call('/api/inbox',undefined,carol.cookie))).messages.length,0);
  await expect(call('/api/community',{action:'post',board:'events',title:'fake',text:'fake'},alice.cookie),403);
  await expect(adminPost({entity:'content',action:'create-event',title:'演出',text:'内容',event:{when:'2026-12-12T20:00',venue:'黑石',lineup:'音乐人',ticket:'javascript:alert(1)'}},admin),400);
+
+ // Dedicated editorial bylines: no listener account, explicit release and retry safety.
+ const column={entity:'content',action:'create-column',id:randomUUID(),board:'collection',byline:'collection',title:'唱片与名片',text:'听完一面。\n\n电台老友｜黑石电台原创专栏',confirmed:true};
+ await expect(adminPost(column,mod),403);
+ for(const patch of [{confirmed:false},{board:'jazz'},{byline:'other'},{board:'events'},{original:true},{text:'无署名'},{title:'secret'},{images:['data:image/jpeg;base64,/9j/']}])await expect(adminPost({...column,...patch},admin),400);
+ for(const board of ['collection','news','originals','events','listening']){
+   const draft={...column,board,byline:board,id:randomUUID(),original:board==='originals',event:{when:'2027-04-21T20:00',venue:'测试场地',lineup:'测试乐队',ticket:''}};
+   const saved=await expect(adminPost(draft,admin),201);assert.equal(saved.status,'published');
+   assert.equal((await expect(adminPost(draft,admin))).id,draft.id);
+   await expect(adminPost({...draft,title:'已更改'},admin),409);
+   const {post}=await expect(call('/api/community/post?id='+draft.id));assert.equal(post.channel,board);assert.equal(post.author,'column:'+board);assert.notEqual(post.authorName,'已注销听众');if(board==='collection')assert.equal(post.authorName,'黑胶管理员');
+   assert.equal((await expect(call('/api/community?board='+board))).posts.filter(row=>row.id===draft.id).length,1);
+ }
+ const screened=await expect(adminPost({...column,title:'审核词'},admin),201);assert.equal(screened.status,'pending');await expect(call('/api/community/post?id='+column.id),404);
  const event=await expect(adminPost({entity:'content',action:'create-event',title:'演出',text:'内容',event:{when:'2026-12-12T20:00',venue:'黑石',lineup:'音乐人',ticket:''}},admin),201);
  const eventSearch=await expect(call('/api/community/search?q='+encodeURIComponent('音乐人')));assert(eventSearch.posts.some(row=>row.id===event.id));
  await expect(call('/api/admin/community',{},admin,{Origin:'https://evil.example'}),403);

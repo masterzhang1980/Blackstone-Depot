@@ -16,6 +16,8 @@ const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-
 const pageOf = url => { const value = Number(url.searchParams.get('page') || 0); if (!Number.isInteger(value) || value < 0 || value > 10000) fail('页码无效。'); return value; };
 const nativeClient = request => ['android', 'ios'].includes(request.headers.get('X-Blackstone-Client'));
 const channelNames = { blackstone:'黑石精选', jazz:'爵士', hiphop:'电子嘻哈', retro:'复古流行', instrumental:'纯音乐' };
+const columnAuthors = {"collection":"黑胶管理员","news":"黑石快讯","originals":"原创放映室","events":"现场手记","listening":"夜班听众"};
+const columnByline = id => typeof id === 'string' && id.startsWith('column:') && Object.hasOwn(columnAuthors,id.slice(7)) ? columnAuthors[id.slice(7)] : '';
 const maxApplicationAudio = 100 * 1024 * 1024;
 const maxApplicationBody = maxApplicationAudio + 1024 * 1024;
 async function readBody(request) {
@@ -93,7 +95,7 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     return 'episode:'+number;
   }
   function serialize(row, liked=false) {
-    return {id:row.id,kind:row.kind,parentId:row.parent_id,channel:row.board,episode:episodeOf(row),title:row.title,text:row.body,author:row.author_id,authorName:row.display_name || '已注销听众',date:new Date(Number(row.created_at)).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}),images:JSON.parse(row.images),event:JSON.parse(row.event_data),createdAt:Number(row.created_at),pinnedAt:Number(row.pinned_at),likes:Number(row.likes||0),liked,replyCount:Number(row.reply_count||0),replies:[],revision:Number(row.revision),status:row.status,reason:row.reason,tags:Number(row.is_original)?['original']:[]};
+    return {id:row.id,kind:row.kind,parentId:row.parent_id,channel:row.board,episode:episodeOf(row),title:row.title,text:row.body,author:row.author_id,authorName:columnByline(row.author_id) || row.display_name || '已注销听众',date:new Date(Number(row.created_at)).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}),images:JSON.parse(row.images),event:JSON.parse(row.event_data),createdAt:Number(row.created_at),pinnedAt:Number(row.pinned_at),likes:Number(row.likes||0),liked,replyCount:Number(row.reply_count||0),replies:[],revision:Number(row.revision),status:row.status,reason:row.reason,tags:Number(row.is_original)?['original']:[]};
   }
   async function serializePost(row, account, detail=false) {
     const liked = account && await db.prepare('SELECT post_id FROM community_likes WHERE post_id=? AND account_id=?').get(row.id,account.id);
@@ -292,6 +294,27 @@ export function createCommunity({db, env, origin, auth, listeners}) {
   async function adminWrite(actor,input) {
     const now = Date.now(), {entity, action} = input;
     if (entity === 'content') {
+      if (action === 'create-column') {
+        adminOnly(actor);
+        const {id,board,byline} = input;
+        if (!uuid(id) || input.confirmed !== true) fail('请先预览并确认发布。');
+        if (typeof board !== 'string' || !Object.hasOwn(columnAuthors,board) || typeof byline !== 'string' || !Object.hasOwn(columnAuthors,byline)) fail('请选择社区板块和专栏署名。');
+        const author = 'column:'+byline, title = clean(input.title,60,true), body = clean(input.text,3000,true);
+        if (!body.endsWith('电台老友｜黑石电台原创专栏')) fail('请保留专栏署名说明。');
+        const images = imagesOf(input.images), event = eventOf(input.event,board);
+        if (images.length && input.imageRights !== true) fail('请确认有权使用这些配图。');
+        if(input.original && board !== 'originals') fail('仅原创发布板块可标记原创。');
+        const original = input.original === true ? 1 : 0;
+        const prior = await content(id);
+        if (prior) {
+          if (prior.author_id !== author || prior.board !== board || prior.title !== title || prior.body !== body || prior.images !== JSON.stringify(images) || prior.event_data !== JSON.stringify(event) || Number(prior.is_original) !== original || !['published','pending'].includes(prior.status)) fail('该稿件已有发布记录，请在后台核对。',409);
+          return json({ok:true,id,status:prior.status});
+        }
+        const status = await screening([title,body,event?.venue,event?.lineup,event?.ticket].join('\n'));
+        await db.prepare('INSERT INTO community_content VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id,'post','',board,author,title,body,JSON.stringify(images),JSON.stringify(event),eventAt(event),original,status,'',0,now,now,1);
+        await audit(actor,action,id,board,columnAuthors[byline]+' / '+title);
+        return json({ok:true,id,status},201);
+      }
       if (action === 'create-event') {
         inScope(actor,'events'); const title=clean(input.title,60,true),body=clean(input.text,3000,true),event=eventOf(input.event,'events'),id=randomUUID();
         await db.prepare('INSERT INTO community_content VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id,'post','','events','',title,body,JSON.stringify(imagesOf(input.images)),JSON.stringify(event),eventAt(event),0,'published','',0,now,now,1);
