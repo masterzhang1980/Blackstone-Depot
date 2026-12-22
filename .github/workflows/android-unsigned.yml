@@ -2,10 +2,6 @@ name: Android unsigned APK
 
 on:
   workflow_dispatch:
-  # Bootstrap on the isolated branch before the workflow exists on main.
-  push:
-    branches: [feature/v1.31-android-cloud]
-    paths: [.github/workflows/android-unsigned.yml]
 
 permissions:
   contents: read
