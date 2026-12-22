@@ -383,3 +383,7 @@
 .forum-board-grid .forum-board-tabs button:first-child{grid-column:1 / -1}
 .forum-board-grid .forum-board-tabs .board-special{grid-column:span 3;min-height:96rpx;margin-top:8rpx;background:#ffffff03}
 .forum-board-grid .forum-board-tabs .selected{color:#ffad72;border-color:#b57442;background:#ed75200c}
+
+.forum-gallery{height:540rpx;margin:30rpx 0;background:#141615;border-radius:18rpx;overflow:hidden}.forum-gallery image{width:100%;height:100%}
+
+.reply-emoji-toggle{margin:8rpx 0;text-align:left;color:#d7a563}.reply-emoji-tray{display:grid;grid-template-columns:repeat(6,1fr);padding:10rpx;background:#292c29;border-radius:16rpx}.reply-emoji-tray button{width:100%;min-height:82rpx;line-height:82rpx;margin:0;padding:0;font-size:42rpx;background:transparent;border:0}

@@ -1,15 +1,17 @@
 {
-  "version": "v1.36",
+  "version": "v1.37",
   "announce": false,
   "publishedAt": "2026-12-22",
   "notes": {
     "zh": [
-      "社区和搜索结果采用双列卡片，图文帖和纯文字帖都能直接预览。",
-      "帖子不再显示回复数量，打开帖子仍可查看和发送回复。"
+      "公开帖子可以分享或复制直达链接。",
+      "配图位于正文上方，左右滑动即可浏览。每帖最多 6 张，每张不超过 2 MB。",
+      "列表精简标题和摘要，打开帖子可看全文。回复可添加表情，发布后本人可以删除，不能编辑。"
     ],
     "en": [
-      "Browse community posts and search results in two columns, with previews for photos and text.",
-      "Reply counts are hidden. Open a post to read or send replies."
+      "Share a public post or copy its direct link.",
+      "Swipe through photos above the post text. Attach up to 6 images, each up to 2 MB.",
+      "Open a short preview to read the full post. Add emoji to replies. You can delete your replies but cannot edit them after posting."
     ]
   }
 }

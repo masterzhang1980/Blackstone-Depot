@@ -66,6 +66,14 @@ try{
  await expect(adminPost({entity:'content',action:'move',id:jazz.id,revision:1,board:'blackstone'},mod),403);
  await expect(call('/api/community',{action:'delete',id:jazz.id,revision:1},bob.cookie),403);
  const reply=await expect(call('/api/community',{action:'reply',parentId:jazz.id,text:'回复'},bob.cookie),201);
+ const removable=await expect(call('/api/community',{action:'reply',parentId:jazz.id,text:'喜欢这首🎧'},bob.cookie),201);
+ const replyRef={id:removable.id,revision:1};
+ await expect(call('/api/community',{...replyRef,action:'edit',text:'改动后的回复'},bob.cookie),403);
+ await expect(call('/api/community',{...replyRef,action:'delete'},alice.cookie),403);
+ const readReplies=async()=> (await expect(call('/api/community/post?id='+jazz.id))).post.replies;
+ assert.equal((await readReplies()).find(r=>r.id===removable.id)?.text,'喜欢这首🎧');
+ await expect(call('/api/community',{...replyRef,action:'delete'},bob.cookie));
+ const remaining=await readReplies();assert(!remaining.some(r=>r.id===removable.id));assert(remaining.some(r=>r.id===reply.id));
  await expect(call('/api/community',{action:'like',id:jazz.id,liked:true},bob.cookie));await expect(call('/api/community',{action:'like',id:jazz.id,liked:true},bob.cookie));
  let detail=await expect(call('/api/community/post?id='+jazz.id,undefined,bob.cookie));assert.equal(detail.post.likes,1);assert.equal(detail.post.replies.length,1);assert.equal(detail.post.liked,true);
  await expect(call('/api/community',{action:'report',id:reply.id,reason:'需要处理'},alice.cookie));
@@ -102,6 +110,10 @@ try{
 
  // Dedicated editorial bylines: no listener account, explicit release and retry safety.
  const column={entity:'content',action:'create-column',id:randomUUID(),board:'collection',byline:'collection',title:'唱片与名片',text:'听完一面。\n\n电台老友｜黑石电台原创专栏',confirmed:true};
+ const boundaryPhoto=size=>{const bytes=Buffer.alloc(size);bytes.set([255,216,255]);return 'data:image/jpeg;base64,'+bytes.toString('base64')};
+ const photoColumn={...column,id:randomUUID(),imageRights:true,title:'配图边界测试'};
+ await expect(adminPost({...photoColumn,images:Array(7).fill(boundaryPhoto(32))},admin),400);
+ await expect(adminPost({...photoColumn,images:[boundaryPhoto(2*1024*1024+1)]},admin),400);
  await expect(adminPost(column,mod),403);
  for(const patch of [{confirmed:false},{board:'jazz'},{byline:'other'},{board:'events'},{original:true},{text:'无署名'},{title:'secret'},{images:['data:image/jpeg;base64,/9j/']}])await expect(adminPost({...column,...patch},admin),400);
  for(const board of ['collection','news','originals','events','listening']){
@@ -125,5 +137,10 @@ try{
  assert.equal((await expect(call('/api/admin/session',undefined,mod))).boards[0],'blackstone');
  await app.db.close();app=createApplication({publicRoot:path.resolve(process.env.BLACKSTONE_TEST_PUBLIC_ROOT||'web'),storageRoot:temp,origin,ownerEmails:owner,sessionSecret:'isolated-secret-'.repeat(4),listenerMailer:{enabled:false},mysql});
  assert.equal((await expect(call('/api/inbox',undefined,alice.cookie))).unreadCount,1);
+ const sixPhotos=Array.from({length:6},(_,i)=>boundaryPhoto(2*1024*1024-i));
+ await expect(adminPost({...photoColumn,images:sixPhotos},admin),201);
+ const {post:photoPost}=await expect(call('/api/community/post?id='+photoColumn.id));
+ assert.equal(photoPost.images.length,6);
+ assert.ok(photoPost.images.every((src,i)=>src===sixPhotos[i]),'all six images must round-trip in order');
  console.log('PASS: real web/admin sessions, required moderator scopes, cross-board public reading with scoped write/move/reply denial, separate news/originals boards and opt-in original tags, live scope changes, CSRF, sensitive-word normalization/review, hidden-parent protection, optimistic revision conflicts, like idempotency, reporting, mute/ban/relogin/revoke, private inbox/receipts, broadcast snapshot and retry deduplication, persistent restart. No real users or messages.');
 }finally{await app.db.close();fs.rmSync(temp,{recursive:true,force:true});}

@@ -20,11 +20,15 @@ const columnAuthors = {"collection":"黑胶管理员","news":"黑石快讯","ori
 const columnByline = id => typeof id === 'string' && id.startsWith('column:') && Object.hasOwn(columnAuthors,id.slice(7)) ? columnAuthors[id.slice(7)] : '';
 const maxApplicationAudio = 100 * 1024 * 1024;
 const maxApplicationBody = maxApplicationAudio + 1024 * 1024;
+const maxImageBytes = 2 * 1024 * 1024;
+const maxEncodedImage = Math.ceil(maxImageBytes / 3) * 4 + 24;
 async function readBody(request) {
+  const route = new URL(request.url).pathname;
+  const maxBody = ['/api/community','/api/admin/community'].includes(route) ? 6 * maxEncodedImage + 65536 : 1100000;
   if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get('Content-Type') || '') || request.headers.has('Content-Encoding')) fail('请使用 JSON 请求。', 415);
   const reader = request.body?.getReader(); if (!reader) fail('请求内容为空。');
   const chunks = []; let size = 0;
-  try { for (;;) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > 1100000) { await reader.cancel(); fail('内容过大。', 413); } chunks.push(value); } }
+  try { for (;;) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > maxBody) { await reader.cancel(); fail('内容过大。', 413); } chunks.push(value); } }
   finally { reader.releaseLock(); }
   let value; try { value = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { fail('请求格式错误。'); }
   if (!value || typeof value !== 'object' || Array.isArray(value)) fail('请求格式错误。'); return value;
@@ -39,11 +43,12 @@ async function readBytes(request, max) {
   return Buffer.concat(chunks);
 }
 function imagesOf(value = []) {
-  if (!Array.isArray(value) || value.length > 3) fail('每篇最多三张图片。');
+  if (!Array.isArray(value) || value.length > 6) fail('每篇最多六张图片。');
   return value.map(src => {
-    if (typeof src !== 'string' || src.length > 320000) fail('图片过大。');
+    if (typeof src !== 'string' || src.length > maxEncodedImage) fail('每张图片不能超过 2MB。');
     const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(src); if (!match) fail('图片格式无效。');
     const bytes = Buffer.from(match[2], 'base64');
+    if (bytes.length > maxImageBytes) fail('每张图片不能超过 2MB。');
     const valid = match[1] === 'jpeg' ? bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255 : match[1] === 'png' ? bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])) : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
     if (!valid || bytes.toString('base64') !== match[2]) fail('图片内容无效。'); return src;
   });
@@ -155,12 +160,12 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     const row = await content(input.id); if (!row || row.status !== 'published' && row.author_id !== user.id) fail('帖子不存在。',404);
     if (action === 'edit') {
       if (row.author_id !== user.id || row.status === 'deleted' || row.board === 'events') fail('只能编辑自己的内容。',403);
+      if (row.kind === 'reply') fail('回复发布后只能删除，不能编辑。',403);
       revision(row,input);
       const episode = episodeOf(row);
       if (episode) await episodeParent(row.board,episode);
-      if (row.kind === 'reply') { const parent = await content(row.parent_id); if (!parent || parent.status !== 'published') fail('原帖已下架，暂时不能编辑回复。',409); }
-      const title = episode ? row.title : row.kind === 'post' ? clean(input.title,60,true) : '';
-      const body = clean(input.text,episode?500:row.kind==='post'?3000:300,true);
+      const title = episode ? row.title : clean(input.title,60,true);
+      const body = clean(input.text,episode?500:3000,true);
       const screened = await screening(title+'\n'+body);
       const status = row.status === 'hidden' ? 'hidden' : row.status === 'pending' ? 'pending' : screened;
       await db.prepare('UPDATE community_content SET title=?,body=?,status=?,updated_at=?,revision=revision+1 WHERE id=?').run(title,body,status,now,row.id);

@@ -35,7 +35,7 @@ func picture(_ src:String)->NSImage? {
     guard let suffix=src.split(separator:",").last,let data=Data(base64Encoded:String(suffix)) else {return nil};return NSImage(data:data)
 }
 func resize(_ url:URL)->String? {
-    guard let data=try? Data(contentsOf:url),data.count<=6291456,let image=NSImage(data:data),image.size.width>0,image.size.height>0 else {return nil}
+    guard let data=try? Data(contentsOf:url),data.count<=2*1024*1024,let image=NSImage(data:data),image.size.width>0,image.size.height>0 else {return nil}
     for edge in [1600,1200,900,640] {
         let ratio=min(CGFloat(edge)/max(image.size.width,image.size.height),1)
         let size=NSSize(width:max(1,round(image.size.width*ratio)),height:max(1,round(image.size.height*ratio)))
@@ -59,7 +59,7 @@ class Desk:ObservableObject {
             try fm.createDirectory(at:folder,withIntermediateDirectories:true)
             var rows=[Draft](),bad=0
             for file in try fm.contentsOfDirectory(at:folder,includingPropertiesForKeys:nil).filter({$0.pathExtension=="json"}).sorted(by:{$0.path<$1.path}) {
-                guard let data=try? Data(contentsOf:file),let d=try? JSONDecoder().decode(Draft.self,from:data),UUID(uuidString:d.id) != nil,file.lastPathComponent==d.id+".json",boards.contains(d.board),boards.contains(d.byline),d.images.count<=3,d.images.allSatisfy({$0.count<=320000 && picture($0) != nil}) else {bad+=1;continue};rows.append(d)
+                guard let data=try? Data(contentsOf:file),let d=try? JSONDecoder().decode(Draft.self,from:data),UUID(uuidString:d.id) != nil,file.lastPathComponent==d.id+".json",boards.contains(d.board),boards.contains(d.byline),d.images.count<=6,d.images.allSatisfy({$0.count<=320000 && picture($0) != nil}) else {bad+=1;continue};rows.append(d)
             }
             items=rows.filter{!$0.locked}+rows.filter{$0.locked};if active==nil {selected=items.first?.id ?? ""};message=bad>0 ? "有 \(bad) 个稿件文件无法读取，已保留原件。" : ""
         } catch {message=error.localizedDescription}
@@ -71,8 +71,10 @@ class Desk:ObservableObject {
     func fresh(){let d=Draft();if save(d){items.insert(d,at:0);selected=d.id;editing=true}}
     func choose(_ i:Int){
         let p=NSOpenPanel();p.allowedContentTypes=[.jpeg,.png,.webP];p.allowsMultipleSelection=true
-        guard p.runModal() == .OK else {return};let imgs=p.urls.compactMap(resize)
-        guard imgs.count==p.urls.count,imgs.count<=3 else {message="最多选 3 张图片，每张不超过 6 MB。";return}
+        guard p.runModal() == .OK else {return}
+        guard p.urls.count<=6 else {message="每篇最多选 6 张图片。";return}
+        let imgs=p.urls.compactMap(resize)
+        guard imgs.count==p.urls.count else {message="请选择有效的图片，每张不超过 2 MB。";return}
         var d=items[i];d.images=imgs;d.reference=false;d.rights=false;d.credit=nil;items[i]=d;_=save(d)
     }
 }
@@ -124,7 +126,7 @@ struct Editor:View {
             }
             if d.board=="originals" {Toggle("标记为原创",isOn:Binding(get:{d.original == true},set:{d.original=$0}))}
             TextEditor(text:$d.text).font(.system(size:16)).lineSpacing(5).padding(8).background(Color.white).frame(minHeight:260).border(Color.gray.opacity(0.2))
-            HStack {Button("选择配图",action:swap);Button("仅发文字"){d.images=[];d.rights=false;d.reference=false;d.credit=nil;d.text=d.text.replacingOccurrences(of:"照片里这张，",with:"BBE 双碟版的")}.disabled(d.images.isEmpty);Spacer();Text("\(d.body.utf16.count) / 3000").foregroundColor(.secondary)}
+            HStack {Button("选择配图（\(d.images.count)/6）",action:swap).help("每张不超过 2 MB");Button("仅发文字"){d.images=[];d.rights=false;d.reference=false;d.credit=nil;d.text=d.text.replacingOccurrences(of:"照片里这张，",with:"BBE 双碟版的")}.disabled(d.images.isEmpty);Spacer();Text("\(d.body.utf16.count) / 3000").foregroundColor(.secondary)}
             if !d.images.isEmpty {
                 HStack {ForEach(d.images.indices,id:\.self){i in if let img=picture(d.images[i]){Image(nsImage:img).resizable().scaledToFit().frame(height:74)}}}
                 TextField("图片来源",text:Binding(get:{d.credit ?? ""},set:{d.credit=$0}))

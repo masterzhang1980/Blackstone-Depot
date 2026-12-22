@@ -900,11 +900,12 @@ button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-he
 .community-page .topic-thumb img{border-radius:0}
 .community-page .topic-main{padding:10px 10px 11px;overflow-wrap:anywhere}
 .community-page .topic-main h3,.community-page .topic-main>p{display:-webkit-box;-webkit-box-orient:vertical;white-space:normal;text-overflow:clip}
-.community-page .topic-main h3{-webkit-line-clamp:3;font-size:14px;margin:4px 0 6px;text-wrap:pretty}
-.community-page .topic-main>p{-webkit-line-clamp:4;font-size:11px;line-height:1.7;margin:0 0 10px}
+.community-page .topic-main h3{-webkit-line-clamp:2;font-size:14px;margin:4px 0 6px;text-wrap:pretty}
+.community-page .topic-main>p{-webkit-line-clamp:2;font-size:11px;line-height:1.7;margin:0 0 10px}
 .community-page .topic-main>small{flex-direction:column;align-items:flex-start;gap:2px;font-size:9px;line-height:1.55}
 .community-page .topic-main>small>span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .community-page .topic-main>small>span:only-child{flex-shrink:1}
+.community-page .text-only .topic-main>p{-webkit-line-clamp:3}
 .community-page .text-only .topic-main{min-height:178px;padding:14px 12px 11px;background:linear-gradient(145deg,#30332e 0%,#242622 58%,#35271f 100%)}
 .community-page .text-only .topic-main:before{content:'黑石音乐社区 · 听歌手记';display:block;margin-bottom:13px;color:#d69a70;font-size:9px;letter-spacing:1px}
 .community-page .text-only .topic-main h3{font-family:Georgia,'Songti SC',serif;font-size:17px;line-height:1.55;font-weight:500;text-wrap:balance}
@@ -993,7 +994,7 @@ button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-he
  .web-site .community-page .text-only .topic-main{padding:var(--note-padding,24px 22px 17px);gap:13px}
  .web-site .community-page .text-only .topic-main:before{letter-spacing:1.4px;font-size:11px;margin-bottom:6px}
  .web-site .community-page .text-only .topic-main h3{font-size:var(--note-title,23px);font-weight:600;line-height:1.5}
- .web-site .community-page .text-only .topic-main>p{font-size:var(--note-body,14px);line-height:1.85;-webkit-line-clamp:5;color:#c2c1b9}
+ .web-site .community-page .text-only .topic-main>p{font-size:var(--note-body,14px);line-height:1.85;-webkit-line-clamp:3;color:#c2c1b9}
  .web-site .community-page .text-only:nth-child(3n+1) .topic-main{background:linear-gradient(145deg,#383029,#282421 70%,#232623)}
  .web-site .community-page .text-only:nth-child(3n+2) .topic-main{background:linear-gradient(145deg,#2a3335,#202525 85%)}
 }
@@ -1006,3 +1007,32 @@ button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-he
  .web-site .community-layout{grid-template-columns:125px minmax(0,1fr);gap:16px}
  .web-site .community-page .topic-main>small{flex-wrap:wrap}
 }
+
+/* Published posts: scroll snap keeps the page's vertical gesture available. */
+.post-gallery{position:relative;max-width:720px;margin:20px auto 24px;overflow:hidden;border-radius:10px;background:#141615}
+.gallery-track{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
+.gallery-track::-webkit-scrollbar{display:none}
+.gallery-track>.topic-image{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;aspect-ratio:4/3;max-height:65vh;background:none;cursor:zoom-in;border:0}
+.gallery-track>.topic-image img{object-fit:contain;user-select:none;-webkit-user-drag:none}
+.single .gallery-track>.topic-image{aspect-ratio:auto}
+.single .topic-image img{height:auto;max-height:65vh}
+.post-gallery .topic-image:focus-visible{outline-offset:-3px}
+.post-gallery [data-slide],.gallery-count{position:absolute;border:1px solid #ffffff30;background:#111b;color:#fff;border-radius:100px}
+.post-gallery [data-slide]{top:50%;transform:translateY(-50%);width:42px;height:42px;padding:0;font:28px/1 system-ui;cursor:pointer}
+.gallery-prev{left:10px}.gallery-next{right:10px}.post-gallery [data-slide]:disabled{visibility:hidden}
+.gallery-count{right:12px;bottom:12px;padding:4px 10px;font:12px/1.4 system-ui;font-variant-numeric:tabular-nums;pointer-events:none}
+@media(hover:none) and (pointer:coarse){.post-gallery [data-slide]{display:none}}
+
+.thread-replies .reply-tools{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.thread-replies .reply-tools button{align-self:center}
+.reply-emoji-toggle{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 10px;color:var(--muted);background:transparent;border-radius:8px;font-size:14px}
+.reply-emoji-toggle[aria-expanded=true],.reply-emoji-toggle:hover{color:var(--accent);background:#d7a56312}
+.reply-emojis:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(42px,1fr));gap:3px;max-width:100%;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--face)}
+.reply-emojis button{background:transparent;min-height:44px;font-size:23px;padding:0;border-radius:8px;line-height:1;touch-action:manipulation}
+.reply-emojis button:is(:hover,:focus-visible,:active){background:#d7a56324}
+
+.forum-thread .post-actions{flex-wrap:wrap;gap:6px 16px}
+.post-share-tools{display:flex;align-items:center;flex-wrap:wrap;gap:0 16px;margin-right:auto;min-width:0;max-width:100%}
+.post-share-tools .quiet-button{min-height:44px;font-size:13px}
+.post-share-tools [data-post-share="system"]{color:var(--accent)}
+.post-share-tools input{width:100%;min-width:0;padding:10px;background:var(--face);color:var(--text);border:1px solid var(--line);border-radius:6px;font-size:16px}
