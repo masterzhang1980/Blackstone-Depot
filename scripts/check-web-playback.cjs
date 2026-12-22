@@ -153,6 +153,10 @@ const positions=app=>JSON.parse(app.values['blackstone-v2-playback-positions']||
  board.click('',{communityChannel:'originals'});board.click('',{pin:'originals-4'});assert.equal(JSON.parse(board.values['blackstone-v2-posts']).filter(p=>p.channel==='originals'&&p.pinnedAt).length,1);
  board.route('#community?channel=collection');board.click('forum-compose');board.topicInput('title','唱片架的一角');board.topicInput('text','认真听完一面。');board.click('',{forumSort:'latest'});assert.match(board.html(),/唱片架的一角/,'draft survives rerenders');
  board.submit('topic-form',{title:'唱片架的一角',text:'认真听完一面。'},{board:'collection'});let created=JSON.parse(board.values['blackstone-v2-posts']).find(p=>p.channel==='collection');assert.ok(created);assert.equal(created.replies.length,0);
+ board.route('#community?channel=collection');
+ assert.match(board.html(),/唱片架的一角/);
+ assert.match(board.html(),/data-forum-sort="latest"/);
+ assert.doesNotMatch(board.html(),/\d+\s*篇帖子/,'community filters omit post totals');
  board.route('#community-admin?channel=collection');board.submit('',{destination:'news'},{classes:['move-post-form'],post:created.id});savedNotes=JSON.parse(board.values['blackstone-v2-posts']);assert.equal(savedNotes.find(p=>p.id===created.id).channel,'news');assert.equal(savedNotes.filter(p=>p.id===created.id).length,1);
  board.route('#community?channel=collection&post='+created.id);assert.match(board.html(),/这篇帖子已移除/);board.route('#community?channel=news&post='+created.id);assert.match(board.html(),/认真听完一面/);
  board.route('#community?channel=events');assert.doesNotMatch(board.html(),/data-action="forum-compose"|id="topic-form"/);board.submit('topic-form',{title:'普通用户发演出',text:'不应该保存'},{board:'events'});assert.ok(!JSON.parse(board.values['blackstone-v2-posts']).some(p=>p.title==='普通用户发演出'));
