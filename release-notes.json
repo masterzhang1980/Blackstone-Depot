@@ -1,17 +1,17 @@
 {
-  "version": "v1.30",
+  "version": "v1.31",
   "announce": false,
   "publishedAt": "2026-12-22",
   "notes": {
     "zh": [
-      "更快进入黑石精选，重新打开 App 时保留登录状态。",
-      "黑石音乐社区新增搜索和收听交流，听节目时也能逛社区。",
-      "首页底栏调整为简洁、商店、社区、消息、我。可在个人中心申请成为频道主持人。"
+      "社区版块排列更紧凑，个人中心底栏和播放器顺序一致。",
+      "先看听众留言，再在下方写下你的想法。",
+      "精简商店和站内信页面。"
     ],
     "en": [
-      "Start listening to Featured sooner and stay signed in when reopening the app.",
-      "Search the music community and discuss what you are listening to without interrupting playback.",
-      "Shop now comes before Community in the player navigation. Apply to host a channel from your profile."
+      "Compact community navigation and consistent tabs on the player and profile pages.",
+      "Read listener comments before adding your own below.",
+      "Simplified shop and inbox pages."
     ]
   }
 }
