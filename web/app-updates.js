@@ -34,6 +34,11 @@
     }
     const downloadButton = () => `<button type="button" class="primary-button" data-update-action="download" ${opening ? "disabled" : ""}>${text(opening ? "\u6B63\u5728\u6253\u5F00\u4E0B\u8F7D\u2026" : "\u4E0B\u8F7D\u66F4\u65B0", opening ? "Opening download\u2026" : "Download update")} \u2197</button>`;
     function render() {
+      const badge = root.querySelector("[data-account-update]");
+      if (badge) {
+        badge.hidden = !newer();
+        badge.textContent = badge.hidden ? "" : text("有新版本", "Update available");
+      }
       const banner = root.querySelector("#app-update-banner");
       if (banner) {
         banner.hidden = !(newer() && !deferred());

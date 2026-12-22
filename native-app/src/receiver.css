@@ -120,3 +120,5 @@
 }
 
 #blackstone-app:is([data-page=messages],[data-page=store]) .footer-support{display:none}
+
+.account-function-row .account-update-badge{color:#ffad72;font-size:12px;white-space:nowrap}

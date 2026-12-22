@@ -3,12 +3,12 @@ const moduleShim={exports:{}};new Function('module','exports',require('node:fs')
 const {androidRelease,currentBuild,create}=moduleShim.exports;
 const release=(build=5,overrides={})=>({schemaVersion:1,version:'v1.18',publishedAt:'2026-12-04',notes:{zh:['中文说明'],en:['Release notes']},android:{available:true,versionName:'0.1.4',versionCode:build,url:'/downloads/blackstone-v1.18-android.apk',bytes:123456,minimumOS:'7.0',sha256:'a'.repeat(64),buildType:'release',...overrides}});
 function fixture({build='4',latest=release(),fail=false}={}){
- const banner={},settings={},stored=new Map(),listeners={};let time=0,calls=0,opened='',broken=fail,language=false;
- const root={querySelector:()=>banner,querySelectorAll:()=>[settings],addEventListener:(name,callback)=>listeners[name]=callback};
+ const badge={},banner={},settings={},stored=new Map(),listeners={};let time=0,calls=0,opened='',broken=fail,language=false;
+ const root={querySelector:selector=>selector==='[data-account-update]'?badge:banner,querySelectorAll:()=>[settings],addEventListener:(name,callback)=>listeners[name]=callback};
  const native={platform:'android',getAppInfo:async()=>({id:'net.blkstone.radio',version:'0.1.3',build}),fetchAppRelease:async()=>{calls++;if(broken)throw Error('network');return latest;},openUpdateDownload:async url=>{opened=url;}};
  const storage={getItem:key=>stored.get(key)||null,setItem:(key,value)=>stored.set(key,value),removeItem:key=>stored.delete(key)};
  const updates=create({root,native,storage,english:()=>language,now:()=>time});
- return {updates,banner,settings,stored,native,root,storage,calls:()=>calls,opened:()=>opened,setTime:value=>time=value,setBroken:value=>broken=value,english:()=>language=true,click:action=>listeners.click({target:{closest:()=>({dataset:{updateAction:action}})}})};
+ return {updates,badge,banner,settings,stored,native,root,storage,calls:()=>calls,opened:()=>opened,setTime:value=>time=value,setBroken:value=>broken=value,english:()=>language=true,click:action=>listeners.click({target:{closest:()=>({dataset:{updateAction:action}})}})};
 }
 test('release validation pins official version-specific APK identity and installed package',()=>{
  assert.equal(androidRelease(release()).versionCode,5);
@@ -33,4 +33,11 @@ test('equal or older releases do not prompt, failures never report up-to-date',a
 test('overlapping startup and manual checks share one request',async()=>{
  const f=fixture();let finish;f.native.fetchAppRelease=()=>{return new Promise(resolve=>finish=resolve);};
  const first=f.updates.check();await Promise.resolve();const second=f.updates.check(true);await Promise.resolve();finish(release());await Promise.all([first,second]);assert.equal(f.banner.hidden,false);
+});
+
+test('account reminder survives snoozing the banner, switches languages and clears after upgrading',async()=>{
+ const f=fixture();await f.updates.check();assert.equal(f.badge.textContent,'有新版本');
+ f.click('later');assert.equal(f.banner.hidden,true);assert.equal(f.badge.hidden,false);
+ f.english();f.updates.render();assert.equal(f.badge.textContent,'Update available');
+ const current=fixture({build:'5'});await current.updates.check();assert.equal(current.badge.hidden,true);
 });

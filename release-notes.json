@@ -5,11 +5,11 @@
   "notes": {
     "zh": [
       "个人中心左下角改为「主页」，轻点即可返回电台播放页。",
-      "播放页左下角仍可切换「简洁」模式。"
+      "有新版本时，个人中心的「设置」旁会显示提醒，点开即可下载更新。"
     ],
     "en": [
       "Tap Home in the lower-left corner of your profile to return to the radio player.",
-      "Simple mode remains available on the player."
+      "When a new version is available, look for the update notice beside Settings in your profile."
     ]
   }
 }
