@@ -326,7 +326,7 @@ async function session(runtime, options = {}) {
     app.route('#community?channel=jazz'); await app.settle();
     app.route('#community?channel=reading'); await app.settle();
     assert.match(app.html(), /<h1>黑石音乐社区<\/h1>/);
-    assert.ok(app.html().indexOf('<h1>黑石音乐社区</h1>')<app.html().indexOf('BLACKSTONE MUSIC COMMUNITY'));
+    assert.doesNotMatch(app.html(),/BLACKSTONE MUSIC COMMUNITY/,'community no longer repeats the English subtitle below its translated heading');
     assert.doesNotMatch(app.html(), /channel=reading|读书/);
     assert.doesNotMatch(app.html(), /class="board-heading"|＋ 发帖/);
     const boardNav=app.html().match(/<nav class="board-nav"[\s\S]*?<\/nav>/)?.[0]||'';

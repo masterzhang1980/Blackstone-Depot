@@ -1,17 +1,17 @@
 {
-  "version": "v1.38",
+  "version": "v1.39",
   "announce": false,
-  "publishedAt": "2026-12-22",
+  "publishedAt": "2026-12-23",
   "notes": {
     "zh": [
-      "社区默认打开「全部」，按发布时间浏览唱片收藏分享、听歌交流、原创发布和演出信息。",
-      "纯文字帖自动排成文字卡。卡片显示所属版块，取消图文和文字标注。",
-      "在「全部」点击发帖，即可选择要发布到的版块。"
+      "论坛版块导航间距根据屏幕宽度调整，手机上完整显示五个版块。",
+      "英文界面使用简短版块名称，窄屏浏览更清晰。",
+      "社区标题和排序文字随界面语言显示，并移除重复英文副标题。"
     ],
     "en": [
-      "The community now opens on All, with recent posts from the four public boards.",
-      "Text posts appear as cards. Board names replace post format labels.",
-      "Choose a board when starting a post from All."
+      "Forum board spacing now adapts to screen width while keeping all five boards visible on phones.",
+      "Shorter board names make the English navigation easier to scan on narrow screens.",
+      "Community headings and sort labels follow the selected language, with a duplicate subtitle removed."
     ]
   }
 }

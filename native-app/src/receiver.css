@@ -113,12 +113,6 @@
  #blackstone-app .app-receiver .receiver-station .mobile-episode-menu{z-index:5}
 }
 
-/* App community: keep all five boards in one row without horizontal scrolling. */
-@media(max-width:760px){
- .phone-preview .community-page .board-nav{display:grid;grid-template-columns:1.5fr repeat(4,1fr);gap:0;margin:0 -10px 6px;padding:0;overflow:visible}
- .phone-preview .community-page .board-nav a{min-width:0;margin:0;padding:4px 0;border-left:0;justify-content:center;font-size:clamp(11px,3vw,13px);letter-spacing:0;line-height:1.2;white-space:normal;overflow-wrap:anywhere;text-align:center}
-}
-
 #blackstone-app:is([data-page=messages],[data-page=store]) .footer-support{display:none}
 
 .account-function-row .account-update-badge{color:#ffad72;font-size:12px;white-space:nowrap}

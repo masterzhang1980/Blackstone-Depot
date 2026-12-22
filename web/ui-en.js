@@ -928,5 +928,6 @@ window.BlackstoneWords = {
   "分享帖子": "Share post",
   "帖子链接": "Post link",
   "帖子链接已复制。": "Post link copied.",
-  "请手动复制帖子链接。": "Please copy the post link manually."
+  "请手动复制帖子链接。": "Please copy the post link manually.",
+  "编辑推荐": "Editor's picks"
 };
