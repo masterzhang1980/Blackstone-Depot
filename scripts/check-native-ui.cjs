@@ -172,6 +172,7 @@ async function session(runtime, options = {}) {
     route(hash) {location.hash = hash; emit('window:hashchange');},
     toggle() {context.dispatchEvent(new Event('blackstone-toggle-playback'));},
     visibility(hidden) {document.hidden = hidden; emit('document:visibilitychange');},
+    back() {emit('native:backButton');emit('window:hashchange');},
     foreground() {emit('native:appStateChange', {isActive: true});},
     dock: () => children.find(child => child.className === 'native-listening-dock'),
     tick(ms = 1000) {clock += ms; interval?.();
@@ -301,6 +302,18 @@ async function session(runtime, options = {}) {
     app.foreground(); await app.settle();
     assert.equal(app.channel(),'jazz');assert.equal(app.audio.episodeId,second);
     assert.equal(app.audio.currentTime,73);assert.deepEqual(app.mutations(),[]);
+  });
+  await check('Android back returns to the live or paused Jazz episode without reloading the player', async()=>{
+    const app=await session(runtime,{state:live({episodeId:second}),
+      content:{episodes:[episode(),episode(id.replace(/^4/,'5'),'001','jazz'),episode(second,'002','jazz')],managedChannels:['blackstone','jazz']},
+      listener:{id:'fixture',displayName:'Native listener',accountType:'listener'}});
+    for(const paused of [false,true]){
+      app.route('#store');await app.settle();
+      if(paused){app.toggle();await app.settle();}
+      const before=clone(app.mutations());app.back();await app.settle();
+      assert.equal(app.page(),'radio');assert.equal(app.channel(),'jazz');assert.equal(app.audio.episodeId,second);
+      assert.equal(app.audio.currentTime,73);assert.equal(app.audio.paused,paused);assert.deepEqual(app.mutations(),before);
+    }
   });
   await check('fullscreen is applied before routing and restored on foreground on every app page', async () => {
     const app = await session(runtime, {state: live()});

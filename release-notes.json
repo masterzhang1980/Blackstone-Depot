@@ -1,14 +1,16 @@
 {
-  "version": "v1.39",
+  "version": "v1.40",
   "announce": false,
   "publishedAt": "2026-12-23",
   "notes": {
     "zh": [
+      "返回电台时接着上次的频道、期数和进度收听，手动暂停后保持暂停。",
       "论坛版块导航间距根据屏幕宽度调整，手机上完整显示五个版块。",
       "英文界面使用简短版块名称，窄屏浏览更清晰。",
       "社区标题和排序文字随界面语言显示，并移除重复英文副标题。"
     ],
     "en": [
+      "Return to the station and episode you were listening to, right where you left off. If you paused, playback stays paused.",
       "Forum board spacing now adapts to screen width while keeping all five boards visible on phones.",
       "Shorter board names make the English navigation easier to scan on narrow screens.",
       "Community headings and sort labels follow the selected language, with a duplicate subtitle removed."

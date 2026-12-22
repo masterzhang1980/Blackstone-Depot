@@ -6,26 +6,27 @@ import vm from 'node:vm';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),{chromium}=require('playwright');
 const {build}=require('../native-app/node_modules/esbuild');
-const root=path.resolve('.'),origin='https://radio.example',output=path.join(root,'output/episode-order-v1.30');
+const root=path.resolve('.'),origin='https://radio.example',output=path.join(root,'output/episode-order-v1.40');
 fs.mkdirSync(output,{recursive:true});
 const sandbox={};sandbox.window=sandbox;vm.runInNewContext(fs.readFileSync('web/catalog.js','utf8'),sandbox);
 const channels=sandbox.window.BlackstoneCatalog.channels.map(c=>c.id);
 const user={id:'listener-a',accountType:'listener',displayName:'测试听众',email:'fixture@example.com',avatar:'stone'};
-const episodes=channels.slice(0,-1).flatMap((channel,i)=>['010','001','002'].map(number=>({
+const episodes=channels.flatMap((channel,i)=>['010','001','002'].map(number=>({
  id:'10000000-0000-4000-8000-'+String(i*100+Number(number)).padStart(12,'0'),number,channel,
  title:number==='010'?'一段很长的节目标题，用来检查窄屏换行和选择范围。'.repeat(5):'节目 '+number+' <img src=x onerror=alert(1)>',
  titleEn:'Programme '+number,description:'节目简介',descriptionEn:'Programme description',host:'主持人',
  audio:'/api/radio/episode/10000000-0000-4000-8000-'+String(i*100+Number(number)).padStart(12,'0'),fingerprint:channel+number,cover:''
 })));
 const content={episodes,managedChannels:channels,products:[]};
+const emptyLast={...content,episodes:episodes.filter(ep=>ep.channel!==channels.at(-1))};
 const runtime=(await build({entryPoints:['native-app/src/native-runtime.js'],bundle:true,write:false,format:'iife',platform:'browser',
  plugins:[{name:'fixture-bridge',setup(b){b.onResolve({filter:/^@capacitor\/(core|app|share)$/},a=>({path:a.path,namespace:'bridge'}));b.onLoad({filter:/.*/,namespace:'bridge'},a=>({contents:a.path==='@capacitor/core'?'export const {Capacitor,CapacitorHttp,registerPlugin,SystemBars}=globalThis.__bridge;':a.path==='@capacitor/app'?'export const {App}=globalThis.__bridge;':'export const {Share}=globalThis.__bridge;'}));}}]})).outputFiles[0].text;
 const browser=await chromium.launch({headless:true,args:['--disable-gpu'],timeout:180000,executablePath:process.env.BLACKSTONE_CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
 try{
  for(const [native,width,language] of [[false,1440,'zh'],[false,390,'zh'],[false,320,'en'],[true,390,'zh'],[true,740,'en']]){
   const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block'});
-  const errors=[];let currentUser=user;
-  const api=pathname=>pathname==='/api/content'?content:pathname==='/api/listener/session'?{user:currentUser}:pathname==='/api/listener/config'?{emailVerificationEnabled:false}:pathname==='/api/community'?{posts:[],moderators:{},hasMore:false}:pathname==='/api/inbox'?{messages:[],unreadCount:0,hasMore:false}:{};
+  const errors=[];let currentUser=user,fixture=emptyLast;
+  const api=pathname=>pathname==='/api/content'?fixture:pathname==='/api/listener/session'?{user:currentUser}:pathname==='/api/listener/config'?{emailVerificationEnabled:false}:pathname==='/api/community'?{posts:[],moderators:{},hasMore:false}:pathname==='/api/inbox'?{messages:[],unreadCount:0,hasMore:false}:{};
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());
    if(![origin,'https://blkstone.net'].includes(url.origin))return route.abort();
@@ -41,7 +42,8 @@ try{
    }
    return route.fulfill({path:file});
   });
-  await context.addInitScript(({native,content,user,language})=>{
+  await context.addInitScript(({native,content,emptyLast,user,language})=>{
+   const fixture=location.search.includes('allChannels=1')?content:emptyLast;
    localStorage.setItem('blackstone-v2-user',JSON.stringify(user));
    localStorage.setItem('blackstone-v2-radio-language',JSON.stringify(language));
    // A previously saved reverse order must no longer affect any channel.
@@ -58,7 +60,7 @@ try{
     registerPlugin:name=>name==='BlackstoneSession'?{async read(){return {};},async save(){},async clear(){}}:plugin,App:{addListener(){},async getInfo(){return {version:'0.1.12',build:'13'};}},
     Share:{async share(){}},CapacitorHttp:{async request(request){
      const url=new URL(request.url);let data={};
-     if(url.pathname==='/api/content')data=content;
+     if(url.pathname==='/api/content')data=fixture;
      else if(url.pathname==='/api/listener/session')data={user};
      else if(url.pathname==='/api/listener/config')data={emailVerificationEnabled:false};
      else if(url.pathname==='/api/community')data={posts:[],moderators:{},hasMore:false};
@@ -74,8 +76,10 @@ try{
     HTMLMediaElement.prototype.pause=function(){this.paused=true;window.__mediaCalls.push(['pause']);this.dispatchEvent(new Event('pause'));};
     HTMLMediaElement.prototype.load=function(){this.currentTime=0;this.ended=false;window.__mediaCalls.push(['load',this.getAttribute('src')]);this.dispatchEvent(new Event('loadedmetadata'));};
    }
+   window.__position=position=>{if(native)update({position});else document.querySelector('#audio').currentTime=position;};
+   window.__playback=()=>{const a=native?window.BlackstoneNative.audio:document.querySelector('#audio');return [a.src,a.currentTime,a.paused,window.__mediaCalls.filter(([name])=>name==='load').length];};
    window.__finish=()=>native?update({ended:true,paused:true,position:300}):(()=>{const a=document.querySelector('#audio');a.ended=true;a.paused=true;a.currentTime=300;a.dispatchEvent(new Event('ended'));})();
-  },{native,content,user,language});
+  },{native,content,emptyLast,user,language});
   console.log('CHECK:',native?'App adapter':'Web',width,language);
   const page=await context.newPage();page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(20000);page.on('pageerror',e=>errors.push(e.message));
   const base=origin+'/#radio?channel=blackstone';
@@ -106,7 +110,7 @@ try{
    await snapshot('first-episode');
    await page.keyboard.press('Escape');assert.equal(await picker().evaluate(el=>el.open),false);
    await open();await links().filter({hasText:'010'}).click();
-   await page.waitForFunction(()=>location.hash.endsWith('episode=010'));
+   await page.waitForFunction(()=>location.hash.endsWith('episode=010')&&window.__playback()[0].endsWith('010')&&!window.__playback()[2]);
    assert.match(await period(),/010/);
    if(!native)assert.match(await page.locator('#audio').getAttribute('src'),/010$/,'web loads selected episode');
    const endHash=page.url();await page.evaluate(()=>window.__finish());assert.equal(page.url(),endHash,'last episode stops');
@@ -120,7 +124,10 @@ try{
    const lastHash=page.url(),loadCount=await page.evaluate(()=>window.__mediaCalls.filter(([name])=>name==='load').length);
    await page.evaluate(()=>window.__finish());assert.equal(page.url(),lastHash,'ascending terminal episode stops');
    assert.equal(await page.evaluate(()=>window.__mediaCalls.filter(([name])=>name==='load').length),loadCount,'terminal stop never loads another episode');
-   await page.goto(base,{waitUntil:'domcontentloaded'});await ready();assert.match(await period(),/001/,'channel entry ignores previous reverse preference');
+   // A new visit defaults to the oldest episode; a same-document return is not a new visit.
+   await page.evaluate(()=>location.hash='#radio?channel=blackstone');await ready();
+   assert.match(await period(),/010/,'same-channel return does not restart a finished list');
+   await page.reload({waitUntil:'domcontentloaded'});await ready();assert.match(await period(),/001/,'channel entry ignores previous reverse preference');
    for(const id of channels.slice(1,-1)){
     await page.evaluate(id=>location.hash='#radio?channel='+id,id);await ready();
     assert.match(await period(),/001/,'every channel starts at first episode');
@@ -153,6 +160,45 @@ try{
     assert.equal(saved['listener-a'],'newest');assert.equal(saved['listener-b'],undefined,'order preferences no longer written');
     currentUser=user;await page.reload({waitUntil:'domcontentloaded'});await ready();assert.match(await period(),/001/,'returning account ignores its old reverse preference');
    }
+   // Repeat with all five channels populated, including the previously empty one.
+   fixture=content;
+   await page.goto(origin+'/?allChannels=1#radio?channel=blackstone',{waitUntil:'domcontentloaded'});await ready();
+   const navigate=async hash=>{
+    await page.evaluate(hash=>{location.hash=hash;},hash);
+    const target=hash.split('?')[0].slice(1);
+    await page.locator('#blackstone-app[data-page="'+(target==='home'?'radio':target)+'"]').waitFor();
+   };
+   const playback=()=>page.evaluate(()=>window.__playback());
+   const playing=async(channel,number)=>{
+    const source=episodes.find(e=>e.channel===channel&&e.number===number).audio;
+    await page.waitForFunction(src=>{const [url,,paused]=window.__playback();return url.endsWith(src)&&!paused;},source);
+   };
+   let firstPosition;
+   for(const [i,channel] of channels.entries()){
+    await navigate('#radio?channel='+channel+'&episode=002');await playing(channel,'002');
+    await page.evaluate(t=>window.__position(t),73.5+i);
+    for(const away of ['account','messages','store','community']){
+     const before=await playback();await navigate('#'+away);
+     if(native||away==='community')await page.evaluate(t=>window.__position(t),before[1]+2);
+     const position=(await playback())[1];
+     await navigate(!native&&away==='store'?'#home':'#radio');
+     assert.match(await period(),/002/,channel+' return from '+away);
+     assert.deepEqual(await playback(),[before[0],position,false,before[3]],'same source and position, no reload: '+channel+' via '+away);
+    }
+    if(i===0){
+     firstPosition=(await playback())[1];
+     await navigate('#account');await navigate('#community');await navigate('#store');await navigate('#radio');
+     assert.deepEqual((await playback()).slice(1,3),[firstPosition,false],'navigation pause survives intermediate pages');
+     await page.evaluate(()=>window.BlackstoneNative?window.BlackstoneNative.audio.pause():document.querySelector('#audio').pause());
+     const paused=await playback();assert.equal(paused[2],true);
+     await navigate('#account');await navigate('#store');await navigate('#radio?channel='+channel);
+     assert.deepEqual(await playback(),paused,'manual pause survives a multi-page return');
+    }
+   }
+   await navigate('#radio?channel=blackstone');await playing('blackstone','002');
+   await page.waitForFunction(t=>window.__playback()[1]===t,firstPosition);
+   await navigate('#radio?channel=blackstone&episode=001');await playing('blackstone','001');
+   console.log('PASS: episode, exact position, live progress, manual pause, channel memory, explicit override');
    if(language==='en')assert.doesNotMatch(await picker().innerText(),/节目列表|收听顺序|从旧到新|从新到旧/,'new UI translated');
    assert.deepEqual(errors,[]);console.log('PASS:',native?'App adapter':'Web',width,language,'picker, no order controls, first episode despite old preferences, selected source, ascending auto advance, terminal stop, all channels, empty state, layout.');
   }finally{await context.close();}

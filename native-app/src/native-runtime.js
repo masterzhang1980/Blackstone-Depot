@@ -103,7 +103,7 @@ App.addListener('backButton',()=>{
   const open=document.querySelector('dialog[open]');
   if(open){open.close();return;}
   if(location.hash.startsWith('#radio'))App.minimizeApp();
-  else location.hash='radio?channel=blackstone';
+  else location.hash='radio';
 });
 App.addListener('appUrlOpen',({url})=>{
   try {const target=new URL(url);if(target.origin===origin&&/^#radio(?:\?|$)/.test(target.hash))location.hash=target.hash;}catch{}

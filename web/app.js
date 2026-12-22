@@ -197,6 +197,10 @@
 
  const programSources=new Map();
  let playbackPositions=storage.get('playback-positions',{});if(!playbackPositions||Array.isArray(playbackPositions)||typeof playbackPositions!=='object')playbackPositions={};
+ // Only remember channel choices for this listening session. Positions remain
+ // in the existing listener + episode + recording-specific checkpoints.
+ const sessionEpisodes=new Map();
+ let resumeAfterNavigation=false;
  let loadedProgramKey=null,pendingSeek=null,playRequest=0,resumeOnVisible=false,playbackFeedback='',nativeRestoredPlaying=false;
  let nativeContentReady=!native,nativeListenerReady=!native,nativeStartupTarget=null,nativeStartupPlaybackPending=false,nativeStartupPlaybackStarted=false;
  const programKey=(index=state.channel)=>{const c=catalog.channels[index];return c.id+':'+(c.managedContent?(state.episodeId||preferredEpisodeId(c)||'unpublished'):c.episode);};
@@ -316,6 +320,7 @@
   publisherAccount='';publisherAccess=null;publisherError='';
   state.logoutBusy=false;state.profileDraft=null;state.profileFeedback='';state.profileWelcome=false;
   if(miniPreview){savePlayback();detachAudio();}else stopLocal();
+  resetChannelMemory();
   if(deletedId)clearOwnedData(deletedId);
   state.accountPanel='overview';state.accountMenu=false;state.reviewResult=null;
   clearSocialAccount();state.user=null;state.result=null;state.publishFile=null;
@@ -885,7 +890,7 @@
  }
  function rememberForm(){const form=$('#upload-form')||$('#review-form');if(form)state.publishValues={title:form.elements.title.value,description:form.elements.description.value,channel:form.elements.channel.value};}
  function savePlayback(){if(!loadedProgramKey||pendingSeek)return;const source=getProgram(loadedProgramKey);if(!source||!Number.isFinite(audio.currentTime))return;const position=audio.ended?0:Math.max(0,audio.currentTime);const checkpoint={position,fingerprint:source.fingerprint},key=progressKey(loadedProgramKey);playbackPositions[key]=checkpoint;playbackPositions[key+':'+source.fingerprint]=checkpoint;const entries=Object.entries(playbackPositions).slice(-200);playbackPositions=Object.fromEntries(entries);storage.set('playback-positions',playbackPositions);}
- function detachAudio(){const ownedNativeSource=native&&loadedProgramKey;playRequest++;loadedProgramKey=null;pendingSeek=null;state.localURL='';state.localName='';state.sourceChannel=null;playbackFeedback='';if(ownedNativeSource){audio.stop().then(()=>native.sleep(state.sleepDeadline)).catch(()=>{});return;}audio.pause();audio.removeAttribute('src');audio.load();}
+ function detachAudio(){resumeAfterNavigation=false;const ownedNativeSource=native&&loadedProgramKey;playRequest++;loadedProgramKey=null;pendingSeek=null;state.localURL='';state.localName='';state.sourceChannel=null;playbackFeedback='';if(ownedNativeSource){audio.stop().then(()=>native.sleep(state.sleepDeadline)).catch(()=>{});return;}audio.pause();audio.removeAttribute('src');audio.load();}
  function stopLocal(){savePlayback();const key=loadedProgramKey,url=state.localURL;detachAudio();if(key&&(!protectedPlayback||url.startsWith('blob:'))){if(key===defaultProgramKey&&!protectedPlayback)removedPreview=true;programSources.delete(key);delete playbackPositions[progressKey(key)];storage.set('playback-positions',playbackPositions);}if(url.startsWith('blob:'))URL.revokeObjectURL(url);$('#listen-file').value='';}
  function playbackMessage(message){playbackFeedback=message;updateDock();}
  function applyPendingSeek(){if(!pendingSeek||pendingSeek.key!==loadedProgramKey)return;const duration=audio.duration;if(!Number.isFinite(duration)||duration<=0)return;const position=pendingSeek.position>=duration?0:Math.max(0,pendingSeek.position);try{audio.currentTime=position;pendingSeek=null;}catch{}}
@@ -917,7 +922,25 @@
   return true;
  }
  function activateProgram(autoPlay=true){if(channelLocked()){savePlayback();detachAudio();return;}const key=programKey(),source=getProgram(key);if(loadedProgramKey!==key){savePlayback();detachAudio();if(source){const checkpointKey=progressKey(key),saved=playbackPositions[checkpointKey+':'+source.fingerprint]||playbackPositions[checkpointKey],hasCheckpoint=saved?.fingerprint===source.fingerprint&&Number.isFinite(Number(saved.position)),position=hasCheckpoint?Number(saved.position):0;loadedProgramKey=key;state.localURL=source.url;state.localName=source.name;state.sourceChannel=state.channel;pendingSeek=native&&!hasCheckpoint?null:{key,position:Math.max(0,position)};audio.src=source.url;audio.load();applyPendingSeek();}}if(autoPlay)return startCurrentProgram();}
- function setChannel(n,active){closeSeekControls();if(!catalog.channels[n])return;state.mobileArchive=null;const changed=state.channel!==n;if(changed){savePlayback();detachAudio();}state.channel=n;if(changed||!state.episodeId)state.episodeId=preferredEpisodeId(catalog.channels[n]);state.reply=null;state.notesExpanded=false;state.composer=false;state.collection='current';state.expanded=false;metrics.views[n]++;if(active&&changed)metrics.switches++;}
+ function resetChannelMemory(){
+  sessionEpisodes.clear();state.episodeId=null;state.entered=false;
+ }
+ function setChannel(n,active){
+  closeSeekControls();
+  const channel=catalog.channels[n];if(!channel)return;
+  state.mobileArchive=null;
+  const changed=state.channel!==n;
+  if(changed){
+   if(loadedProgramKey===programKey()&&state.episodeId)sessionEpisodes.set(catalog.channels[state.channel].id,state.episodeId);
+   savePlayback();detachAudio();
+  }
+  state.channel=n;
+  if(changed||!state.episodeId){
+   const remembered=sessionEpisodes.get(channel.id);
+   state.episodeId=episodeEntries(channel).some(ep=>ep.id===remembered)?remembered:preferredEpisodeId(channel);
+  }
+  state.reply=null;state.notesExpanded=false;state.composer=false;state.collection='current';state.expanded=false;metrics.views[n]++;if(active&&changed)metrics.switches++;
+ }
 
  function advanceEpisode(){
   if(!nativeContentReady||!audio.ended||channelLocked()||state.sleepExpired||checkSleep()||loadedProgramKey!==programKey())return;
@@ -943,15 +966,16 @@
   if(!native&&next==='home')next='radio';
   if(next==='radio'){
    const requestedChannel=params.get('channel');
-   const channelId=!native&&page==='home'?'blackstone':requestedChannel==='white-noise'?'instrumental':requestedChannel==='reading'?'blackstone':requestedChannel;
+   const channelId=requestedChannel==='white-noise'?'instrumental':requestedChannel==='reading'?'blackstone':requestedChannel;
    const n=catalog.channels.findIndex(c=>c.id===channelId);
    if(!native||nativeContentReady){
     if(!state.entered){setChannel(n>=0?n:0,false);state.entered=true;}
     else if(n>=0&&n!==state.channel)setChannel(n,true);
     if(['current','next'].includes(params.get('collection')))state.collection=params.get('collection');
     const requestedEpisode=params.get('episode'),channel=catalog.channels[state.channel],entries=episodeEntries(channel);
-    const returningToPlayback=['community','book'].includes(previousPage)&&loadedProgramKey===programKey();
-    state.episodeId=entries.some(ep=>ep.id===requestedEpisode)?requestedEpisode:(!requestedEpisode&&returningToPlayback?state.episodeId:preferredEpisodeId(channel));
+    // A plain home/radio link returns to the player, not to episode 001.
+    const targetEpisode=requestedEpisode||state.episodeId;
+    state.episodeId=entries.some(ep=>ep.id===targetEpisode)?targetEpisode:preferredEpisodeId(channel);
    }
   }
    if(['community','community-admin','book'].includes(next)){const requested=params.get('channel');const oldBoard=state.communityChannel;const post=params.get('post');
@@ -962,14 +986,21 @@
    if(serverCommunity){posts=posts.filter(p=>!inBoard(p,state.communityChannel));communityMore=false;}
    state.forumComposer=next==='community'&&!post&&params.get('compose')==='1'&&postBoards.includes(state.communityChannel);if(state.forumComposer)resetCommunitySearch();if(!['community','book'].includes(previousPage)||oldBoard!==state.communityChannel){state.forumSort='latest';}}
   if(serverCommunity&&['account','publish'].includes(next)&&state.user){publisherAccount='';publisherAccess=null;publisherError='';if(publisherLoading)publisherRefreshRequested=true;}
-  if(['radio','community','book'].includes(previousPage)&&!['radio','community','book'].includes(next)&&!native){savePlayback();playRequest++;audio.pause();}closeSeekControls();clearTimeout(splashTimer);state.mobileArchive=null;state.accountMenu=false;if(next!=='radio'||channelLocked())state.simpleMode=false;if(next==='messages')state.selectedMessage=null;state.page=next;render();if(serverCommunity){if(next==='radio')loadEpisodeNotes();if(['community','book'].includes(next))loadCommunity();if(next==='messages')loadInbox();if(next==='account'&&['notes','publications'].includes(state.accountPanel))loadMine();}
+  if(['radio','community','book'].includes(previousPage)&&!['radio','community','book'].includes(next)&&!native){
+   // Only undo pauses caused by navigation, never a listener pause or an end.
+   if(loadedProgramKey&&!audio.paused&&!audio.ended)resumeAfterNavigation=true;
+   savePlayback();playRequest++;audio.pause();
+  }
+  closeSeekControls();clearTimeout(splashTimer);state.mobileArchive=null;state.accountMenu=false;if(next!=='radio'||channelLocked())state.simpleMode=false;if(next==='messages')state.selectedMessage=null;state.page=next;render();if(serverCommunity){if(next==='radio')loadEpisodeNotes();if(['community','book'].includes(next))loadCommunity();if(next==='messages')loadInbox();if(next==='account'&&['notes','publications'].includes(state.accountPanel))loadMine();}
   if(next==='radio'&&nativeContentReady){
    // A restored paid channel must not be detached while its saved listener
    // session is still being read from secure storage.
    if(!native||nativeListenerReady||!channelLocked()){
     const sameProgram=loadedProgramKey===programKey();
-    const keepPlaying=sameProgram&&(nativeRestoredPlaying||previousPage==='home'&&(nativeStartupPlaybackPending||nativeStartupPlaybackStarted)||['community','book'].includes(previousPage));
-    activateProgram((native||previousPage==='home'||previousPage==='radio')&&!keepPlaying);
+    const startup=(previousPage==='home'||nativeStartupTarget!==null)&&!nativeRestoredPlaying&&!nativeStartupPlaybackPending&&!nativeStartupPlaybackStarted;
+    const shouldPlay=!sameProgram||startup||resumeAfterNavigation;
+    resumeAfterNavigation=false;
+    activateProgram(shouldPlay);
     nativeRestoredPlaying=false;
     if(previousPage==='home'){nativeStartupPlaybackPending=false;nativeStartupPlaybackStarted=false;}
     nativeStartupTarget=null;
@@ -997,6 +1028,7 @@
   $('#progress').disabled=!loaded||!Number.isFinite(audio.duration);if(!seekDragging)$('#progress').value=Number.isFinite(audio.duration)&&audio.duration>0?String(audio.currentTime/audio.duration*100):'0';
  }
  async function play(){
+  resumeAfterNavigation=false;
   if(channelLocked()){authRequired('radio?channel='+current().id);return;}
   if(state.sleepExpired)state.sleepExpired=false;
   if(!audio.paused){savePlayback();playRequest++;audio.pause();updateDock();return;}
@@ -1023,7 +1055,7 @@
   dialog.scrollTop=0;
  }
  function share(kind){return stationSharing?.share(kind);}
- function checkSleep(){if(!state.sleepDeadline||Date.now()<state.sleepDeadline)return false;state.sleepDeadline=0;state.sleepExpired=true;storage.set('sleep-deadline',0);resumeOnVisible=false;savePlayback();playRequest++;audio.pause();announce('定时已结束，已暂停并保存收听进度。');if(state.page==='account'&&state.accountPanel==='sleep')render();return true;}
+ function checkSleep(){if(!state.sleepDeadline||Date.now()<state.sleepDeadline)return false;state.sleepDeadline=0;state.sleepExpired=true;resumeAfterNavigation=false;storage.set('sleep-deadline',0);resumeOnVisible=false;savePlayback();playRequest++;audio.pause();announce('定时已结束，已暂停并保存收听进度。');if(state.page==='account'&&state.accountPanel==='sleep')render();return true;}
  function clearAudioCache(){savePlayback();detachAudio();for(const source of programSources.values())URL.revokeObjectURL(source.url);programSources.clear();removedPreview=true;announce('已释放本次音频，收藏、草稿和进度保留。');render();}
  function commitPosts(updated){if(!storage.set('posts',updated)){announce('存储空间不足，修改未保存。');return false;}posts=updated;render();return true;}
  function dateLabel(){return new Intl.DateTimeFormat('zh-CN',{timeZone:catalog.timezone,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());}
@@ -1143,7 +1175,7 @@
    case 'logout':logoutListener();break;
    case 'reset-publish':state.publishFile=null;state.result=null;state.publishValues={title:'',description:'',channel:'jazz'};render();break;
    case 'edit-draft':state.result=null;render();break;
-   case 'clear-local':messageReads={};storage.set('message-reads',{});state.selectedMessage=null;savePlayback();if(miniPreview){detachAudio();for(const source of programSources.values())URL.revokeObjectURL(source.url);programSources.clear();removedPreview=true;playbackPositions={};storage.set('playback-positions',{});}else stopLocal();favorites=[];listenHistory=[];storage.set('favorites',[]);storage.set('listen-history',[]);applications=[];storage.set('creator-applications',[]);storage.set('review-draft',null);state.reviewResult=null;storage.set('user',null);storage.set('posts',[]);storage.set('drafts',[]);posts=[];drafts=[];state.user=null;state.publishFile=null;state.result=null;state.publishValues={title:'',description:'',channel:'jazz'};state.reply=null;announce('本机体验身份、留言与草稿已清除。');render();break;
+   case 'clear-local':resetChannelMemory();messageReads={};storage.set('message-reads',{});state.selectedMessage=null;savePlayback();if(miniPreview){detachAudio();for(const source of programSources.values())URL.revokeObjectURL(source.url);programSources.clear();removedPreview=true;playbackPositions={};storage.set('playback-positions',{});}else stopLocal();favorites=[];listenHistory=[];storage.set('favorites',[]);storage.set('listen-history',[]);applications=[];storage.set('creator-applications',[]);storage.set('review-draft',null);state.reviewResult=null;storage.set('user',null);storage.set('posts',[]);storage.set('drafts',[]);posts=[];drafts=[];state.user=null;state.publishFile=null;state.result=null;state.publishValues={title:'',description:'',channel:'jazz'};state.reply=null;announce('本机体验身份、留言与草稿已清除。');render();break;
   }
  });
  root.addEventListener('submit',event=>{
