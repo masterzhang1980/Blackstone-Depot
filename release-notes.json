@@ -1,13 +1,15 @@
 {
-  "version": "v1.35",
+  "version": "v1.36",
   "announce": false,
   "publishedAt": "2026-12-22",
   "notes": {
     "zh": [
-      "社区列表隐藏帖子总数，保留「编辑推荐」「最新」和演出场次。"
+      "社区和搜索结果采用双列卡片，图文帖和纯文字帖都能直接预览。",
+      "帖子不再显示回复数量，打开帖子仍可查看和发送回复。"
     ],
     "en": [
-      "Community boards no longer show post totals. Featured, Latest and event counts are still available."
+      "Browse community posts and search results in two columns, with previews for photos and text.",
+      "Reply counts are hidden. Open a post to read or send replies."
     ]
   }
 }
