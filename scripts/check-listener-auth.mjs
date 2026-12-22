@@ -59,7 +59,12 @@ try {
   const legacyUser = (await existing.json()).user;
   assert.equal(legacyUser.emailVerified, false); assert.equal(legacyUser.displayName, legacy[2]);
   assert.equal(legacyUser.bio, legacy[5]); assert.equal(legacyUser.avatar, legacy[6]); assert.equal(legacyUser.createdAt, legacy[7]);
-  await check(await call('session', undefined, { cookie: '__Host-blackstone-account=' + legacySession }), 200);
+  const renewed = await call('session', undefined, { cookie: '__Host-blackstone-account=' + legacySession });
+  await check(renewed, 200);
+  assert.match(renewed.headers.get('set-cookie'), /Max-Age=31536000/);
+  const renewedDb = new DatabaseSync(file, { readOnly: true });
+  assert.ok(renewedDb.prepare('SELECT expires FROM listener_sessions WHERE token=?').get(digest(legacySession)).expires > Date.now() + 364 * 86400000);
+  renewedDb.close();
   await check(await call('login', { email: legacy[1], password: 'wrong' }), 401);
 
   const reg = await call('register', account(' Listener@Example.com '));
@@ -99,7 +104,9 @@ try {
   assert.equal((await signedIn.json()).user.emailVerified, true);
   assert.match(signedIn.headers.get('Set-Cookie'), /Secure; HttpOnly; SameSite=Strict/);
   const native = await login(listener.email, password, { headers: { 'X-Blackstone-Client': 'ios' } });
-  const nativeData = await native.json(); assert.match(nativeData.token, /^[0-9a-f]{64}$/);
+  const nativeData = await native.json();
+  assert.ok(nativeData.expiresAt > Date.now() + 3650 * 86400000);
+  await check(await call('session', undefined, { headers: { 'X-Blackstone-Client': 'ios', Authorization: 'Bearer ' + nativeData.token } }), 200); assert.match(nativeData.token, /^[0-9a-f]{64}$/);
   await check(await call('profile', { displayName: '新昵称', bio: '夜间节目', avatar: 'echo' }, { cookie }), 200);
   assert.equal((await (await call('session', undefined, { cookie })).json()).user.emailVerified, true);
   await check(await call('register', account(listener.email)), 409);

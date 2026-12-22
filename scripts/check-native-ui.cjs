@@ -100,7 +100,7 @@ async function session(runtime, options = {}) {
   class TestURL extends URL {}
   TestURL.createObjectURL = () => {throw new Error('Native UI must not create browser audio sources');};
   TestURL.revokeObjectURL = () => {};
-  const context = vm.createContext({document, location, history, EventTarget, Event, URL: TestURL, URLSearchParams,
+  const context = vm.createContext({document, location, history, EventTarget, Event, FormData, URL: TestURL, URLSearchParams,
     Date: TestDate, Intl, NodeFilter: {SHOW_TEXT: 4}, navigator: {language: 'zh-CN'},
     MutationObserver: class {observe() {}},
     Audio: class {constructor() {throw new Error('Native UI must not construct HTML audio');}},
@@ -125,7 +125,7 @@ async function session(runtime, options = {}) {
     scrollTo() {}, addEventListener: (name, callback) => on('window:'+name, callback),
     dispatchEvent(event) {emit('window:'+event.type, event); return true;},
     __nativeTestBridge: {Capacitor: {isNativePlatform: () => true, getPlatform: () => 'android'},
-      registerPlugin: name => {if(name==='BlackstoneUpdate')return {async openDownload(payload){calls.push(['download',payload]);}};if(name==='BlackstoneShare')return {async sharePoster(){},async savePoster(){},async copyText(){}};assert.equal(name, 'BlackstonePlayer'); return plugin;},
+      registerPlugin: name => {if(name==='BlackstoneSession')return {async read(){return {};},async save(){},async clear(){}};if(name==='BlackstoneUpdate')return {async openDownload(payload){calls.push(['download',payload]);}};if(name==='BlackstoneShare')return {async sharePoster(){},async savePoster(){},async copyText(){}};assert.equal(name, 'BlackstonePlayer'); return plugin;},
       CapacitorHttp: {
         async request(request) {
           requests.push(clone(request));
@@ -230,6 +230,29 @@ async function session(runtime, options = {}) {
     releaseContent(); releaseAuth(); await app.ready();
     assert.equal(app.page(), 'radio'); assert.doesNotMatch(app.html(), /brand-splash/);
   });
+  await check('featured episode starts while listener session is pending', async () => {
+    let releaseAuth;
+    const app=await session(runtime,{inspectSplash:true,deferReady:true,
+      authGate:new Promise(resolve=>{releaseAuth=resolve;})});
+    await app.settle();assert.equal(app.page(),'home');
+    assert.equal(app.calls.filter(([name])=>name==='play').length,1);
+    app.tick(2000);await app.settle();
+    assert.equal(app.page(),'radio');
+    assert.equal(app.calls.filter(([name])=>name==='play').length,1);
+    releaseAuth();await app.ready();
+    assert.equal(app.calls.filter(([name])=>name==='play').length,1);
+  });
+  await check('featured audio starts when content arrives instead of waiting for the splash', async () => {
+    let releaseContent;
+    const app=await session(runtime,{inspectSplash:true,deferReady:true,
+      contentGate:new Promise(resolve=>{releaseContent=resolve;})});
+    await app.ready();assert.equal(app.page(),'home');
+    assert.equal(app.calls.filter(([name])=>name==='play').length,0);
+    releaseContent();await app.settle();
+    assert.equal(app.page(),'home');assert.equal(app.calls.filter(([name])=>name==='play').length,1);
+    app.tick(2000);await app.settle();
+    assert.equal(app.page(),'radio');assert.equal(app.calls.filter(([name])=>name==='play').length,1);
+  });
   await check('late content starts the featured bookmark exactly once after the splash', async () => {
     let release;
     const app = await session(runtime, {inspectSplash: true, deferReady: true,
@@ -242,10 +265,11 @@ async function session(runtime, options = {}) {
     assert.equal(app.audio.currentTime, 73); assert.equal(app.audio.paused, false);
     assert.equal(app.calls.filter(([name])=>name==='play').length,1); assert.doesNotMatch(app.html(), /brand-splash/);
   });
-  await check('a normal launch resumes the featured episode only after the splash', async () => {
+  await check('a restored featured bookmark starts during the splash and is not restarted at routing', async () => {
     for (const loaded of [false,true]) {
       const app = await session(runtime, {inspectSplash: true, state: live({episodeId: second, paused: true, loaded})});
-      assert.equal(app.page(), 'home'); assert.deepEqual(app.mutations(), []);
+      assert.equal(app.page(), 'home'); assert.equal(app.audio.currentTime,73); assert.equal(app.audio.paused,false);
+      assert.equal(app.calls.filter(([name])=>name==='play').length,1);
       app.tick(2000); await app.settle();
       assert.equal(app.page(), 'radio'); assert.equal(app.audio.currentTime, 73);
       assert.equal(app.audio.episodeId, second); assert.equal(app.audio.paused, false);
@@ -301,9 +325,13 @@ async function session(runtime, options = {}) {
     assert.equal(app.channel(), 'blackstone');
     app.route('#community?channel=jazz'); await app.settle();
     app.route('#community?channel=reading'); await app.settle();
-    assert.match(app.html(), /aria-current="page"[^>]*><span>唱片收藏与交流/);
+    assert.match(app.html(), /<h1>黑石音乐社区<\/h1>/);
+    assert.ok(app.html().indexOf('<h1>黑石音乐社区</h1>')<app.html().indexOf('BLACKSTONE MUSIC COMMUNITY'));
     assert.doesNotMatch(app.html(), /channel=reading|读书/);
-    assert.equal((app.html().match(/class="[^"]*board-moderator"/g) || []).length, 4);
+    assert.doesNotMatch(app.html(), /class="board-heading"|＋ 发帖/);
+    const boardNav=app.html().match(/<nav class="board-nav"[\s\S]*?<\/nav>/)?.[0]||'';
+    assert.equal((boardNav.match(/<a /g)||[]).length,5);
+    assert.match(app.html(),/aria-label="站内搜索"/);
   });
   await check('cold startup adopts a playing older episode without native writes or browser checkpoints', async () => {
     const oldCheckpoint = JSON.stringify({'guest:blackstone:001': {position: 9, fingerprint: id+':published'}});

@@ -5,7 +5,7 @@ import path from 'node:path';
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const root=path.resolve(import.meta.dirname,'..'),origin='https://radio.example';
-const output=path.join(root,'output/share-copy-v1.29');
+const output=path.join(root,'output/share-copy-v1.30');
 fs.mkdirSync(output,{recursive:true});
 const user={id:'share-fixture',accountType:'listener',displayName:'分享测试'};
 const episodes=['001','002'].map(number=>({id:'10000000-0000-4000-8000-00000000000'+Number(number),number,channel:'blackstone',

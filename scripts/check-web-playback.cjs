@@ -138,7 +138,7 @@ const positions=app=>JSON.parse(app.values['blackstone-v2-playback-positions']||
  const board=session(notebookStore,'#radio',false);await settle();board.progress(25);const playingSource=board.audio.src;
  assert.doesNotMatch(board.html(),/events-teaser|LIVE \/ 演出信息/,'homepage has no event promotion');
  for(const old of ['blackstone','jazz','hiphop','retro','instrumental']){
-  board.route('#community?channel='+old);assert.match(board.html(),/aria-current="page"[^>]*><span>唱片收藏与交流/);assert.equal((board.html().match(/class="board-moderator"/g)||[]).length,4);
+  board.route('#community?channel='+old);assert.match(board.html(),/<h1>黑石音乐社区<\/h1>/);const boardNav=board.html().match(/<nav class="board-nav"[\s\S]*?<\/nav>/)?.[0]||'';assert.equal((boardNav.match(/<a /g)||[]).length,5);assert.match(board.html(),/aria-label="站内搜索"/);
  }
  for(const channel of ['news','originals']){
   board.route('#community?channel='+channel);const ids=Array.from(board.html().matchAll(/data-post-id="([^"]+)"/g),m=>m[1]);assert.equal(ids.length,5);assert.ok(ids.every(id=>id.startsWith(channel+'-')));assert.equal(board.audio.src,playingSource);assert.equal(board.audio.currentTime,25);assert.equal(board.audio.paused,false);

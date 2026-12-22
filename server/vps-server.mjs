@@ -62,8 +62,14 @@ export function createApplication({ publicRoot, storageRoot, origin, ownerEmails
     if (url.pathname === '/api/listener/publishing') {
       if (request.method !== 'GET') return json({ error: '仅支持 GET 请求。' }, 405);
       try {
-        const actor = await auth.memberActor(request), canUpload = permissionsFor(actor).includes('episodes');
-        return json({ canUpload, channels: canUpload ? actor.role === 'channel_host' ? hostChannels(actor) : CHANNELS : [], ...(canDeleteEpisodes(actor) ? {canManageEpisodes: true} : {}) });
+        const listener = await listeners.authenticate(request);
+        let actor = null;
+        try { actor = await auth.memberActor(request); }
+        catch (error) { if (error.status !== 403) throw error; }
+        const canUpload = !!actor && permissionsFor(actor).includes('episodes');
+        const reviewer = env.EPISODE_REVIEWER_LISTENER_ID;
+        const application = !canUpload && reviewer ? await db.prepare("SELECT id FROM station_messages WHERE sender=? AND recipient=? AND title LIKE '主持人申请｜%' AND created_at>? ORDER BY created_at DESC LIMIT 1").get(listener.email, reviewer, Date.now() - 90 * 86400000) : null;
+        return json({ canUpload, channels: canUpload ? actor.role === 'channel_host' ? hostChannels(actor) : CHANNELS : [], applicationPending: !!application, ...(actor && canDeleteEpisodes(actor) ? {canManageEpisodes: true} : {}) });
       } catch (error) { return json({ error: error.status ? error.message : '暂时无法核对上传权限，请重试。' }, error.status || 503); }
     }
     const download = appDownloads(request); if (download) return download;

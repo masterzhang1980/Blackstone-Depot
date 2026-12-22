@@ -1,8 +1,9 @@
-import { randomUUID, createHash } from 'node:crypto';
-import { CHANNELS, BOARDS, moderatorBoards, owners, publicAssignments, json, readState } from './content.js';
+import { randomUUID, createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { CHANNELS, BOARDS, moderatorBoards, owners, publicAssignments, json, readState, permissionsFor } from './content.js';
 import { eraseCommunityData } from './listener-auth.mjs';
 import { assertAccountAllowed } from './community-schema.mjs';
 import { inboxReviewActions } from './episode-reviews.mjs';
+import { mp3DurationSeconds } from './mp3-duration.mjs';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const clean = (value, max, required = false) => {
@@ -14,6 +15,9 @@ const eventAt = value => value ? Date.parse(value.when + ':00+08:00') : 0;
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const pageOf = url => { const value = Number(url.searchParams.get('page') || 0); if (!Number.isInteger(value) || value < 0 || value > 10000) fail('页码无效。'); return value; };
 const nativeClient = request => ['android', 'ios'].includes(request.headers.get('X-Blackstone-Client'));
+const channelNames = { blackstone:'黑石精选', jazz:'爵士', hiphop:'电子嘻哈', retro:'复古流行', instrumental:'纯音乐' };
+const maxApplicationAudio = 100 * 1024 * 1024;
+const maxApplicationBody = maxApplicationAudio + 1024 * 1024;
 async function readBody(request) {
   if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get('Content-Type') || '') || request.headers.has('Content-Encoding')) fail('请使用 JSON 请求。', 415);
   const reader = request.body?.getReader(); if (!reader) fail('请求内容为空。');
@@ -22,6 +26,15 @@ async function readBody(request) {
   finally { reader.releaseLock(); }
   let value; try { value = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { fail('请求格式错误。'); }
   if (!value || typeof value !== 'object' || Array.isArray(value)) fail('请求格式错误。'); return value;
+}
+async function readBytes(request, max) {
+  const declared = Number(request.headers.get('Content-Length'));
+  if (Number.isFinite(declared) && declared > max) fail('申请音频超过 100MB 限制。',413);
+  const reader=request.body?.getReader();if(!reader)fail('请上传 MP3 试播音频。');
+  const chunks=[];let size=0;
+  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max){await reader.cancel();fail('申请音频超过 100MB 限制。',413);}chunks.push(value);}}
+  finally{reader.releaseLock();}
+  return Buffer.concat(chunks);
 }
 function imagesOf(value = []) {
   if (!Array.isArray(value) || value.length > 3) fail('每篇最多三张图片。');
@@ -98,10 +111,17 @@ export function createCommunity({db, env, origin, auth, listeners}) {
       if (episodeOf(row)) await episodeParent(row.board,episodeOf(row));
       return json({post:await serializePost(row,account,true)});
     }
+    if (url.pathname === '/api/community/search') {
+      const query=clean(url.searchParams.get('q')||'',100,true),page=pageOf(url);
+      const boards=BOARDS.filter(board=>!CHANNELS.includes(board));
+      const placeholders=boards.map(()=>'?').join(',');
+      const rows=await db.prepare(selection+` WHERE c.kind='post' AND c.status='published' AND c.board IN (${placeholders}) AND (instr(lower(c.title),lower(?))>0 OR instr(lower(c.body),lower(?))>0 OR instr(lower(c.event_data),lower(?))>0) ORDER BY c.created_at DESC,c.id DESC LIMIT 21 OFFSET ${page*20}`).all(...boards,query,query,query);
+      return json({posts:await Promise.all(rows.slice(0,20).map(row=>serializePost(row,account))),hasMore:rows.length>20,page});
+    }
     const board = url.searchParams.get('board') || 'collection', mine = url.searchParams.get('mine') === '1', page = pageOf(url);
     if (!BOARDS.includes(board)) fail('板块不存在。',404);
     if (mine && !account) fail('请先登录。',401);
-    const sort = url.searchParams.get('sort') || 'hot'; if (!['hot','latest','past','upcoming'].includes(sort)) fail('排序无效。');
+    const sort = url.searchParams.get('sort') || 'latest'; if (!['hot','featured','latest','past','upcoming'].includes(sort)) fail('排序无效。');
     let where = mine ? "c.author_id=? AND c.status<>'deleted'" : "c.kind='post' AND c.status='published' AND c.board=?";
     const params=[mine?account.id:board];
     const scoped = !mine && url.searchParams.has('episode');
@@ -110,8 +130,8 @@ export function createCommunity({db, env, origin, auth, listeners}) {
       params.push(scoped ? await episodeParent(board,url.searchParams.get('episode')) : '');
     }
     if(!mine&&board==='events'){where+=' AND c.event_at'+(sort==='past'?'<':'>=')+'?';params.push(Date.now());}
-    const order=!mine&&board==='events'?'c.event_at '+(sort==='past'?'DESC':'ASC')+',':sort==='hot'?'likes DESC,':'';
-    const rows = await db.prepare(selection+' WHERE '+where+` ORDER BY c.pinned_at DESC,${order}c.created_at DESC,c.id DESC LIMIT 21 OFFSET ${page*20}`).all(...params);
+    const order=!mine&&board==='events'?'c.event_at '+(sort==='past'?'DESC':'ASC')+',':!mine&&(sort==='hot'||sort==='featured')?'c.pinned_at DESC,':'';
+    const rows = await db.prepare(selection+' WHERE '+where+` ORDER BY ${order}c.created_at DESC,c.id DESC LIMIT 21 OFFSET ${page*20}`).all(...params);
     return json({posts:await Promise.all(rows.slice(0,20).map(row=>serializePost(row,account))),hasMore:rows.length>20,page,moderators:await moderators()});
   }
   async function userWrite(request, input) {
@@ -171,7 +191,9 @@ export function createCommunity({db, env, origin, auth, listeners}) {
   async function inbox(request, url) {
     const user = await listeners.authenticate(request);
     if (request.method === 'POST') {
-      const input = await readBody(request); if (!uuid(input.id)) fail('消息无效。');
+      const input = await readBody(request);
+      if(input.action==='host-application')return await submitHostApplication(user,input);
+      if (!uuid(input.id)) fail('消息无效。');
       const row = await db.prepare('SELECT message_id FROM message_receipts WHERE message_id=? AND account_id=?').get(input.id,user.id); if (!row) fail('消息不存在。',404);
       await db.prepare('UPDATE message_receipts SET read_at=? WHERE message_id=? AND account_id=? AND read_at=0').run(Date.now(),input.id,user.id); return json({ok:true});
     }
@@ -181,7 +203,61 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     const rows = await db.prepare('SELECT m.id,m.title,m.body,m.created_at,r.read_at FROM station_messages m JOIN message_receipts r ON r.message_id=m.id WHERE r.account_id=?'+(id?' AND m.id=?':'')+` ORDER BY m.created_at DESC,m.id DESC LIMIT 31 OFFSET ${id?0:page*30}`).all(user.id,...(id?[id]:[]));
     if (id && !rows.length) fail('消息不存在。',404);
     const reviews = await inboxReviewActions(env, user.id);
-    return json({messages:rows.slice(0,30).map(r=>({id:r.id,title:r.title,body:r.body,createdAt:Number(r.created_at),read:!!r.read_at,...(reviews.has(r.id)?{episodeReview:reviews.get(r.id)}:{})})),unreadCount:Number(unread.n),hasMore:rows.length>30,page});
+    return json({messages:rows.slice(0,30).map(r=>({id:r.id,title:r.title,body:r.body,createdAt:Number(r.created_at),read:!!r.read_at,...(reviews.has(r.id)?{episodeReview:reviews.get(r.id)}:{}),...(user.id===env.EPISODE_REVIEWER_LISTENER_ID&&r.title.startsWith('主持人申请｜')?{hostApplicationAudio:applicationAudioUrl(r.id)}:{})})),unreadCount:Number(unread.n),hasMore:rows.length>30,page});
+  }
+  function applicationAudioUrl(id){
+    const expires=Date.now()+15*60*1000,reviewer=env.EPISODE_REVIEWER_LISTENER_ID;
+    const token=createHmac('sha256',env.RADIO_SESSION_SECRET).update(`${id}\n${reviewer}\n${expires}`).digest('hex');
+    return `/api/inbox/host-application-audio?id=${encodeURIComponent(id)}&expires=${expires}&token=${token}`;
+  }
+  async function submitHostApplication(user,input){
+    const reviewer=env.EPISODE_REVIEWER_LISTENER_ID;
+    if(!reviewer||!await env.listenerForAdministration?.(reviewer))fail('暗地的站内信账号暂不可用，请稍后再试。',503);
+    const {data}=await readState(env),access=(data.users||[]).find(row=>row.listenerId===user.id&&row.email===user.email&&row.status==='active');
+    if(access&&permissionsFor(access).includes('episodes'))fail('当前账号已获主持权限，可直接发布电台。',409);
+    const previous=await db.prepare("SELECT id FROM station_messages WHERE sender=? AND recipient=? AND title LIKE '主持人申请｜%' AND created_at>? ORDER BY created_at DESC LIMIT 1").get(user.email,reviewer,Date.now()-90*86400000);
+    if(previous)fail('主持人申请已送达暗地，确认后个人中心会开放发布电台。',409);
+    const contentType=input.contentType||'';
+    let channelValue=input.channel,conceptValue=input.concept,audio;
+    if(contentType.startsWith('multipart/form-data')){
+      const form=await input.formData();
+      channelValue=form.get('channel');conceptValue=form.get('concept');
+      const file=form.get('audio');if(!file||typeof file.arrayBuffer!=='function')fail('请上传 MP3 试播音频。');
+      if(file.size>maxApplicationAudio)fail('申请音频不能超过 100MB。',413);
+      audio=Buffer.from(await file.arrayBuffer());
+    }else fail('音频上传格式无效。',415);
+    if(!CHANNELS.includes(channelValue)||channelValue==='blackstone')fail('请选择可申请的频道。');
+    const description=clean(conceptValue,200,true);
+    if(audio.length>maxApplicationAudio)fail('申请音频不能超过 100MB。',413);
+    const duration=mp3DurationSeconds(audio);
+    if(!duration)fail('音频无法读取，请上传有效的 MP3 文件。',415);
+    if(duration<600||duration>1800)fail('试播音频时长需为 10 至 30 分钟。');
+    const id=randomUUID(),key=`uploads/${id}.mp3`,now=Date.now(),title=`主持人申请｜${channelNames[channelValue]}`;
+    const body=`申请频道：${channelNames[channelValue]}\n节目方向：${description}\n试播音频：${Math.round(duration)} 秒，已附在本条站内信中。`;
+    const object=await env.RADIO_AUDIO.put(key,audio,{httpMetadata:{contentType:'audio/mpeg'},customMetadata:{kind:'application-audio',uploadedBy:user.email,listenerId:user.id,uploadedAt:new Date(now).toISOString()}});
+    try{
+      await db.transaction(async()=>{
+        const count=await db.prepare('SELECT COUNT(*) AS n FROM station_messages WHERE sender=? AND created_at>?').get(user.email,now-3600000);if(count.n>=30)fail('发送过于频繁，请稍后再试。',429);
+        const hash=createHash('sha256').update(JSON.stringify([user.email,reviewer,title,body,id])).digest('hex');
+        await db.prepare('INSERT INTO station_messages VALUES (?,?,?,?,?,?,?,?)').run(id,user.email,reviewer,title,body,now,1,hash);
+        await db.prepare('INSERT INTO message_receipts VALUES (?,?,?)').run(id,reviewer,0);
+        await audit({email:user.email},'host-application',id,'',JSON.stringify({recipient:reviewer,channel:channelValue,durationSeconds:Math.round(duration)}));
+      });
+    }catch(error){await env.RADIO_AUDIO.delete(key);throw error;}
+    return json({ok:true,id,applicationPending:true},201);
+  }
+  async function hostApplicationAudio(request,url){
+    if(request.method!=='GET'&&request.method!=='HEAD')fail('请求方法无效。',405);
+    const id=url.searchParams.get('id'),expires=Number(url.searchParams.get('expires')),token=url.searchParams.get('token')||'',reviewer=env.EPISODE_REVIEWER_LISTENER_ID;
+    if(!uuid(id)||!Number.isSafeInteger(expires)||expires<Date.now()||expires>Date.now()+16*60*1000||!/^[0-9a-f]{64}$/.test(token)||!reviewer)fail('音频链接已失效，请刷新站内信。',403);
+    const expected=createHmac('sha256',env.RADIO_SESSION_SECRET).update(`${id}\n${reviewer}\n${expires}`).digest();
+    if(!timingSafeEqual(expected,Buffer.from(token,'hex')))fail('音频链接无效。',403);
+    const message=await db.prepare("SELECT id FROM station_messages WHERE id=? AND recipient=? AND title LIKE '主持人申请｜%'").get(id,reviewer);if(!message)fail('音频不存在。',404);
+    const key=`uploads/${id}.mp3`,metadata=await env.RADIO_AUDIO.head(key);if(!metadata||metadata.customMetadata?.kind!=='application-audio')fail('音频不存在。',404);
+    const range=request.headers.get('Range'),size=metadata.size;let options={},status=200,headers={'Content-Length':String(size)};
+    if(range){const match=/^bytes=(\d*)-(\d*)$/.exec(range);if(!match)fail('音频范围无效。',416);const start=match[1]?Number(match[1]):Math.max(0,size-Number(match[2])),end=match[2]&&match[1]?Number(match[2]):size-1;if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<start||end>=size)fail('音频范围无效。',416);options.range={offset:start,length:end-start+1};status=206;headers={'Content-Length':String(end-start+1),'Content-Range':`bytes ${start}-${end}/${size}`};}
+    const object=request.method==='HEAD'?null:await env.RADIO_AUDIO.get(key,options);
+    return new Response(request.method==='HEAD'?null:object?.body,{status,headers:{'Cache-Control':'private, no-store','Content-Type':'audio/mpeg','Content-Disposition':'inline','Accept-Ranges':'bytes','X-Content-Type-Options':'nosniff',...headers}});
   }
   async function adminGet(actor,url) {
     const entity = url.searchParams.get('entity') || 'content', page = pageOf(url), offset = page*30, query = clean(url.searchParams.get('q')||'',100);
@@ -305,7 +381,10 @@ export function createCommunity({db, env, origin, auth, listeners}) {
   }
   async function handle(request,ip='unknown') {
     const url=new URL(request.url),path=url.pathname,admin=path==='/api/admin/community';
-    if (!admin && !['/api/community','/api/community/post','/api/inbox'].includes(path)) return null;
+    if(path==='/api/inbox/host-application-audio'){
+      try{rate(ip);return await hostApplicationAudio(request,url);}catch(error){return json({error:error.status?error.message:'音频暂不可用，请稍后重试。'},error.status||503);}
+    }
+    if (!admin && !['/api/community','/api/community/post','/api/community/search','/api/inbox'].includes(path)) return null;
     try {
       rate(ip);
       if (admin) {
@@ -316,7 +395,14 @@ export function createCommunity({db, env, origin, auth, listeners}) {
         const result=await db.transaction(async()=>adminWrite(await auth.authenticate(request),input));
         result.afterCommit?.();return result;
       }
-      if(path==='/api/inbox'){source(request);return await inbox(request,url);}
+      if(path==='/api/inbox'){
+        source(request);
+        if(request.method==='POST'&&request.headers.get('Content-Type')?.startsWith('multipart/form-data')){
+          const user=await listeners.authenticate(request),raw=await readBytes(request,maxApplicationBody),formRequest=new Request(request.url,{method:'POST',headers:{'Content-Type':request.headers.get('Content-Type')},body:raw});
+          return await submitHostApplication(user,{action:'host-application',contentType:'multipart/form-data',formData:()=>formRequest.formData()});
+        }
+        return await inbox(request,url);
+      }
       if(request.method==='GET')return await publicGet(request,url);
       if(request.method!=='POST'||path!=='/api/community')fail('请求方法无效。',405);
       source(request);const input=await readBody(request);

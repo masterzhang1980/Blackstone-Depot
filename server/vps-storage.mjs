@@ -37,7 +37,7 @@ export function openStorage(directory, mysql) {
         const chunks = typeof input === 'string' ? [Buffer.from(input)] : input?.getReader ? Readable.fromWeb(input) : [Buffer.from(input)];
         for await (const chunk of chunks) {
           size += chunk.length;
-          if (size > (key.endsWith('.mp3') ? 90 : 6) * 1024 * 1024) throw Object.assign(new Error('文件超过大小限制。'), { status: 413 });
+          if (size > (key.endsWith('.mp3') ? 100 : 6) * 1024 * 1024) throw Object.assign(new Error('文件超过大小限制。'), { status: 413 });
           hash.update(chunk); let offset = 0;
           while (offset < chunk.length) offset += fs.writeSync(fd, chunk, offset, chunk.length - offset);
         }

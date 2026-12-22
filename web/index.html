@@ -41,12 +41,20 @@
     </header>
     <aside id="app-update-banner" class="app-update-banner" translate="no" aria-label="App update" aria-live="polite" hidden></aside>
     <main id="main"></main>
+    <nav class="community-bottom-nav" aria-label="应用底部导航">
+      <a href="#radio" data-community-nav="home" aria-label="电台"><img src="assets/icons/house.svg" alt=""><span>电台</span></a>
+      <a href="#store" data-community-nav="store" aria-label="黑石商店"><img src="assets/icons/storefront.svg" alt=""><span>商店</span></a>
+      <button class="community-compose-button" type="button" data-action="forum-compose" aria-label="发帖"><img src="assets/icons/note-pencil.svg" alt=""><span>发帖</span></button>
+      <a class="community-entry-button" href="#community" data-community-nav="community" aria-label="社区"><img src="assets/icons/chat-square-dots.svg" alt=""><span>社区</span></a>
+      <a href="#messages" data-community-nav="messages" aria-label="消息"><img src="assets/icons/chat-circle-dots.svg" alt=""><span>消息</span><i class="message-dot" hidden></i></a>
+      <a href="#account" data-community-nav="account" data-action="account-overview" aria-label="我"><img src="assets/icons/user.svg" alt=""><span>我</span></a>
+    </nav>
     <nav class="mini-bottom-nav" aria-label="底部导航">
-      <a href="#store" data-bottom-page="store" aria-label="黑石商店"><img src="assets/icons/shopping-cart.svg" alt=""></a>
-      <a href="#community" data-bottom-page="community" aria-label="社区"><img src="assets/icons/chat-square-dots.svg?v=20261124" alt=""></a>
-      <a href="#radio" data-bottom-page="radio" class="mini-radio-button" aria-label="黑石电台"><img src="assets/brand-tile-v4.svg" alt=""></a>
-      <button type="button" data-action="simple-mode" class="simple-mode-entry" aria-label="简洁" aria-pressed="false"><img src="assets/icons/focus.svg" alt=""></button>
-      <a href="#account" data-bottom-page="account" data-action="account-overview" aria-label="个人中心"><img src="assets/icons/user.svg" alt=""><span class="message-dot" hidden></span></a>
+      <button type="button" data-action="simple-mode" class="simple-mode-entry" aria-label="简洁" aria-pressed="false"><img src="assets/icons/focus.svg" alt=""><span>简洁</span></button>
+      <a href="#community" data-bottom-page="community" aria-label="社区"><img src="assets/icons/chat-square-dots.svg?v=20261124" alt=""><span>社区</span></a>
+      <a href="#store" data-bottom-page="store" aria-label="商店"><img src="assets/icons/storefront.svg" alt=""><span>商店</span></a>
+      <a href="#messages" data-bottom-page="messages" aria-label="消息"><img src="assets/icons/chat-circle-dots.svg" alt=""><span>消息</span><i class="message-dot" aria-hidden="true" hidden></i></a>
+      <a href="#account" data-bottom-page="account" data-action="account-overview" aria-label="我"><img src="assets/icons/user.svg" alt=""><span>我</span><i class="message-dot" aria-hidden="true" hidden></i></a>
     </nav>
     <footer class="site-footer">
       <div class="footer-actions">

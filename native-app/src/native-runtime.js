@@ -1,3 +1,5 @@
+import {listenerBody} from './listener-body.js';
+import {createListenerSession} from './listener-session.js';
 import {Capacitor, CapacitorHttp, registerPlugin, SystemBars} from '@capacitor/core';
 import {App} from '@capacitor/app';
 import {Share} from '@capacitor/share';
@@ -12,7 +14,14 @@ const sharing=platform==='android'?registerPlugin('BlackstoneShare'):null;
 const updates=platform==='android'?registerPlugin('BlackstoneUpdate'):null;
 const fullscreen=()=>SystemBars.hide().catch(()=>{});
 fullscreen();
-let listenerToken='';
+const listenerRequest=createListenerSession(registerPlugin('BlackstoneSession'),async(path,method,data,listenerToken)=>{
+    const body=await listenerBody(data);
+    const response=await CapacitorHttp.request({url:origin+path,method,data:body.data,dataType:body.dataType,
+      headers:{Accept:'application/json','Content-Type':body.contentType,'X-Blackstone-Client':platform,...(listenerToken?{Authorization:'Bearer '+listenerToken}:{})},
+      connectTimeout:15000,readTimeout:body.dataType==='formData'?180000:25000,responseType:'json'});
+    const result=typeof response.data==='string'?JSON.parse(response.data):response.data;
+    return {status:response.status,data:result};
+  },()=>window.dispatchEvent(new Event('blackstone-storage-warning')));
 let episodes=[];
 // A failed content request must never reveal the browser's bundled demo episode.
 for(const channel of window.BlackstoneCatalog.channels){channel.managedContent=true;channel.episodes=[];channel.currentEpisodeId=null;}
@@ -49,15 +58,7 @@ window.BlackstoneNative={audio,platform,mountReceiver,
   getAppInfo:()=>App.getInfo(),
   fetchAppRelease:()=>request('/app-release.json'),
   openUpdateDownload:url=>updates?updates.openDownload({url}):Promise.reject(new Error('Android only')),
-  async listenerRequest(path,method='GET',data){
-    const response=await CapacitorHttp.request({url:origin+path,method,data,
-      headers:{Accept:'application/json','Content-Type':'application/json','X-Blackstone-Client':platform,...(listenerToken?{Authorization:'Bearer '+listenerToken}:{})},
-      connectTimeout:15000,readTimeout:25000,responseType:'json'});
-    const result=typeof response.data==='string'?JSON.parse(response.data):response.data;
-    if(response.status>=200&&response.status<300&&typeof result?.token==='string')listenerToken=result.token;
-    if(['/api/listener/logout','/api/listener/password','/api/listener/delete'].includes(path)&&response.status>=200&&response.status<300)listenerToken='';
-    return {status:response.status,data:result};
-  },
+  listenerRequest,
   async listenerSession(){const result=await this.listenerRequest('/api/listener/session').catch(()=>null);return result?.status===200?result.data?.user:null;},
   async restorePlayback(){
     const state=await audio.restore();
@@ -74,15 +75,18 @@ window.BlackstoneNative={audio,platform,mountReceiver,
     const data=await request('/api/content');
     if(!Array.isArray(data?.episodes)||!Array.isArray(data?.products)||!Array.isArray(data?.managedChannels))throw new Error('Invalid content response.');
     episodes=data.episodes;
-    // Native HTTP respects the website's same-origin image policy without relaxing it.
-    // Fetch only a bounded batch for this beta; absent art uses episode/product numbering.
-    const covers=[...new Set([...data.episodes,...data.products].map(row=>row.cover).filter(Boolean))].slice(0,30),art=new Map();
-    let cursor=0;
-    await Promise.all(Array.from({length:3},async()=>{while(cursor<covers.length){const key=covers[cursor++];art.set(key,await nativeImage(key));}}));
-    const asset=value=>art.get(value)||'';
-    // Empty channels stay empty. The native build never falls back to bundled test songs.
-    return {...data,managedChannels:window.BlackstoneCatalog.channels.map(c=>c.id),
-      episodes:episodes.map(ep=>({...ep,cover:asset(ep.cover)})),products:data.products.map(p=>({...p,cover:asset(p.cover)}))};
+    const rows=[...data.episodes,...data.products];
+    const covers=[...new Set(rows.map(row=>row.cover).filter(Boolean))].slice(0,30);
+    const asset=value=>imageCache.get(value)||'';
+    const snapshot=()=>({...data,managedChannels:window.BlackstoneCatalog.channels.map(c=>c.id),
+      episodes:data.episodes.map(ep=>({...ep,cover:asset(ep.cover)})),products:data.products.map(p=>({...p,cover:asset(p.cover)}))});
+    // Hand the catalog to the player before doing any artwork I/O.
+    if(covers.length) setTimeout(async()=>{
+      let cursor=0;
+      await Promise.all(Array.from({length:3},async()=>{while(cursor<covers.length)await nativeImage(covers[cursor++]);}));
+      if(episodes===data.episodes)window.dispatchEvent(new CustomEvent('blackstone-art-ready',{detail:snapshot()}));
+    },0);
+    return snapshot();
   },
   share:async payload=>Share.share({title:payload.title,text:payload.text,url:payload.url,dialogTitle:'Blackstone Radio'}),
   ...(sharing?{sharePoster:payload=>sharing.sharePoster(payload),savePoster:png=>sharing.savePoster({png}),copyText:text=>sharing.copyText({text})}:{}),

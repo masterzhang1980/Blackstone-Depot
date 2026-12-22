@@ -11,6 +11,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override public void onCreate(Bundle savedInstanceState) {
         registerPlugin(BlackstonePlayerPlugin.class);
+        registerPlugin(BlackstoneSessionPlugin.class);
         registerPlugin(BlackstoneSharePlugin.class);
         registerPlugin(BlackstoneUpdatePlugin.class);
         super.onCreate(savedInstanceState);

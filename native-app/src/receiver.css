@@ -1,3 +1,8 @@
+/* App radio home: 简洁 · 商店 · 社区 · 消息 · 我 */
+.phone-preview[data-page=radio] .mini-bottom-nav{reading-flow:grid-rows}
+.phone-preview[data-page=radio] .mini-bottom-nav>.simple-mode-entry{order:-2}
+.phone-preview[data-page=radio] .mini-bottom-nav>[data-bottom-page=store]{order:-1}
+
 /* Same amber source and smoked glass as the website; only the App has hardware controls. */
 #blackstone-app.phone-preview .radio-page>.app-receiver{
   --beam:1;--amber:var(--glass-light);--size:clamp(82px,28vw,138px);

@@ -1,12 +1,12 @@
 {
-  "version": "v1.29",
+  "version": "v1.30",
   "status": "release-candidate",
   "privacyPolicyVersion": "2026-12-18",
   "listenerDeletion": "settings-and-web-password-confirmation",
-  "productionRelease": "v1.28-episode-management-20261219",
-  "baselineVerifiedOn": "2026-12-20",
-  "productionBaseline": "v1.28-episode-management-20261219",
-  "targetRelease": "v1.29-featured-20261220",
+  "productionRelease": "v1.29-featured-20261220",
+  "baselineVerifiedOn": "2026-12-22",
+  "productionBaseline": "v1.29-featured-20261220",
+  "targetRelease": "v1.30-community-20261222",
   "episodeBrowsing": "web-and-app-collapsible-list",
   "episodeOrder": "first-episode-default-ascending-only",
   "episodeManagement": "private-reviewer-id-episode-only-edit-delete-title-confirmed",
@@ -15,7 +15,7 @@
   "listenerRegistration": "email-password-immediate-session-no-verification",
   "listenerRecovery": "email-code-sms-not-connected",
   "emailRollout": "large-code-html-templates-approved",
-  "forumList": "collection-news-originals-events",
+  "forumList": "collection-news-originals-events-listening",
   "forumBoardModerator": "configured-nickname-or-unassigned",
   "accountCart": "entry-placeholder-payment-not-connected",
   "accountNavigation": "direct-account-page",
@@ -31,8 +31,8 @@
   "searchReadiness": "direct-radio-canonical-robots-sitemap",
   "channelScope": "five-music-channels-reading-retired",
   "mobileFocus": "portrait-landscape-fullscreen",
-  "androidVersionName": "0.1.11",
-  "androidVersionCode": 12,
+  "androidVersionName": "0.1.12",
+  "androidVersionCode": 13,
   "mobileSharing": "copy-message-and-episode-link-only",
   "wechatOfficialCards": "not-configured",
   "appUpdatePrompt": "android-available-update-inbox-not-announced",
@@ -46,5 +46,13 @@
   "nativePlayer": "volume-light-dials-dark-glass",
   "communityOwnership": "author-edit-delete-comments-topics-replies",
   "publicAssignments": "current-member-usernames",
-  "publishingEntry": "member-session-scoped-real-channel-upload"
+  "publishingEntry": "member-session-scoped-real-channel-upload",
+  "listenerPersistence": "native-device-vault-and-web-renewal",
+  "nativeRadioNavigation": [
+    "simple",
+    "store",
+    "community",
+    "messages",
+    "account"
+  ]
 }

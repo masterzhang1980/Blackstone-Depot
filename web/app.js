@@ -24,7 +24,8 @@
  const native=window.BlackstoneNative;
  const listenerApi=async(path,method='GET',data)=>{
   const options={method,credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','X-Blackstone-Listener':'1'}};
-  if(data!==undefined){options.headers['Content-Type']='application/json';options.body=JSON.stringify(data);}
+  if(data instanceof FormData)options.body=data;
+  else if(data!==undefined){options.headers['Content-Type']='application/json';options.body=JSON.stringify(data);}
   const response=native?await native.listenerRequest(path,method,data):await fetch(path,options);
   const result=response?.data??await response.json().catch(()=>({}));
   if((response?.status||200)<200||(response?.status||200)>=300)throw new Error(result.error||'SERVICE_UNAVAILABLE');
@@ -67,7 +68,7 @@
  const ui=text=>english()?locale.translate(text):text;
  const profileAvatars=[{"id": "stone", "label": "黑石", "file": "brand-tile-v4.png"}, {"id": "night", "label": "夜色", "file": "blackstone-covers/library-favorites.png"}, {"id": "echo", "label": "回声", "file": "blackstone-covers/library-history.png"}, {"id": "dusk", "label": "微光", "file": "blackstone-covers/library-notes.png"}];
  const savedUser=storage.get('user',null);
- const state={simpleMode:false,selectedMessage:null,communityChannel:'collection',topicId:null,forumComposer:false,forumSort:'hot',topicDrafts:{},imageBusy:false,seekOpen:false,accountMenu:false,authMode:'register',authFeedback:'',authBusy:false,authEmail:'',authDisplayName:'',authConsent:false,emailConfig:null,emailConfigFailed:false,emailCooldowns:{},pendingWelcomeEmail:'',authOverride:false,profileDraft:null,profileFeedback:'',profileError:false,profileBusy:false,logoutBusy:false,profileWelcome:false,deletionError:'',sleepDeadline:0,sleepExpired:false,appearance:'graphite',accountPanel:'overview',editingProgram:null,publicationKind:'text',mobileArchive:null,episodeId:null,page:'home',channel:0,collection:'current',expanded:false,entered:false,user:savedUser&&savedUser.accountType==='listener'&&typeof savedUser.id==='string'?{...savedUser,name:savedUser.id,displayName:savedUser.displayName||'',bio:savedUser.bio||'',avatar:profileAvatars.some(a=>a.id===savedUser.avatar)||/^[A-Za-z0-9_-]{16}$/.test(savedUser.avatar)?savedUser.avatar:'stone'}:null,returnTo:'account',localURL:'',localName:'',sourceChannel:null,publishFile:null,publishValues:{title:'',description:'',channel:'jazz'},result:null,reply:null,notesExpanded:false,composer:false,replyDrafts:{}};
+ const state={simpleMode:false,selectedMessage:null,communityChannel:'collection',topicId:null,forumComposer:false,forumSort:'latest',communitySearchOpen:false,communityQuery:'',communitySearchTerm:'',communitySearchResults:[],communitySearchLoading:false,communitySearchError:'',communitySearchMore:false,communitySearchPage:0,topicDrafts:{},imageBusy:false,seekOpen:false,accountMenu:false,authMode:'register',authFeedback:'',authBusy:false,authEmail:'',authDisplayName:'',authConsent:false,emailConfig:null,emailConfigFailed:false,emailCooldowns:{},pendingWelcomeEmail:'',authOverride:false,profileDraft:null,profileFeedback:'',profileError:false,profileBusy:false,logoutBusy:false,profileWelcome:false,deletionError:'',sleepDeadline:0,sleepExpired:false,appearance:'graphite',accountPanel:'overview',editingProgram:null,publicationKind:'text',mobileArchive:null,episodeId:null,page:'home',channel:0,collection:'current',expanded:false,entered:false,user:savedUser&&savedUser.accountType==='listener'&&typeof savedUser.id==='string'?{...savedUser,name:savedUser.id,displayName:savedUser.displayName||'',bio:savedUser.bio||'',avatar:profileAvatars.some(a=>a.id===savedUser.avatar)||/^[A-Za-z0-9_-]{16}$/.test(savedUser.avatar)?savedUser.avatar:'stone'}:null,returnTo:'account',localURL:'',localName:'',sourceChannel:null,publishFile:null,publishValues:{title:'',description:'',channel:'jazz'},result:null,reply:null,notesExpanded:false,composer:false,replyDrafts:{}};
  state.sleepDeadline=Math.max(0,Number(storage.get('sleep-deadline',0))||0);state.appearance=['graphite','sky','amber'].includes(storage.get('appearance','graphite'))?storage.get('appearance','graphite'):'graphite';
  const savedPosts=storage.get('posts',[]),savedDrafts=storage.get('drafts',[]);
  let posts=(protectedPlayback||native)?[]:communityModel.normalize(savedPosts);
@@ -88,16 +89,49 @@
  const readMessages=()=>serverCommunity?notices.filter(item=>item.read).map(item=>item.id):(Array.isArray(messageReads[state.user?.name||'guest'])?messageReads[state.user?.name||'guest']:[]);
  const unreadMessages=()=>serverCommunity?inboxUnread:notices.filter(item=>!readMessages().includes(item.id)).length;
  const serverCommunity=protectedPlayback||!!native;
- let publisherAccount='',publisherAccess=null,publisherError='',publisherLoading=false;
- async function loadPublisher(){
-  const id=state.user?.id;if(!id||publisherLoading)return;
-  publisherAccount=id;publisherLoading=true;publisherAccess=null;publisherError='';
+ let publisherAccount='',publisherAccess=null,publisherError='',publisherLoading=false,publisherRefreshRequested=false,hostApplicationBusy=false,hostApplicationError='';
+ async function loadPublisher(force=false){
+  const id=state.user?.id;if(!id)return;
+  if(publisherLoading){if(force)publisherRefreshRequested=true;return;}
+  if(!force&&publisherAccount===id&&publisherAccess)return;
+  const changedAccount=publisherAccount!==id;
+  publisherAccount=id;publisherLoading=true;publisherError='';if(changedAccount)publisherAccess=null;
+  if(state.page==='publish')render();
   try{const result=await listenerApi('/api/listener/publishing');if(state.user?.id===id)publisherAccess=result;}
-  catch(error){if(state.user?.id===id)publisherError=socialError(error);}
-  finally{publisherLoading=false;if(['publish','account'].includes(state.page))render();}
+  catch(error){if(state.user?.id===id){publisherAccess=null;publisherError=socialError(error);}}
+  finally{publisherLoading=false;if(['publish','account'].includes(state.page))render();const refresh=publisherRefreshRequested&&!!state.user?.id;publisherRefreshRequested=false;if(refresh)loadPublisher(true);}
  }
- document.addEventListener('click',e=>{if(e.target.closest('[data-action=publisher-retry]'))loadPublisher();});
- let communityLoading=false,communityError='',communityPage=0,communityMore=false,communitySequence=0,communityWriting=false;
+ document.addEventListener('click',e=>{if(e.target.closest('[data-action=publisher-retry]'))loadPublisher(true);});
+ function hostApplicationConcept(form){
+  const value=name=>form.elements[name].value.trim();
+  return [`昵称:${listenerName()}`,`主持:${value('hostName')}`,`节目:${value('programName')}`,`简介:${value('programDescription')}`,`风格:${value('musicStyle')}`,`每期:${value('episodeDuration')}`,`更新:${value('updateFrequency')}`,`自我介绍:${value('selfIntroduction')}`].join('；');
+ }
+ function updateHostApplicationCount(form){
+  const count=$('#host-application-count');if(!count)return;
+  const length=hostApplicationConcept(form).length;count.textContent=english()?`Application details ${length}/200 characters`:`申请信息 ${length}/200 字`;
+  count.classList.toggle('error',length>200);
+ }
+ async function submitHostApplication(form){
+  if(hostApplicationBusy||!state.user||!form.reportValidity())return;
+  const file=form.elements.audio.files?.[0],errorNode=$('#host-application-error'),button=form.querySelector('[type=submit]');
+  const concept=hostApplicationConcept(form);
+  if(concept.length>200){hostApplicationError='申请文字合计不超过200字，请精简后再提交。';if(errorNode)errorNode.textContent=hostApplicationError;return;}
+  if(!file||file.size<1||!(/\.mp3$/i.test(file.name)||file.type==='audio/mpeg')){hostApplicationError='请上传有效的 MP3 试播音频。';if(errorNode)errorNode.textContent=hostApplicationError;return;}
+  if(file.size>100*1024*1024){hostApplicationError='试播音频不能超过 100 MB。';if(errorNode)errorNode.textContent=hostApplicationError;return;}
+  const owner=state.user.id;hostApplicationBusy=true;hostApplicationError='';if(button){button.disabled=true;button.textContent='正在发送申请…';}if(errorNode)errorNode.textContent='';
+  try{
+   const data=new FormData();data.set('channel',form.elements.channel.value);data.set('concept',concept);data.set('audio',file,file.name);
+   await listenerApi('/api/inbox','POST',data);
+   if(state.user?.id!==owner)return;
+   publisherAccess={...(publisherAccess||{}),canUpload:false,channels:[],applicationPending:true};
+   hostApplicationError='';announce('申请已通过站内信送达暗地。确认并开通频道后，入口会变为发布电台。');render();
+  }catch(error){
+   if(state.user?.id!==owner)return;
+   hostApplicationError=socialError(error);if(errorNode)errorNode.textContent=hostApplicationError;
+   if(button){button.disabled=false;button.textContent='提交申请给暗地';}
+  }finally{hostApplicationBusy=false;}
+ }
+ let communityLoading=false,communityError='',communityPage=0,communityMore=false,communitySequence=0,communitySearchSequence=0,communityWriting=false;
  let boardModerators={},minePosts=[],mineLoading=false,mineError='',minePage=0,mineMore=false;
  let inboxLoading=false,inboxError='',inboxPage=0,inboxMore=false,inboxUnread=0,inboxSequence=0,lastInboxCheck=0;
  let episodeConfirmationBusy=false;
@@ -114,6 +148,23 @@
    else {posts=[...posts.filter(p=>more?!incoming.some(n=>n.id===p.id):p.channel!==board),...incoming];communityPage=page;communityMore=!!result.hasMore;boardModerators=result.moderators||boardModerators;}
   }catch(error){if(key===communitySequence){communityError=socialError(error);if(id)posts=posts.filter(p=>p.id!==id);}}
   finally{if(key===communitySequence){communityLoading=false;if(['community','book'].includes(state.page))render();}}
+ }
+ function resetCommunitySearch(){
+  communitySearchSequence++;state.communityQuery='';state.communitySearchTerm='';state.communitySearchResults=[];state.communitySearchLoading=false;state.communitySearchError='';state.communitySearchMore=false;state.communitySearchPage=0;
+ }
+ async function searchCommunity(query,more=false){
+  const term=String(query??state.communityQuery).trim();if(!term){announce(ui('请输入搜索内容。'));return;}
+  if(more&&state.communitySearchLoading)return;
+  state.communityQuery=term;state.communitySearchTerm=term;state.communitySearchLoading=true;state.communitySearchError='';state.topicId=null;state.forumComposer=false;
+  const key=++communitySearchSequence,page=more?state.communitySearchPage+1:0;render();
+  try{
+   let incoming,hasMore=false;
+   if(serverCommunity){const result=await listenerApi('/api/community/search?'+new URLSearchParams({q:term,page}));if(key!==communitySearchSequence)return;incoming=communityModel.normalize(result.posts);hasMore=!!result.hasMore;}
+   else{const needle=term.toLocaleLowerCase();incoming=communityModel.normalize(posts.filter(p=>publicBoards.includes(p.channel)&&[p.title,p.text,p.event?.venue,p.event?.lineup].some(value=>String(value||'').toLocaleLowerCase().includes(needle))).sort((a,b)=>b.createdAt-a.createdAt));}
+   if(key!==communitySearchSequence)return;
+   state.communitySearchResults=more?[...state.communitySearchResults,...incoming]:incoming;state.communitySearchPage=page;state.communitySearchMore=hasMore;
+  }catch(error){if(key===communitySearchSequence)state.communitySearchError=socialError(error);}
+  finally{if(key===communitySearchSequence){state.communitySearchLoading=false;if(state.page==='community')render();}}
  }
  async function loadMine(more=false){
   if(!serverCommunity||!state.user||mineLoading)return;const owner=state.user.id,page=more?minePage+1:0;mineLoading=true;mineError='';render();
@@ -147,7 +198,7 @@
  const programSources=new Map();
  let playbackPositions=storage.get('playback-positions',{});if(!playbackPositions||Array.isArray(playbackPositions)||typeof playbackPositions!=='object')playbackPositions={};
  let loadedProgramKey=null,pendingSeek=null,playRequest=0,resumeOnVisible=false,playbackFeedback='',nativeRestoredPlaying=false;
- let nativeContentReady=!native,nativeStartupTarget=null;
+ let nativeContentReady=!native,nativeListenerReady=!native,nativeStartupTarget=null,nativeStartupPlaybackPending=false,nativeStartupPlaybackStarted=false;
  const programKey=(index=state.channel)=>{const c=catalog.channels[index];return c.id+':'+(c.managedContent?(state.episodeId||preferredEpisodeId(c)||'unpublished'):c.episode);};
  const defaultProgram=protectedPlayback
   ?{url:'/api/radio/blackstone-001',name:'黑石精选 · 第001期',fingerprint:'blackstone-001',protected:true}
@@ -314,8 +365,8 @@
  }
  const channelLocked=()=>state.channel!==0&&!state.user;
  const periodLabel=c=>c.currentEpisodeId?'第'+String(Number(c.currentEpisodeId)).padStart(3,'0')+'期':(c.episode==='筹备中'?'第001期 · 筹备中':c.episode);
- const accountPanels=['overview','publications','profile','favorites','history','notes','settings','sleep','import','storage','appearance','boost','security','deactivate'];
- const accountMenuItems=[['定时关闭','sleep','clock-counter-clockwise'],...(!native?[['导入外部歌曲','import','headphones']]:[]),['清理占用空间','storage','arrow-counter-clockwise'],['电台加热','boost','broadcast']];
+ const accountPanels=['overview','publications','profile','favorites','history','notes','settings','sleep','storage','appearance','boost','security','deactivate'];
+ const accountMenuItems=[['定时关闭','sleep','clock-counter-clockwise'],['清理占用空间','storage','arrow-counter-clockwise'],['电台加热','boost','broadcast']];
  const formatTime=seconds=>Number.isFinite(seconds)&&seconds>=0?Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0'):'--:--';
  function announce(message){$('#toast').textContent=ui(message);$('#toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$('#toast').hidden=true;},5000);}
  function authRequired(target){if(state.user)return false;state.returnTo=target;state.accountPanel='profile';location.hash='account';announce('黑石电台免登录，其他频道请先登录。本机体验可使用昵称身份。');return true;}
@@ -333,7 +384,8 @@
    <a class="station-nav-store" href="#store" translate="no" data-original="黑石商店" data-en="Store">黑石商店</a>`;
   $('#account-label').setAttribute('translate',state.user?'no':'yes');$('#account-label').textContent=state.user?'@'+listenerName():'登录 / 注册';
   root.querySelectorAll('[data-bottom-page]').forEach(link=>{const active=link.dataset.bottomPage===state.page;link.setAttribute('aria-current',active?'page':'false');});
-  const dot=$('.mini-bottom-nav .message-dot');if(dot)dot.hidden=unreadMessages()===0;const messageLink=$('[data-bottom-page="account"]');messageLink?.setAttribute('aria-label',unreadMessages()?'个人中心，'+unreadMessages()+'条未读消息':'个人中心');const modeButton=$('[data-action="simple-mode"]');modeButton?.setAttribute('aria-pressed',String(state.simpleMode));
+  root.querySelectorAll('[data-community-nav]').forEach(link=>{const page=link.dataset.communityNav,active=page==='home'?state.page==='radio':page==='store'?state.page==='store':page==='community'?state.page==='community':page==='messages'?state.page==='messages':page==='account'?state.page==='account':false;link.setAttribute('aria-current',active?'page':'false');});
+  root.querySelectorAll('.mini-bottom-nav .message-dot,.community-bottom-nav .message-dot').forEach(dot=>dot.hidden=unreadMessages()===0);const messageLink=$('[data-bottom-page="account"]');messageLink?.setAttribute('aria-label',unreadMessages()?'个人中心，'+unreadMessages()+'条未读消息':'个人中心');const modeButton=$('[data-action="simple-mode"]');modeButton?.setAttribute('aria-pressed',String(state.simpleMode));
   root.querySelectorAll('.personal-center,.account-home-link,.account-link').forEach(link=>{if(state.page==='account')link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
  }
  function channelKeys(){const labels=['黑石精选','爵士','电子嘻哈','复古流行','纯音乐'];if(english())labels[0]='Select';return `<section class="channel-selection" aria-label="切换频道"><div class="station-keys" id="mobile-channel-scroll">${catalog.channels.map((ch,index)=>`<div class="channel-key-group"><button type="button" class="station-key" data-channel="${index}" aria-label="${escape(ch.name)}" aria-pressed="${index===state.channel}">${labels[index]}</button></div>`).join('')}</div></section>`;}
@@ -345,7 +397,7 @@
  function messages(){
   if(serverCommunity&&!state.user)return pageShell('BLACKSTONE / 消息','站内信','', '<p class="hint">登录后查看管理员来信。</p><a class="line-button" href="#account">登录 / 注册</a>');
   const selected=notices.find(item=>item.id===state.selectedMessage);let content;
-  if(selected)content='<button type="button" class="quiet-button" data-action="message-back">← 全部消息</button><article class="message-detail"><h2>'+escape(selected.title)+'</h2><small>'+escape(selected.date||'')+'</small><p>'+escape(selected.body)+'</p>'+(selected.episodeReview?.status==='pending'?'<button type="button" class="primary-button" data-action="episode-confirm" data-id="'+escape(selected.id)+'" '+(episodeConfirmationBusy?'disabled':'')+'>'+(episodeConfirmationBusy?'正在确认…':'确认发布')+'</button>':selected.episodeReview?.status==='confirmed'?'<p class="notice">已确认，节目已发布。</p>':'')+'</article>';
+  if(selected)content='<button type="button" class="quiet-button" data-action="message-back">← 全部消息</button><article class="message-detail"><h2>'+escape(selected.title)+'</h2><small>'+escape(selected.date||'')+'</small><p>'+escape(selected.body)+'</p>'+(selected.hostApplicationAudio?'<audio class="host-application-audio" controls preload="none" src="'+escape(selected.hostApplicationAudio)+'">此浏览器无法播放 MP3 音频。</audio>':'')+(selected.episodeReview?.status==='pending'?'<button type="button" class="primary-button" data-action="episode-confirm" data-id="'+escape(selected.id)+'" '+(episodeConfirmationBusy?'disabled':'')+'>'+(episodeConfirmationBusy?'正在确认…':'确认发布')+'</button>':selected.episodeReview?.status==='confirmed'?'<p class="notice">已确认，节目已发布。</p>':'')+'</article>';
   else if(notices.length)content='<div class="message-list">'+notices.map(item=>'<button type="button" class="message-row" data-action="message-open" data-id="'+escape(item.id)+'"><span><strong>'+escape(item.title)+'</strong><small>'+escape(item.date||'')+'</small></span>'+(readMessages().includes(item.id)?'':'<i aria-label="未读"></i>')+'</button>').join('')+'</div>';
   else content='<div class="messages-empty">'+accountIcon('chat-circle-dots')+'<h2>暂时没有新消息</h2><p>节目更新、黑石的来信，会出现在这里。</p></div>';
   return pageShell('BLACKSTONE / 消息','消息','',content+(serverCommunity?`${inboxLoading?'<p class="hint">正在读取消息…</p>':''}${inboxError?`<p class="notice">${escape(inboxError)}</p>`:''}<button type="button" class="quiet-button" data-action="inbox-refresh">刷新消息</button>${inboxMore?'<button type="button" class="line-button" data-action="inbox-more">更多消息</button>':''}`:(!messageFeed.connected?'<p class="hint message-service-note">站内消息后台待接入。</p>':'')));
@@ -407,6 +459,7 @@
  function radio(){if(channelLocked())return lockedRadio();return miniPreview?mobileRadio():desktopRadio();}
  function pageShell(eyebrow,title,intro,body){return `<section class="inner-page"><a href="#radio" class="return-link">← 返回电台</a><p class="eyebrow">${eyebrow}</p><h1>${title}</h1>${intro?`<p class="intro">${intro}</p>`:''}${body}</section>`;}
  function accountPublishEntry(){return state.user&&publisherAccount===state.user.id&&publisherAccess?.canManageEpisodes?'<a class="line-button" href="'+(native?'https://blkstone.net/#publish':'/admin/?view=episodes')+'">管理电台节目 ↗</a>':'';}
+ function accountRadioActionLabel(){return state.user&&publisherAccount===state.user.id&&publisherAccess?.canUpload?'发布电台':'申请主持人';}
 
  function accountIcon(name){return `<img class="account-icon" src="assets/icons/${name}.svg" alt="" aria-hidden="true">`;}
  function accountOwner(){return state.user?.name||null;}
@@ -447,13 +500,13 @@
  function accountHistoryCard(item){const ch=catalog.channels.find(c=>c.id===item.channel);if(!ch)return '';return `<a class="account-history-item" href="#radio?channel=${ch.id}"><img class="history-art" src="assets/${escape(ch.cover)}" alt=""><div><h3>${escape(ch.name)}</h3><p>${escape(item.episode||ch.episode)} · 本机试听</p></div><span>${accountIcon('caret-right')}</span></a>`;}
  function mobileAccount(){
   const panel=state.accountPanel,favs=ownFavorites(),history=ownHistory(),notes=ownNotes(),programs=ownPrograms();
-  const heading={overview:'个人中心',publications:'我的发布',profile:state.user?'资料与头像':'登录 / 注册',favorites:'个人收藏',history:'收听记录',notes:'我的留言',settings:'个人设置',sleep:'定时关闭',import:'导入外部歌曲',storage:'清理占用空间',appearance:'自定义模式',boost:'电台加热',security:'安全中心',deactivate:'注销账号'}[panel]||'个人中心';
+  const heading={overview:'个人中心',publications:'我的发布',profile:state.user?'资料与头像':'登录 / 注册',favorites:'个人收藏',history:'收听记录',notes:'我的留言',settings:'个人设置',sleep:'定时关闭',storage:'清理占用空间',appearance:'自定义模式',boost:'电台加热',security:'安全中心',deactivate:'注销账号'}[panel]||'个人中心';
   const top=`<div class="account-topbar"><button type="button" class="account-icon-button" data-action="account-menu" aria-label="个人中心菜单" aria-expanded="${state.accountMenu}" aria-controls="account-dropdown"><span class="hamburger" aria-hidden="true"><i></i><i></i><i></i></span></button><h1>${heading}</h1><button type="button" class="account-icon-button" data-action="${panel==='overview'?'account-panel':'account-overview'}" ${panel==='overview'?'data-panel="settings"':''} aria-label="${panel==='overview'?'个人设置':'返回个人中心'}">${accountIcon(panel==='overview'?'gear-six':'arrow-left')}</button></div>${state.accountMenu?`<button class="account-menu-backdrop" type="button" data-action="account-menu-close" aria-label="关闭个人中心菜单"></button><nav class="account-dropdown" id="account-dropdown" aria-label="个人中心功能">${accountMenuItems.map(([title,key,icon])=>['publish','legal'].includes(key)?`<a class="account-dropdown-row" href="#${key}" data-action="${key==='publish'?'publish-entry':'account-menu-close'}">${accountIcon(icon)}<span>${title}</span>${accountIcon('caret-right')}</a>`:`<button class="account-dropdown-row" type="button" data-action="account-panel" data-panel="${key}">${accountIcon(icon)}<span>${title}</span>${accountIcon('caret-right')}</button>`).join('')}</nav>`:''}`;
   const empty=(icon,title,body)=>`<div class="account-empty">${accountIcon(icon)}<h2>${title}</h2><p>${body}</p><a href="#radio" class="account-text-link">去听电台 ${accountIcon('arrow-up-right')}</a></div>`;
   let body='';
   if(panel==='overview'){
    const shortcuts=[['heart','个人收藏','favorites',favs.length+' 张精选集'],['clock-counter-clockwise','收听记录','history',history.length+' 期'],['chat-circle-dots','我的留言','notes',notes.length+' 条'],['broadcast','我的发布','publications',(programs.length+notes.length)+' 项内容']];
-   body=`<section class="account-member-card"><button class="account-profile" type="button" data-action="account-panel" data-panel="profile"><img class="account-avatar" src="${avatarSource()}" alt="头像"><span class="account-person"><strong>${state.user?verbatim(state.user.displayName||state.user.name):'夜里的朋友'}</strong><span>${state.user?verbatim(state.user.bio||'至少还有音乐。'):'收藏喜欢的声音，留下夜里的话。'}</span><small>${state.user?'已注册听众':'访客 · 黑石电台免登录'}</small></span>${accountIcon('caret-right')}</button>${state.user?'':'<button class="account-auth-button" type="button" data-action="account-panel" data-panel="profile">登录 / 注册</button>'}</section><div class="account-shortcuts">${shortcuts.map(([icon,title,key,count])=>`<button type="button" data-action="account-panel" data-panel="${key}"><img class="account-cover" src="assets/blackstone-covers/library-${key==='publications'?'programs':key}.png" alt=""><strong>${title}</strong><small>${count}</small></button>`).join('')}</div><section class="account-recent"><div class="account-section-heading"><h2>最近收听</h2><button type="button" data-action="account-panel" data-panel="history">全部 ${accountIcon('caret-right')}</button></div>${history.length?history.slice(0,2).map(accountHistoryCard).join(''):`<a class="account-recent-empty" href="#radio">${accountIcon('headphones')}<span><strong>下一段夜色，从这里开始。</strong><small>听过的节目，会留在这里</small></span>${accountIcon('caret-right')}</a>`}</section><div class="account-function-group">${accountPanelButton('gear-six','设置','settings')}${accountRow('chat-circle-dots','我的社区','#community')}<a class="account-function-row" href="#publish" data-action="publish-entry"><img class="account-icon" src="assets/icons/note-pencil.svg" alt=""><span>发布电台</span><img class="account-icon" src="assets/icons/caret-right.svg" alt=""></a><a class="account-function-row" href="#cart"><img class="account-icon" src="assets/icons/shopping-cart.svg" alt=""><span>购物车</span><img class="account-icon" src="assets/icons/caret-right.svg" alt=""></a></div><details class="account-more"><summary>更多功能</summary><div class="account-function-group">${accountMenuItems.map(([title,key,icon])=>accountPanelButton(icon,title,key)).join('')}${accountRow('shield-check','法律与隐私','#legal')}</div></details><p class="account-local-note">${serverCommunity?'账号、社区帖子和站内信跨设备同步；收藏与收听记录保存在本机':'账号信息跨设备同步；收藏、留言及收听记录仍保存在本机'}</p>${logoutButton()}`;
+   body=`<section class="account-member-card"><button class="account-profile" type="button" data-action="account-panel" data-panel="profile"><img class="account-avatar" src="${avatarSource()}" alt="头像"><span class="account-person"><strong>${state.user?verbatim(state.user.displayName||state.user.name):'夜里的朋友'}</strong><span>${state.user?verbatim(state.user.bio||'至少还有音乐。'):'收藏喜欢的声音，留下夜里的话。'}</span><small>${state.user?'已注册听众':'访客 · 黑石电台免登录'}</small></span>${accountIcon('caret-right')}</button>${state.user?'':'<button class="account-auth-button" type="button" data-action="account-panel" data-panel="profile">登录 / 注册</button>'}</section><div class="account-shortcuts">${shortcuts.map(([icon,title,key,count])=>`<button type="button" data-action="account-panel" data-panel="${key}"><img class="account-cover" src="assets/blackstone-covers/library-${key==='publications'?'programs':key}.png" alt=""><strong>${title}</strong><small>${count}</small></button>`).join('')}</div><section class="account-recent"><div class="account-section-heading"><h2>最近收听</h2><button type="button" data-action="account-panel" data-panel="history">全部 ${accountIcon('caret-right')}</button></div>${history.length?history.slice(0,2).map(accountHistoryCard).join(''):`<a class="account-recent-empty" href="#radio">${accountIcon('headphones')}<span><strong>下一段夜色，从这里开始。</strong><small>听过的节目，会留在这里</small></span>${accountIcon('caret-right')}</a>`}</section><div class="account-function-group">${accountPanelButton('gear-six','设置','settings')}${accountRow('chat-circle-dots','我的社区','#community')}<a class="account-function-row" href="#publish" data-action="publish-entry"><img class="account-icon" src="assets/icons/note-pencil.svg" alt=""><span>${accountRadioActionLabel()}</span><img class="account-icon" src="assets/icons/caret-right.svg" alt=""></a><a class="account-function-row" href="#cart"><img class="account-icon" src="assets/icons/shopping-cart.svg" alt=""><span>购物车</span><img class="account-icon" src="assets/icons/caret-right.svg" alt=""></a></div><details class="account-more"><summary>更多功能</summary><div class="account-function-group">${accountMenuItems.map(([title,key,icon])=>accountPanelButton(icon,title,key)).join('')}${accountRow('shield-check','法律与隐私','#legal')}</div></details><p class="account-local-note">${serverCommunity?'账号、社区帖子和站内信跨设备同步；收藏与收听记录保存在本机':'账号信息跨设备同步；收藏、留言及收听记录仍保存在本机'}</p>${logoutButton()}`;
   }else if(panel==='profile'){
    body=state.user?profileEditor():authView();
   }else if(panel==='favorites'){
@@ -469,8 +522,6 @@
    if(serverCommunity)body+=`${mineLoading?'<p class="hint">正在读取我的帖子…</p>':''}${mineError?`<p class="notice">${escape(mineError)}</p>`:''}<button class="quiet-button" data-action="mine-refresh">刷新我的帖子</button>${mineMore?'<button class="line-button" data-action="mine-more">更多帖子</button>':''}`;
   }else if(panel==='sleep'){
    body=`<p class="account-panel-intro">音乐停下时，保留这一期的收听位置。</p><p class="settings-status">${state.sleepDeadline?'将在 '+new Intl.DateTimeFormat('zh-CN',{timeZone:catalog.timezone,hour:'2-digit',minute:'2-digit'}).format(new Date(state.sleepDeadline))+' 暂停播放':state.sleepExpired?'定时已结束':'尚未设置'}</p><div class="settings-options">${[15,30,60,90].map(n=>`<button type="button" class="line-button" data-action="sleep-set" data-minutes="${n}">${n}分钟</button>`).join('')}</div><button class="quiet-button" type="button" data-action="sleep-cancel">取消定时</button>`;
-  }else if(panel==='import'){
-   body=`<p class="account-panel-intro">选择本机音频，在当前频道里试听。</p><p class="hint">当前频道：${escape(current().name)}。支持音频文件；暂不读取其他平台链接或歌单。</p><button class="primary-button" type="button" data-action="local-audio">选择本机音频</button>${state.localName?`<p class="settings-status">${verbatim(state.localName)}</p>`:''}<p class="hint">文件不上传，刷新后需重新选择。休息时段暂停试听。</p>`;
   }else if(panel==='storage'){
    body=`<p class="account-panel-intro">释放本次导入的音频引用。</p><p class="settings-status">本次会话已载入 ${programSources.size} 份音频</p><button class="line-button" type="button" data-action="clear-audio-cache">清理音频占用</button><p class="hint">将暂停并释放音频；收藏、留言、草稿和收听进度保留。不会删除设备上的原文件，浏览器缓存由系统管理。</p>`;
   }else if(panel==='appearance'){
@@ -610,10 +661,13 @@
  }
 
  function prototypeControls(includeAudio=true){return `<details class="prototype-controls"><summary>原型体验设置</summary><a class="quiet-button" href="#stats">查看本次体验数据 ↗</a><a class="quiet-button" href="#community-admin">社区编辑预览 ↗</a>${includeAudio?`<section class="audio-settings"><h3>本机音频试听</h3><p>选择有权使用的本机音频测试播放；不上传，不代表同步广播。</p><button class="line-button" type="button" data-action="local-audio">选择音频文件</button>${state.localName?`<p>${verbatim(state.localName)}</p><button class="quiet-button" type="button" data-action="clear-audio">结束本机试听</button>`:''}</section>`:''}</details>`;}
- function publish(){if(!state.user)return pageShell('PUBLISH / 发布电台','登录后，准备这一期节目。','登录后可以填写节目资料、保存本机草稿。','<button type="button" class="primary-button" data-action="creator-account">进入登录 / 注册 ↗</button>');
+ function publish(){if(!state.user)return pageShell('PUBLISH / 主持人申请','登录后申请成为主持人。','登录后可以提交频道申请与试播资料。','<button type="button" class="primary-button" data-action="creator-account">进入登录 / 注册 ↗</button>');
  if(serverCommunity){
-  if(publisherAccount!==state.user.id||publisherLoading)return pageShell('PUBLISH / 发布电台','准备上传节目。','正在核对你的频道授权…','<p role="status">请稍候。</p>');
-  if(!publisherAccess?.canUpload)return pageShell('PUBLISH / 发布电台','上传权限尚未开通。',publisherError||'当前账号尚未获得频道上传权限，请联系管理员授权。','<p class="hint">授权后使用当前账号登录，即可上传整期 MP3。</p><a class="line-button" href="#account">返回个人中心</a><button class="quiet-button" type="button" data-action="publisher-retry">重新核对权限</button>');
+  if(publisherAccount!==state.user.id||publisherLoading)return pageShell('PUBLISH / 主持人申请','正在核对申请状态。','正在确认账号的频道权限和申请状态…','<p role="status">请稍候。</p>');
+  if(publisherError)return pageShell('PUBLISH / 主持人申请','暂时无法核对状态。',publisherError,'<button class="quiet-button" type="button" data-action="publisher-retry">重新核对</button>');
+  if(!publisherAccess?.canUpload&&native)return pageShell('PUBLISH / 主持人申请','请在网页提交申请。',publisherAccess?.applicationPending?'申请已通过站内信送达暗地，确认并开通频道后即可发布电台。':'主持人申请和试播资料上传请在网页完成。App 暂不支持提交附件。','<a class="primary-button" href="https://blkstone.net/#publish" target="_blank" rel="noopener noreferrer">前往网页申请 ↗</a><button class="quiet-button" type="button" data-action="publisher-retry">刷新申请状态</button>');
+  if(!publisherAccess?.canUpload&&publisherAccess?.applicationPending)return pageShell('PUBLISH / 主持人申请','申请已送达，等待暗地确认。','确认并开通频道权限后，个人中心入口会变为“发布电台”。','<button class="quiet-button" type="button" data-action="publisher-retry">刷新申请状态</button><a class="line-button" href="#account">返回个人中心</a>');
+  if(!publisherAccess?.canUpload)return pageShell('PUBLISH / 主持人申请','申请成为频道主持人。','本站注册会员可申请。请介绍节目策划、选曲与更新计划；审核通过后进入三期试播。节目音乐及资料需具备播出授权，不得植入未授权广告或付费推广。','<form id="host-application-form" class="form-stack"><label class="field">申请频道<select name="channel" required><option value="" selected disabled>请选择频道</option>'+availableChannels.slice(1).map(c=>'<option value="'+escape(c.id)+'">'+escape(c.name)+'</option>').join('')+'</select></label><p class="hint">会员昵称：'+escape(listenerName())+'</p><label class="field">主持人名称<input name="hostName" maxlength="16" required></label><label class="field">拟定节目名称<input name="programName" maxlength="20" required></label><label class="field">节目简介<textarea name="programDescription" maxlength="40" rows="2" required></textarea></label><label class="field">主要音乐风格<input name="musicStyle" maxlength="20" required placeholder="例如：爵士、独立摇滚"></label><label class="field">预计每期时长<select name="episodeDuration" required><option value="" selected disabled>请选择</option><option value="15分钟">15 分钟</option><option value="20分钟">20 分钟</option><option value="30分钟">30 分钟</option></select></label><label class="field">预计更新频率<input name="updateFrequency" maxlength="12" required placeholder="例如：每两周一期"></label><label class="field">简单的自我介绍<textarea name="selfIntroduction" maxlength="25" rows="2" required></textarea></label><p class="hint" id="host-application-count" aria-live="polite">申请文字合计不超过 200 字</p><label class="file-zone"><strong>10–30 分钟 MP3 试播音频</strong><input type="file" id="host-application-audio" name="audio" accept="audio/mpeg,.mp3" required><span class="hint" id="host-application-file-info">音频需包含选曲、个人主持及基本编排；最大 100 MB。将通过站内信私密送达暗地。</span></label><p class="error" id="host-application-error" role="alert">'+escape(hostApplicationError)+'</p><button class="primary-button" type="submit" '+(hostApplicationBusy?'disabled':'')+'>'+(hostApplicationBusy?'正在发送申请…':'提交申请给暗地')+'</button></form>');
   const links=publisherAccess.channels.map(id=>{const c=catalog.channels.find(c=>c.id===id);return c?'<a class="primary-button" href="'+(native?'https://blkstone.net/#publish':'/admin/?new=episode&channel='+encodeURIComponent(id))+'">上传到'+escape(c.name)+' ↗</a>':'';}).join('');
   return pageShell('PUBLISH / 发布电台','把这一期，上传好。',native?'请在网页打开上传入口，登录同一个已授权账号。':'频道授权已核对，使用当前账号即可上传，无需另外设置后台密码。',accountPublishEntry()+'<div class="button-row">'+links+'</div><p class="hint">整期音频支持 MP3，最大 90MB。上传并保存后，通过站内信送审；管理员确认通过后公开，结果会发到你的站内信。</p>');
  }
@@ -621,21 +675,22 @@
 
  const v=state.publishValues;return pageShell('PUBLISH / 节目资料','给这一期一个名字。','填写节目资料并保存本机草稿，无需邀请码。音频不会上传，节目尚未送审或发布。',`<form id="upload-form" class="form-stack"><label class="field">创作者账户<input readonly value="@${escape(listenerName())}"></label><label class="field">节目名称<input name="title" required maxlength="60" placeholder="这一期的标题" value="${escape(v.title)}"></label><label class="field">发布频道<select name="channel">${availableChannels.slice(1).map(c=>`<option value="${c.id}" ${v.channel===c.id?'selected':''}>${escape(c.name)}</option>`).join('')}</select></label><label class="field">整期情绪<textarea name="description" required maxlength="${miniPreview?100:500}" placeholder="不用逐首介绍，描述这段音乐带来的感受">${escape(v.description)}</textarea></label><label class="file-zone"><strong>选择节目音频</strong><input type="file" id="publish-file" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg"><span class="hint" id="publish-file-info">${state.publishFile?verbatim(state.publishFile.name):'仅在本机选择，不会上传'}</span></label><label class="check-field"><input type="checkbox" name="rights" required><span>我确认有权上传节目及其中使用的内容。</span></label><label class="check-field"><input type="checkbox" name="autoEnglish" checked><span>生成英文版</span></label><p class="hint">保存时翻译中文标题和简介；仅处理这两项文字，不发送音频。</p><p class="error" id="upload-error" role="alert"></p><button class="primary-button" type="submit">${miniPreview?'保存节目审核资料草稿':'预览节目资料 ↗'}</button>${miniPreview?'<p class="hint">本机保存，不上传或送审；接入正式服务后由审核人员审核发布。</p>':''}<button class="quiet-button" type="button" data-action="reset-publish">清空当前表单</button></form>`);}
 
- const publicBoards=communityModel.boards.filter(id=>!communityModel.channelIds.includes(id));
+ const publicBoardOrder=['collection','listening','originals','events','news'];
+ const publicBoards=communityModel.boards.filter(id=>!communityModel.channelIds.includes(id)).sort((a,b)=>publicBoardOrder.indexOf(a)-publicBoardOrder.indexOf(b));
  function noteHref(note){
   return note.episode ? '#radio?channel='+encodeURIComponent(note.channel)+'&episode='+encodeURIComponent(note.episode) : boardHref(note.channel||'blackstone',note.kind==='reply'?note.parentId:note.id);
  }
- function boardName(id){return id==='news'?'黑石新闻':id==='originals'?'原创发布':id==='events'?'演出信息':id==='collection'?'唱片收藏与交流':stationShortName(catalog.channels.find(c=>c.id===id)||current())+'频道';}
+ function boardName(id){return id==='news'?'黑石新闻':id==='originals'?'原创发布':id==='events'?'演出信息':id==='collection'?'唱片收藏分享':id==='listening'?'听歌交流':stationShortName(catalog.channels.find(c=>c.id===id)||current())+'频道';}
  function boardModerator(id){if(serverCommunity)return (boardModerators[id]||[]).join('、')||'—';return catalog.channels.find(c=>c.id===id)?.moderatorName || (id==='blackstone'?'暗地':'—');}
  function boardHref(id,post){return '#community?channel='+encodeURIComponent(id)+(post?'&post='+encodeURIComponent(post):'');}
  function viewedBoard(){return ['community','community-admin','book'].includes(state.page)?state.communityChannel:current().id;}
- function channelPosts(channel=current().id,sort='hot'){return communityModel.list(posts,channel,sort).filter(p=>!p.episode);}
+ function channelPosts(channel=current().id,sort='latest'){return communityModel.list(posts,channel,sort).filter(p=>!p.episode);}
  function currentPost(id){return posts.find(p=>p.id===id&&p.channel===viewedBoard());}
  function retainChannelPosts(){posts=communityModel.retain(posts);}
  function forumDraft(){return state.topicDrafts[state.communityChannel]||(state.topicDrafts[state.communityChannel]={title:'',text:'',images:[],when:'',venue:'',lineup:'',ticket:''});}
  function eventDetails(post){if(post.channel!=='events')return '';const e=post.event||{};return `<dl class="event-details"><div><dt>时间</dt><dd translate="no">${escape(e.when?.replace('T',' ')||'待公布')} <small>北京时间</small></dd></div><div><dt>场地</dt><dd translate="no">${escape(e.venue)}</dd></div><div><dt>阵容</dt><dd translate="no">${escape(e.lineup)}</dd></div></dl>${communityModel.ticketURL(e.ticket)?`<a class="line-button ticket-link" href="${escape(communityModel.ticketURL(e.ticket))}" target="_blank" rel="noopener noreferrer">查看购票信息 ↗</a>`:''}`;}
  function imageGrid(images,editing=false){return images.length?`<div class="topic-images ${editing?'draft-images':''}">${images.map((src,i)=>`<div><button type="button" class="topic-image" data-image="${escape(src)}" aria-label="查看图片 ${i+1}"><img src="${escape(src)}" alt="帖子配图 ${i+1}" loading="lazy"></button>${editing?`<button type="button" class="image-remove" data-remove-image="${i}" aria-label="移除图片 ${i+1}">×</button>`:''}</div>`).join('')}</div>`:'';}
- function topicRow(post){return `<article class="topic-row" data-post-id="${escape(post.id)}"><a class="topic-main" href="${boardHref(post.channel,post.id)}"><div class="topic-labels">${post.tags?.includes('original')?'<span class="original-label">原创</span>':''}${post.pinnedAt?'<span class="pinned-label">热帖置顶</span>':''}${post.channel==='events'?`<span class="event-date" translate="no">${escape(post.event?.when?.slice(5,10).replace('-',' / '))}</span>`:''}</div><h3 translate="no">${escape(post.title)}</h3><p translate="no">${escape(post.channel==='events'?post.event.venue+' · '+post.event.lineup:post.text.slice(0,95))}</p><small><span translate="no">@${escape(authorName(post))} · ${escape(post.date)}</span> <span>♡ ${post.likes} · ${post.channel==='events'?'编辑发布':(post.replyCount??post.replies.length)+' 回复'}${post.images.length?' · '+post.images.length+' 图':''}</span></small></a>${post.images[0]?`<a class="topic-thumb" href="${boardHref(post.channel,post.id)}" aria-label="查看图文帖子"><img src="${escape(post.images[0])}" alt="帖子封面" loading="lazy"></a>`:''}</article>`;}
+ function topicRow(post){const media=post.images[0];return `<article class="topic-row ${media?'has-media':'text-only'}" data-post-id="${escape(post.id)}">${media?`<a class="topic-thumb" href="${boardHref(post.channel,post.id)}" aria-label="查看图文帖子"><img src="${escape(media)}" alt="帖子封面" loading="lazy"></a>`:''}<a class="topic-main" href="${boardHref(post.channel,post.id)}"><div class="topic-labels">${post.tags?.includes('original')?'<span class="original-label">原创</span>':''}${post.pinnedAt?'<span class="pinned-label">置顶</span>':''}${post.channel==='events'?`<span class="event-date" translate="no">${escape(post.event?.when?.slice(5,10).replace('-',' / '))}</span>`:''}</div><h3 translate="no">${escape(post.title)}</h3><p translate="no">${escape(post.channel==='events'?post.event.venue+' · '+post.event.lineup:post.text.slice(0,95))}</p><small><span translate="no">@${escape(authorName(post))} · ${escape(post.date)}</span><span>${post.channel==='events'?'编辑发布':(post.replyCount??post.replies.length)+' 条回复'}${media?' · 图文':''}</span></small></a></article>`;}
  const noteDrafts=new Map();
  let episodeNotesPage=0,episodeNotesMore=false,episodeNotesLoading=false,episodeNotesError=false,notesRequest=0;
  function noteKey(c){return JSON.stringify([state.user?.id||state.user?.name,c.id,c.currentEpisodeId]);}
@@ -665,7 +720,7 @@
  }
  function notebook(){
   const c=current(),key=noteKey(c);
-  const heading='<div class="forum-preview-heading"><h2 class="forum-signature">想说几句</h2><a class="forum-entry" href="#community">进入社区 ↗</a></div>';
+  const heading='<div class="forum-preview-heading"><h2 class="forum-signature">想说几句</h2></div>';
   if(!canComment(c))return heading+'<p class="hint">节目发布后开放留言。</p>';
   const list=posts.filter(p=>p.channel===c.id&&p.episode===c.currentEpisodeId).sort((a,b)=>b.createdAt-a.createdAt);
   const visible=state.notesExpanded?list:list.slice(0,3);
@@ -696,9 +751,16 @@
   posts=updated;noteDrafts.delete(key);renderNotebook();announce('已保存在本机。');
  }
  function topicComposer(admin=false){const d=forumDraft(),isEvent=state.communityChannel==='events',isOriginal=state.communityChannel==='originals';if(isEvent&&!admin)return '';if(!state.user)return `<p class="hint"><a href="#account" data-return="${escape(location.hash.slice(1))}">登录 / 注册</a>后，可以发帖和回复。</p>`;return `<form id="topic-form" class="form-stack" data-board="${state.communityChannel}"><h2>${isEvent?'发布演出信息':'写一篇帖子'}</h2><label class="field">${isEvent?'演出名称':'标题'}<input name="title" maxlength="60" required value="${escape(d.title)}" placeholder="${isEvent?'哪一场，值得出门？':'给这段话起个名字'}"></label>${isEvent?`<div class="event-fields"><label class="field">演出时间（北京时间）<input type="datetime-local" name="when" required value="${escape(d.when)}"></label><label class="field">城市与场地<input name="venue" maxlength="120" required value="${escape(d.venue)}"></label><label class="field">演出阵容<input name="lineup" maxlength="200" required value="${escape(d.lineup)}"></label><label class="field">购票链接（选填）<input name="ticket" type="url" value="${escape(d.ticket)}" maxlength="1000" placeholder="https://"></label></div>`:''}<label class="field">${isEvent?'演出介绍':'正文'}<textarea name="text" maxlength="3000" rows="6" required placeholder="${isEvent?'写下演出介绍、入场须知或推荐理由。':'可以是听歌感受、唱片发现，或者一段现场记忆。'}">${escape(d.text)}</textarea></label>${isOriginal?`<label class="check-field"><input type="checkbox" name="original" ${d.original?'checked':''}>添加“原创”标签：我确认本文为本人原创，所用素材有权发布。</label>`:''}${imageGrid(d.images,true)}<div class="composer-tools"><label class="image-picker line-button">＋ 添加图片 <small>${d.images.length}/3</small><input id="topic-images" type="file" multiple accept="image/jpeg,image/png,image/webp" ${state.imageBusy||d.images.length>=3?'disabled':''}></label><span class="hint">JPG / PNG / WebP · 每张不超过 6MB</span></div><div class="button-row"><button class="primary-button" type="submit" ${state.imageBusy||communityWriting?'disabled':''}>${communityWriting?'提交中…':state.imageBusy?'图片处理中…':isEvent?'保存演出信息':'发布帖子'} ↗</button><button class="quiet-button" type="button" data-action="forum-compose">收起</button></div></form>`;}
- function thread(post){return `<a class="quiet-button" href="${boardHref(post.channel)}">← 返回版块</a><article class="forum-thread" data-post-id="${escape(post.id)}"><div class="post-meta">${post.tags?.includes('original')?'<span class="original-label">原创</span>':''}${post.pinnedAt?'<span class="pinned-label">热帖置顶</span>':''}<span translate="no">@${escape(authorName(post))} · ${escape(post.date)}</span></div><h2 translate="no">${escape(post.title)}</h2>${eventDetails(post)}<p class="thread-body" translate="no">${escape(post.text)}</p>${imageGrid(post.images)}<div class="post-actions"><button class="quiet-button" type="button" data-like="${escape(post.id)}" aria-pressed="${post.liked}">${post.liked?'♥':'♡'} ${post.likes}</button>${ownContentActions(post)}<button class="quiet-button" type="button" data-report="${escape(post.id)}">举报</button></div></article>${post.channel==='events'?'':`<section class="thread-replies"><h2>${post.replyCount??post.replies.length} 条回复${(post.replyCount||0)>post.replies.length?'（显示最近 200 条）':''}</h2>${post.replies.length?post.replies.map(r=>`<article class="reply"><strong translate="no">@${escape(authorName(r))}</strong><p translate="no">${escape(r.text)}</p>${ownContentActions({...r,kind:"reply",channel:post.channel,parentId:post.id})}</article>`).join(''):'<p class="hint">还没有回复，说说你听到的。</p>'}${state.user?`<form class="reply-form" data-post="${escape(post.id)}"><label class="field">回复<textarea name="text" maxlength="300" required rows="3" placeholder="认真回应，也认真听。">${escape(state.replyDrafts[post.id]||'')}</textarea></label><button class="line-button" type="submit" ${communityWriting?'disabled':''}>发送回复 ↗</button></form>`:`<a class="line-button" href="#account" data-return="community?channel=${post.channel}&post=${encodeURIComponent(post.id)}">登录后回复 ↗</a>`}</section>`}`;}
+ function thread(post){return `<a class="quiet-button" href="${boardHref(post.channel)}">← 返回版块</a><article class="forum-thread" data-post-id="${escape(post.id)}"><div class="post-meta">${post.tags?.includes('original')?'<span class="original-label">原创</span>':''}${post.pinnedAt?'<span class="pinned-label">热帖置顶</span>':''}<span translate="no">@${escape(authorName(post))} · ${escape(post.date)}</span></div><h2 translate="no">${escape(post.title)}</h2>${eventDetails(post)}<p class="thread-body" translate="no">${escape(post.text)}</p>${imageGrid(post.images)}<div class="post-actions">${ownContentActions(post)}<button class="quiet-button" type="button" data-report="${escape(post.id)}">举报</button></div></article>${post.channel==='events'?'':`<section class="thread-replies"><h2>${post.replyCount??post.replies.length} 条回复${(post.replyCount||0)>post.replies.length?'（显示最近 200 条）':''}</h2>${post.replies.length?post.replies.map(r=>`<article class="reply"><strong translate="no">@${escape(authorName(r))}</strong><p translate="no">${escape(r.text)}</p>${ownContentActions({...r,kind:"reply",channel:post.channel,parentId:post.id})}</article>`).join(''):'<p class="hint">还没有回复，说说你听到的。</p>'}${state.user?`<form class="reply-form" data-post="${escape(post.id)}"><label class="field">回复<textarea name="text" maxlength="300" required rows="3" placeholder="认真回应，也认真听。">${escape(state.replyDrafts[post.id]||'')}</textarea></label><button class="line-button" type="submit" ${communityWriting?'disabled':''}>发送回复 ↗</button></form>`:`<a class="line-button" href="#account" data-return="community?channel=${post.channel}&post=${encodeURIComponent(post.id)}">登录后回复 ↗</a>`}</section>`}`;}
 
- function community(){const id=state.communityChannel,isEvent=id==='events',list=channelPosts(id,state.forumSort),post=posts.find(p=>p.id===state.topicId&&p.channel===id);return `<section class="community-page"><header class="community-heading"><div><p class="eyebrow">BLACKSTONE / COMMUNITY</p><h1>${isEvent?'音乐发生的地方。':'音乐停顿的地方，接着聊。'}</h1><p class="hint">${isEvent?'我们都是宇宙中的音乐尘埃':id==='collection'?'聊聊你的唱片收藏、淘碟记忆和音乐发现。':id==='news'?'黑石的新鲜事、音乐动态与电台消息。':id==='originals'?'分享你的原创文字、音乐与作品。':'各自听歌，也在这里遇见同频的人。'}</p></div><a class="quiet-button community-return" href="#radio?channel=${current().id}">${miniPreview ? '返回电台' : '回到电台 ↗'}</a></header><div class="community-layout"><nav class="board-nav" aria-label="社区版块">${publicBoards.map(b=>`<a class="${id===b?'selected':''} ${b==='events'?'events-board':''} ${['collection','news','originals','events'].includes(b)?'board-special':''}" href="${boardHref(b)}" ${id===b?'aria-current="page"':''}><span>${escape(boardName(b))}</span><small class="board-moderator" title="${escape(boardModerator(b))}">版主：<span translate="no">${escape(boardModerator(b))}</span></small></a>`).join('')}</nav><div class="board-content">${serverCommunity?`${communityLoading?'<p class="hint" role="status">正在读取社区内容…</p>':''}${communityError?`<p class="notice" role="alert">${escape(communityError)}</p><button class="quiet-button" data-action="community-refresh">重试</button>`:''}`:''}<div class="board-heading"><h2>${escape(boardName(id))}</h2>${isEvent?'<span class="pinned-label">编辑发布</span>':publicBoards.includes(id)?'<button class="primary-button" type="button" data-action="forum-compose">＋ 发帖</button>':''}</div>${state.topicId?communityLoading?'':communityError?'':post?thread(post):`<p class="empty-state">这篇帖子已移除或不属于当前版块。</p><a href="${boardHref(id)}">返回版块 ↗</a>`:`${state.forumComposer?topicComposer():''}<div class="forum-filters" aria-label="帖子排序">${(isEvent?[['hot','即将演出'],['past','往期演出']]:[['hot','热门'],['latest','最新']]).map(([key,label])=>`<button class="quiet-button" data-forum-sort="${key}" aria-pressed="${state.forumSort===key}" type="button">${label}</button>`).join('')}<span>${list.length} ${isEvent?'场演出':'篇帖子'}</span></div>${communityLoading&&!list.length||communityError?'':list.length?list.map(topicRow).join(''):`<div class="forum-empty"><span>${isEvent?'LIVE':'01 / HELLO'}</span><h3>${isEvent?'下一场相遇，正在路上。':'先听一会儿，再说点什么。'}</h3><p>${isEvent?'演出信息整理好后，会出现在这里。':'分享唱片、现场和听歌的心情。'}</p></div>`}`}${serverCommunity&&!state.topicId&&communityMore?'<button class="line-button" type="button" data-action="community-more">加载更多帖子</button>':''}</div></div>${state.localName?`<div class="community-listening"><span><i aria-hidden="true">●</i> ${escape(stationShortName(current()))} · ${escape(current().episode)}</span><a href="#radio?channel=${current().id}">回到播放界面 ↗</a><button type="button" class="quiet-button" data-action="play" aria-label="播放或暂停电台">${audio.paused?'▶':'Ⅱ'}</button></div>`:''}</section>`;}
+ function community(){
+  const id=state.communityChannel,isEvent=id==='events',searching=!!state.communitySearchTerm&&!state.topicId;
+  const list=searching?state.communitySearchResults:channelPosts(id,state.forumSort),post=posts.find(p=>p.id===state.topicId&&p.channel===id);
+  const searchForm=`<form class="community-search-form" data-community-search-form ${state.communitySearchOpen?'':'hidden'}><label class="sr-only" for="community-search-input">站内搜索</label><input id="community-search-input" name="q" type="search" maxlength="100" autocomplete="off" placeholder="搜索帖子、演出或音乐人" value="${escape(state.communityQuery)}" required><button class="quiet-button" type="submit">搜索</button>${state.communitySearchTerm?'<button class="community-search-clear" type="button" data-action="community-search-clear" aria-label="清除搜索">×</button>':''}</form>`;
+  const searchBody=searching?`${state.communitySearchError?`<p class="notice" role="alert">${escape(state.communitySearchError)}</p>`:''}${state.communitySearchLoading&&!list.length?'<p class="hint" role="status">正在搜索社区内容…</p>':list.length?`<div class="topic-feed">${list.map(topicRow).join('')}</div>`:state.communitySearchError?'':'<div class="forum-empty"><span>SEARCH</span><h3>没有找到相关帖子。</h3><p>试试唱片、歌曲、音乐人或演出场地名称。</p></div>'}${state.communitySearchMore?'<button class="line-button" type="button" data-action="community-search-more" '+(state.communitySearchLoading?'disabled':'')+'>加载更多结果</button>':''}`:'';
+  const boardBody=searching?`<div class="board-heading"><h2>搜索结果</h2></div>${searchBody}`:`${state.forumComposer?topicComposer():''}<div class="forum-filters" aria-label="帖子排序">${(isEvent?[['upcoming','即将演出'],['past','往期演出']]:[['featured','编辑推荐'],['latest','最新']]).map(([key,label])=>`<button class="quiet-button" data-forum-sort="${key}" aria-pressed="${state.forumSort===key}" type="button">${label}</button>`).join('')}${list.length?`<span>${list.length} ${isEvent?'场演出':'篇帖子'}</span>`:''}</div>${communityLoading&&!list.length||communityError?'':list.length?`<div class="topic-feed">${list.map(topicRow).join('')}</div>`:`<div class="forum-empty"><span>${isEvent?'LIVE':'01 / HELLO'}</span><h3>${isEvent?'下一场相遇，正在路上。':'先听一会儿，再说点什么。'}</h3><p>${isEvent?'演出信息整理好后，会出现在这里。':'分享唱片、现场和听歌的心情。'}</p></div>`}`;
+  return `<section class="community-page${state.localName?' has-listening':''}"><header class="community-heading"><div><h1>黑石音乐社区</h1><p class="eyebrow">BLACKSTONE MUSIC COMMUNITY</p></div><button class="community-search-toggle" type="button" data-action="community-search-toggle" aria-label="站内搜索" aria-expanded="${state.communitySearchOpen}"><img src="assets/icons/magnifying-glass.svg" alt=""></button></header>${searchForm}<div class="community-layout"><nav class="board-nav" aria-label="社区版块">${publicBoards.map(b=>`<a class="${id===b?'selected':''} ${b==='events'?'events-board':''}" href="${boardHref(b)}" ${id===b?'aria-current="page"':''}><span>${escape(boardName(b))}</span></a>`).join('')}</nav><div class="board-content">${serverCommunity&&!searching?`${communityLoading?'<p class="hint" role="status">正在读取社区内容…</p>':''}${communityError?`<p class="notice" role="alert">${escape(communityError)}</p><button class="quiet-button" data-action="community-refresh">重试</button>`:''}`:''}${state.topicId?communityLoading?'':communityError?'':post?thread(post):`<p class="empty-state">这篇帖子已移除或不属于当前版块。</p><a href="${boardHref(id)}">返回版块 ↗</a>`:boardBody}${!searching&&serverCommunity&&!state.topicId&&communityMore?'<button class="line-button" type="button" data-action="community-more">加载更多帖子</button>':''}</div></div>${state.localName?`<div class="community-listening"><span><i aria-hidden="true">●</i> ${escape(stationShortName(current()))} · ${escape(current().episode)}</span><a href="#radio?channel=${current().id}">回到播放界面 ↗</a><button type="button" class="quiet-button" data-action="play" aria-label="播放或暂停电台">${audio.paused?'▶':'Ⅱ'}</button></div>`:''}</section>`;
+ }
  function moveForm(p){return `<form class="move-post-form" data-post="${escape(p.id)}"><label class="field">移动到版块<select name="destination" required>${communityModel.boards.filter(b=>b!==p.channel).map(b=>`<option value="${b}">${escape(boardName(b))}</option>`).join('')}</select></label><details><summary>移入演出信息时，补充演出资料</summary><div class="event-fields"><label class="field">演出时间（北京时间）<input name="when" type="datetime-local" value="${escape(p.event?.when||'')}"></label><label class="field">城市与场地<input name="venue" maxlength="120" value="${escape(p.event?.venue||'')}"></label><label class="field">演出阵容<input name="lineup" maxlength="200" value="${escape(p.event?.lineup||'')}"></label><label class="field">购票链接（选填）<input name="ticket" type="url" value="${escape(p.event?.ticket||'')}"></label></div></details><button type="submit" class="line-button">移动帖子 ↗</button></form>`;}
  function communityAdmin(){if(serverCommunity)return pageShell('COMMUNITY / 管理','社区管理','使用独立的后台账号登录，权限由服务器核验。','<a class="primary-button" href="https://blkstone.net/admin/" target="_blank" rel="noopener">进入管理后台 ↗</a>');if(!state.user)return pageShell('LOCAL / EDITOR','社区编辑预览','本机预览','<p class="hint">登录本机体验身份后可预览编辑功能。</p><a href="#account">登录 / 注册</a>');const id=state.communityChannel,list=posts.filter(p=>p.channel===id).sort((a,b)=>b.pinnedAt-a.pinnedAt||b.createdAt-a.createdAt);return pageShell('LOCAL / EDITOR','社区编辑预览','仅保存在本机，正式发布需接入编辑权限和社区服务。',`<nav class="community-tabs">${communityModel.boards.map(b=>`<button class="line-button" type="button" data-community-channel="${b}" aria-pressed="${id===b}">${escape(boardName(b))}</button>`).join('')}</nav><h2>${escape(boardName(id))}</h2>${id==='events'?`<button class="primary-button" type="button" data-action="forum-compose">＋ 发布演出信息</button>${state.forumComposer?topicComposer(true):''}`:''}<p class="hint">每个版块最多置顶三条。演出可通过下架后重新发布来更新。</p>${list.map(p=>`<article class="post"><h3 translate="no">${escape(p.title)}</h3>${p.pinnedAt?'<span class="pinned-label">热帖置顶</span>':''}<div class="button-row"><button class="quiet-button" type="button" data-pin="${escape(p.id)}">${p.pinnedAt?'取消置顶':'置顶热帖'}</button>${id==='events'?`<button class="quiet-button" type="button" data-action="event-remove" data-id="${escape(p.id)}">下架演出</button>`:''}<a href="${boardHref(id,p.id)}">查看帖子 ↗</a></div>${moveForm(p)}</article>`).join('')||'<p class="empty-state">这个版块还没有帖子。</p>'}`);}
  function book(){return community();}
@@ -723,7 +785,9 @@
   root.dataset.page=state.page;root.dataset.channel=state.page==='home'?'blackstone':current().id;
   root.classList.remove('has-player');root.classList.toggle('is-simple',miniPreview&&state.page==='radio'&&state.simpleMode&&!channelLocked());
   if(!root.classList.contains('is-simple'))leaveFocusFullscreen();
-  main.innerHTML=({home,radio,book,account,publish,store,cart,legal,stats,about,messages,community,'community-admin':communityAdmin}[state.page]||home)();header();updateDock();
+  main.innerHTML=({home,radio,book,account,publish,store,cart,legal,stats,about,messages,community,'community-admin':communityAdmin}[state.page]||home)();
+  if(state.user&&publisherAccount===state.user.id&&publisherAccess?.canUpload)main.querySelectorAll('.account-hub a[data-action="publish-entry"]').forEach(link=>{const label=link.querySelector('span');if(label)label.textContent='发布电台';else link.textContent='发布电台';});
+  header();updateDock();
   syncLanguage();restoreEmailDraft();appUpdates?.render();
   if(['publish','account'].includes(state.page)&&serverCommunity&&state.user&&publisherAccount!==state.user.id&&!publisherLoading)loadPublisher();
   const nav=$('#mobile-channel-scroll');if(nav)nav.scrollLeft=navOffset;
@@ -735,31 +799,33 @@
  function playbackMessage(message){playbackFeedback=message;updateDock();}
  function applyPendingSeek(){if(!pendingSeek||pendingSeek.key!==loadedProgramKey)return;const duration=audio.duration;if(!Number.isFinite(duration)||duration<=0)return;const position=pendingSeek.position>=duration?0:Math.max(0,pendingSeek.position);try{audio.currentTime=position;pendingSeek=null;}catch{}}
  async function startCurrentProgram(){
-  if(!native&&!['radio','community','book'].includes(state.page))return;
-  if(channelLocked()){savePlayback();audio.pause();return;}
-  if(checkSleep()||state.sleepExpired){playbackMessage('定时已结束，点击播放可继续。');return;}
-  if(!state.localURL){playbackMessage('');return;}
+  if(!native&&!['radio','community','book'].includes(state.page))return false;
+  if(channelLocked()){savePlayback();audio.pause();return false;}
+  if(checkSleep()||state.sleepExpired){playbackMessage('定时已结束，点击播放可继续。');return false;}
+  if(!state.localURL){playbackMessage('');return false;}
   const source=getProgram(loadedProgramKey);
   const request=++playRequest;
   if(source?.protected){
    const renewal=renewListeningSession();
    if(renewal)await renewal;
-   if(request!==playRequest)return;
+   if(request!==playRequest)return false;
    if(audio.error)audio.load();
   }
   if(audio.ended){audio.currentTime=0;pendingSeek=null;}
   try{
    await audio.play();
-   if(request!==playRequest)return;
+   if(request!==playRequest)return false;
    playbackMessage('');
   }catch(error){
-   if(request!==playRequest)return;
+   if(request!==playRequest)return false;
    if(error?.name==='NotAllowedError')playbackMessage('点击播放，继续收听本期节目。');
    else playbackMessage(source?.protected?'本期节目暂时无法播放，请稍后重试。':'暂时无法播放，请重新选择可用的音频文件。');
+   return false;
   }
   updateDock();
+  return true;
  }
- function activateProgram(autoPlay=true){if(channelLocked()){savePlayback();detachAudio();return;}const key=programKey(),source=getProgram(key);if(loadedProgramKey!==key){savePlayback();detachAudio();if(source){const checkpointKey=progressKey(key),saved=playbackPositions[checkpointKey+':'+source.fingerprint]||playbackPositions[checkpointKey],hasCheckpoint=saved?.fingerprint===source.fingerprint&&Number.isFinite(Number(saved.position)),position=hasCheckpoint?Number(saved.position):0;loadedProgramKey=key;state.localURL=source.url;state.localName=source.name;state.sourceChannel=state.channel;pendingSeek=native&&!hasCheckpoint?null:{key,position:Math.max(0,position)};audio.src=source.url;audio.load();applyPendingSeek();}}if(autoPlay)startCurrentProgram();}
+ function activateProgram(autoPlay=true){if(channelLocked()){savePlayback();detachAudio();return;}const key=programKey(),source=getProgram(key);if(loadedProgramKey!==key){savePlayback();detachAudio();if(source){const checkpointKey=progressKey(key),saved=playbackPositions[checkpointKey+':'+source.fingerprint]||playbackPositions[checkpointKey],hasCheckpoint=saved?.fingerprint===source.fingerprint&&Number.isFinite(Number(saved.position)),position=hasCheckpoint?Number(saved.position):0;loadedProgramKey=key;state.localURL=source.url;state.localName=source.name;state.sourceChannel=state.channel;pendingSeek=native&&!hasCheckpoint?null:{key,position:Math.max(0,position)};audio.src=source.url;audio.load();applyPendingSeek();}}if(autoPlay)return startCurrentProgram();}
  function setChannel(n,active){closeSeekControls();if(!catalog.channels[n])return;state.mobileArchive=null;const changed=state.channel!==n;if(changed){savePlayback();detachAudio();}state.channel=n;if(changed||!state.episodeId)state.episodeId=preferredEpisodeId(catalog.channels[n]);state.reply=null;state.notesExpanded=false;state.composer=false;state.collection='current';state.expanded=false;metrics.views[n]++;if(active&&changed)metrics.switches++;}
 
  function advanceEpisode(){
@@ -788,26 +854,35 @@
    const requestedChannel=params.get('channel');
    const channelId=!native&&page==='home'?'blackstone':requestedChannel==='white-noise'?'instrumental':requestedChannel==='reading'?'blackstone':requestedChannel;
    const n=catalog.channels.findIndex(c=>c.id===channelId);
-   if(!state.entered){setChannel(n>=0?n:0,false);state.entered=true;}
-   else if(n>=0&&n!==state.channel)setChannel(n,true);
-   if(['current','next'].includes(params.get('collection')))state.collection=params.get('collection');
-   const requestedEpisode=params.get('episode'),channel=catalog.channels[state.channel],entries=episodeEntries(channel);
-   const returningToPlayback=['community','book'].includes(previousPage)&&loadedProgramKey===programKey();
-   state.episodeId=entries.some(ep=>ep.id===requestedEpisode)?requestedEpisode:(!requestedEpisode&&returningToPlayback?state.episodeId:preferredEpisodeId(channel));
+   if(!native||nativeContentReady){
+    if(!state.entered){setChannel(n>=0?n:0,false);state.entered=true;}
+    else if(n>=0&&n!==state.channel)setChannel(n,true);
+    if(['current','next'].includes(params.get('collection')))state.collection=params.get('collection');
+    const requestedEpisode=params.get('episode'),channel=catalog.channels[state.channel],entries=episodeEntries(channel);
+    const returningToPlayback=['community','book'].includes(previousPage)&&loadedProgramKey===programKey();
+    state.episodeId=entries.some(ep=>ep.id===requestedEpisode)?requestedEpisode:(!requestedEpisode&&returningToPlayback?state.episodeId:preferredEpisodeId(channel));
+   }
   }
-  if(['community','community-admin','book'].includes(next)){const requested=params.get('channel');const oldBoard=state.communityChannel;const post=params.get('post');
+   if(['community','community-admin','book'].includes(next)){const requested=params.get('channel');const oldBoard=state.communityChannel;const post=params.get('post');
    const allowed=next==='community-admin'||post?communityModel.boards:publicBoards;
    state.communityChannel=allowed.includes(requested)?requested:publicBoards[0];
+   if(oldBoard!==state.communityChannel)resetCommunitySearch();
    state.topicId=allowed.includes(requested)?post:null;
    if(serverCommunity)posts=posts.filter(p=>p.channel!==state.communityChannel);
-   state.forumComposer=false;if(!['community','book'].includes(previousPage)||oldBoard!==state.communityChannel){state.forumSort='hot';}}
+   state.forumComposer=false;if(!['community','book'].includes(previousPage)||oldBoard!==state.communityChannel){state.forumSort='latest';}}
+  if(serverCommunity&&['account','publish'].includes(next)&&state.user){publisherAccount='';publisherAccess=null;publisherError='';if(publisherLoading)publisherRefreshRequested=true;}
   if(['radio','community','book'].includes(previousPage)&&!['radio','community','book'].includes(next)&&!native){savePlayback();playRequest++;audio.pause();}closeSeekControls();clearTimeout(splashTimer);state.mobileArchive=null;state.accountMenu=false;if(next!=='radio'||channelLocked())state.simpleMode=false;if(next==='messages')state.selectedMessage=null;state.page=next;render();if(serverCommunity){if(next==='radio')loadEpisodeNotes();if(['community','book'].includes(next))loadCommunity();if(next==='messages')loadInbox();if(next==='account'&&['notes','publications'].includes(state.accountPanel))loadMine();}
   if(next==='radio'&&nativeContentReady){
-   const sameProgram=loadedProgramKey===programKey();
-   const keepPlaying=sameProgram&&(nativeRestoredPlaying||['community','book'].includes(previousPage));
-   activateProgram((native||previousPage==='radio')&&!keepPlaying);
-   nativeRestoredPlaying=false;
-   nativeStartupTarget=null;
+   // A restored paid channel must not be detached while its saved listener
+   // session is still being read from secure storage.
+   if(!native||nativeListenerReady||!channelLocked()){
+    const sameProgram=loadedProgramKey===programKey();
+    const keepPlaying=sameProgram&&(nativeRestoredPlaying||previousPage==='home'&&(nativeStartupPlaybackPending||nativeStartupPlaybackStarted)||['community','book'].includes(previousPage));
+    activateProgram((native||previousPage==='home'||previousPage==='radio')&&!keepPlaying);
+    nativeRestoredPlaying=false;
+    if(previousPage==='home'){nativeStartupPlaybackPending=false;nativeStartupPlaybackStarted=false;}
+    nativeStartupTarget=null;
+   }
   }
   if(native&&next==='home')splashTimer=setTimeout(()=>{
    if(state.page!=='home')return;
@@ -881,6 +956,8 @@
   if(target.dataset.image&&communityModel.imageOK(target.dataset.image)){$('#expanded-image').src=target.dataset.image;$('#image-dialog').showModal();return;}
   if(target.dataset.removeImage!==undefined){if(state.imageBusy)return;forumDraft().images.splice(Number(target.dataset.removeImage),1);render();return;}
   if(target.dataset.forumSort&&['community','book'].includes(state.page)){state.forumSort=target.dataset.forumSort;if(serverCommunity)loadCommunity();else render();return;}
+  if(target.dataset.action==='community-search-toggle'){state.communitySearchOpen=!state.communitySearchOpen;render();if(state.communitySearchOpen)$('#community-search-input')?.focus();return;}
+  if(target.dataset.action==='community-search-clear'){resetCommunitySearch();render();$('#community-search-input')?.focus();return;}
   if(serverCommunity&&target.dataset.like){const post=currentPost(target.dataset.like);if(post)writeCommunity({action:'like',id:post.id,liked:!post.liked});return;}
   if(target.dataset.contentEdit){const p=findOwnContent(target.dataset.contentEdit);if(canEditOwn(p)&&!communityWriting){contentEdit={id:p.id,title:p.title||'',text:p.text,revision:p.revision};render();root.querySelector('.content-edit-form textarea')?.focus();}return;}
   if(target.dataset.contentCancel){if(!communityWriting){contentEdit=null;render();}return;}
@@ -899,13 +976,14 @@
   switch(target.dataset.action){
    case 'community-refresh':loadCommunity();break;
    case 'community-more':if(!communityLoading)loadCommunity(true);break;
+   case 'community-search-more':searchCommunity(state.communitySearchTerm,true);break;
    case 'episode-confirm':confirmEpisode(target.dataset.id);break;
    case 'inbox-refresh':loadInbox();break;
    case 'inbox-more':loadInbox(true);break;
    case 'mine-more':loadMine(true);break;
    case 'mine-refresh':loadMine();break;
    case 'close-image':$('#image-dialog').close();break;
-   case 'forum-compose':state.forumComposer=!state.forumComposer;state.topicId=null;render();break;
+   case 'forum-compose':if(state.communityChannel==='events'){announce(ui('演出信息由编辑发布。'));break;}state.forumComposer=!state.forumComposer;state.topicId=null;render();if(state.forumComposer)$('#topic-form input')?.focus();break;
    case 'event-remove':if(state.page==='community-admin'&&state.user&&state.communityChannel==='events'){const updated=posts.filter(p=>!(p.id===target.dataset.id&&p.channel==='events'));if(storage.set('posts',updated)){posts=updated;render();}else announce('存储空间不足，未下架。');}break;
    case 'radio-language':language=language==='en'?'zh':'en';storage.set('radio-language',language);if(state.page==='legal'||state.page==='account'&&state.accountPanel==='deactivate'||current().managedContent&&state.page==='radio')render();else syncLanguage();break;
    case 'translate-draft':generateEnglish(state.result);break;
@@ -962,6 +1040,7 @@
  });
  root.addEventListener('submit',event=>{
   const form=event.target;event.preventDefault();
+  if(form.matches?.('[data-community-search-form]')){searchCommunity(form.elements.q.value);return;}
   if(form.classList.contains('content-edit-form')){submitContentEdit(form);return;}
   if(form.id==='delete-listener'){deleteListener(form);return;}
   if(form.id==='episode-note-form'){submitEpisodeNote(form);return;}
@@ -973,6 +1052,7 @@
    drafts=next;state.editingProgram=null;render();announce('草稿已保存，尚未发布。');return;
   }
   if(form.id==='profile-form'){saveProfile(form);return;}
+  if(form.id==='host-application-form'){submitHostApplication(form);return;}
   if(form.id==='listener-auth-form'){submitListenerAuth(form);return;}
   if(form.id==='listener-email-form'){
    if(state.authBusy||!form.reportValidity())return;
@@ -1032,7 +1112,7 @@
  root.addEventListener('input',event=>{
   if(event.target.form?.id==='episode-note-form')noteDrafts.set(noteKey(current()),event.target.value);
  });
- root.addEventListener('input',event=>{if(['listener-auth-form','listener-email-form','listener-code-form'].includes(event.target.form?.id)&&!state.authBusy){const field=event.target.name;if(field==='email')changeAuthEmail(event.target.value);if(event.target.form.id==='listener-code-form'&&['code','password','confirmPassword'].includes(field))emailDraft[field]=event.target.value;if(field==='displayName')state.authDisplayName=event.target.value;if(field==='consent')state.authConsent=event.target.checked;}const t=event.target;if(t.form?.classList.contains('content-edit-form')&&contentEdit&&['title','text'].includes(t.name))contentEdit[t.name]=t.value;if(t.name==='original'&&t.closest('#topic-form'))forumDraft().original=t.checked;if(t.closest('#topic-form')&&['title','text','when','venue','lineup','ticket'].includes(t.name))forumDraft()[t.name]=t.value;const reply=t.closest('.reply-form');if(reply)state.replyDrafts[reply.dataset.post]=t.value;});
+ root.addEventListener('input',event=>{if(['listener-auth-form','listener-email-form','listener-code-form'].includes(event.target.form?.id)&&!state.authBusy){const field=event.target.name;if(field==='email')changeAuthEmail(event.target.value);if(event.target.form.id==='listener-code-form'&&['code','password','confirmPassword'].includes(field))emailDraft[field]=event.target.value;if(field==='displayName')state.authDisplayName=event.target.value;if(field==='consent')state.authConsent=event.target.checked;}const t=event.target;if(t.matches?.('#community-search-input'))state.communityQuery=t.value;if(t.form?.classList.contains('content-edit-form')&&contentEdit&&['title','text'].includes(t.name))contentEdit[t.name]=t.value;if(t.name==='original'&&t.closest('#topic-form'))forumDraft().original=t.checked;if(t.closest('#topic-form')&&['title','text','when','venue','lineup','ticket'].includes(t.name))forumDraft()[t.name]=t.value;const reply=t.closest('.reply-form');if(reply)state.replyDrafts[reply.dataset.post]=t.value;});
  document.addEventListener('click',event=>{if(!event.target.closest('.episode-menu'))root.querySelectorAll('.episode-menu').forEach(d=>d.open=false);});
  root.addEventListener('keydown',event=>{if(event.target.matches?.('[data-action=publication-kind]')&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();state.publicationKind=event.key==='Home'?'text':event.key==='End'?'radio':state.publicationKind==='text'?'radio':'text';state.editingProgram=null;render();$('#publication-'+state.publicationKind)?.focus();}});
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&state.simpleMode){toggleSimpleMode();return;}if(event.key==='Escape'&&state.accountMenu){state.accountMenu=false;render();return;}if(event.key==='Escape')root.querySelectorAll('.episode-menu').forEach(d=>{if(d.open){d.open=false;d.querySelector('summary').focus();}});});
@@ -1049,6 +1129,12 @@
    activateProgram(false);render();if(miniPreview&&state.page==='radio')startCurrentProgram();
    announce('本机试听已准备好，回到频道后自动开始或继续；不会上传。');
   }
+  if(target.id==='host-application-audio'){
+   const file=target.files[0],info=$('#host-application-file-info'),error=$('#host-application-error');hostApplicationError='';if(error)error.textContent='';if(!file)return;
+   if(!(/\.mp3$/i.test(file.name)||file.type==='audio/mpeg')){target.value='';hostApplicationError='请上传 MP3 格式音频。';if(error)error.textContent=hostApplicationError;if(info)info.textContent='MP3 格式，最大 100 MB；时长需为 10–30 分钟';return;}
+   if(file.size>100*1024*1024){target.value='';hostApplicationError='试播音频不能超过 100 MB。';if(error)error.textContent=hostApplicationError;if(info)info.textContent='MP3 格式，最大 100 MB；时长需为 10–30 分钟';return;}
+   if(info)info.textContent=file.name+' · '+(file.size/1024/1024).toFixed(1)+' MB · 时长将在提交时校验';
+  }
   if(target.id==='publish-file'){
    const file=target.files[0];if(!file)return;if(!validAudio(file)){state.publishFile=null;target.value='';$('#publish-file-info').textContent=ui('请选择非空的音频文件。');return;}
    $('#publish-file-info').setAttribute('translate','no');state.publishFile=file;$('#publish-file-info').textContent=file.name+' · '+(file.size/1024/1024).toFixed(2)+' MB · 未上传';
@@ -1056,6 +1142,7 @@
  });
  function validAudio(file){return !!file&&file.size>0&&(file.type.startsWith('audio/')||/\.(mp3|m4a|wav|aac|flac|ogg|opus|aif|aiff)$/i.test(file.name));}
  root.addEventListener('input',event=>{if(event.target.form?.id==='profile-form'&&state.user&&!state.profileBusy){const field=event.target.name;if(['displayName','bio'].includes(field)){profileDraft()[field]=event.target.value;state.profileFeedback='';const feedback=$('#profile-feedback');if(feedback)feedback.textContent='';}return;}if(event.target.id==='progress'){const value=Number(event.target.value);if(state.localURL&&Number.isFinite(audio.duration)&&audio.duration>0&&Number.isFinite(value)){audio.currentTime=audio.duration*Math.max(0,Math.min(100,value))/100;$('#player-time').textContent=formatTime(audio.currentTime);savePlayback();}updateDock();scheduleSeekClose(2500);}});
+ root.addEventListener('input',event=>{if(event.target.form?.id==='host-application-form')updateHostApplicationCount(event.target.form);});
  root.addEventListener('pointerdown',event=>{if(event.target.id==='progress'){seekDragging=true;clearTimeout(seekTimer);}});
  window.addEventListener('pointerup',()=>{if(seekDragging){seekDragging=false;updateDock();scheduleSeekClose(2500);}});
  window.addEventListener('pointercancel',()=>{if(seekDragging){seekDragging=false;updateDock();scheduleSeekClose(2500);}});
@@ -1087,6 +1174,21 @@
  window.addEventListener('hashchange',route);
  window.addEventListener('pagehide',()=>{closeSeekControls();savePlayback();if(!native){playRequest++;audio.pause();}});
  if(miniPreview)root.classList.add('phone-preview');
+ if(native)window.addEventListener('blackstone-art-ready',({detail})=>{
+  const content=window.BlackstoneContent?.data;
+  if(!content||!detail)return;
+  for(const key of ['episodes','products']){
+   const art=new Map(detail[key].map(row=>[row.id,row.cover]));
+   for(const row of content[key]||[])if(art.get(row.id))row.cover=art.get(row.id);
+  }
+  for(const channel of catalog.channels){
+   for(const ep of channel.episodes||[]){
+    const src=detail.episodes.find(row=>row.channel===channel.id&&row.number===ep.number);
+    if(src?.cover)ep.cover=src.cover;
+   }
+  }
+  if(state.page==='store')render();
+ });
  async function loadManagedContent(){
   if(!window.BlackstoneContent)return;
   const content=await window.BlackstoneContent.load();
@@ -1114,23 +1216,44 @@
    if(!selected.episodes.some(ep=>ep.id===state.episodeId))state.episodeId=preferredEpisodeId(selected);
    if(!native&&state.page==='radio')activateProgram(false);
   }
+  if(native&&state.page==='home'){
+   const startup=native.startupRadioRoute||'#radio?channel=blackstone',[target,query='']=startup.slice(1).split('?');
+   if(target==='radio'){
+    const params=new URLSearchParams(query),index=catalog.channels.findIndex(channel=>channel.id===(params.get('channel')||'blackstone'));
+    if(index>=0){
+     state.channel=index;state.entered=true;
+     const channel=catalog.channels[index],requested=params.get('episode');
+     state.episodeId=episodeEntries(channel).some(ep=>ep.id===requested)?requested:preferredEpisodeId(channel);
+     if(state.episodeId&&!nativeRestoredPlaying&&!channelLocked()){
+      nativeStartupPlaybackPending=true;
+      void activateProgram().then(started=>{
+       nativeStartupPlaybackPending=false;nativeStartupPlaybackStarted=!!started&&state.page==='home';
+       if(!started&&state.page==='radio'&&nativeContentReady&&loadedProgramKey===programKey())activateProgram();
+      });
+     }
+    }
+   }
+  }
   // Initial content loading must not briefly render the brand page before routing.
   if(!native&&state.page!=='home')render();
  }
  if(!native)audio.volume=.6;
+ if(native)window.addEventListener('blackstone-storage-warning',()=>announce(english()?'Unable to save sign-in on this device.':'手机未能保存登录状态，下次打开可能需要重新登录。'));
  const startApp=async()=>{
   // Native UI and its two-second timer must not wait for remote content or login.
   if(native)route();
   await Promise.all([
    (async()=>{try{const config=await listenerApi('/api/listener/config');if(typeof config.emailVerificationEnabled!=='boolean')throw new Error();state.emailConfig=config.emailVerificationEnabled;}catch{state.emailConfigFailed=true;}})(),
-   (async()=>{try{const {user}=await listenerApi('/api/listener/session');if(user)acceptListener(user);}catch(error){if(['LOGIN_REQUIRED','ACCOUNT_BANNED'].includes(error.message)){state.user=null;clearSocialAccount();storage.set('user',null);}}})()
+   (async()=>{try{const {user}=await listenerApi('/api/listener/session');if(user)acceptListener(user);}catch(error){if(['LOGIN_REQUIRED','ACCOUNT_BANNED'].includes(error.message)){state.user=null;clearSocialAccount();storage.set('user',null);}}finally{nativeListenerReady=true;if(nativeContentReady&&state.page==='radio')route();}})()
   ]);
   if(!native)route();else if(state.page!=='home')render();
   if(!native&&new URLSearchParams(location.search).get('support')==='1')openSupport();
   tickPlayback();initAppUpdates();setInterval(tickPlayback,1000);setInterval(refreshEmailCooldowns,1000);
  };
  if(native){
-  Promise.all([startApp(),loadManagedContent().catch(()=>{})]).finally(()=>{
+  // Only published content and playback restoration gate the first play request.
+  void startApp();
+  loadManagedContent().catch(()=>{}).finally(()=>{
    nativeContentReady=true;
    if(state.page==='radio'){
     // A slow response may restore an older episode after the splash has ended.

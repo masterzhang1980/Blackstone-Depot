@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),{chromium}=require('playwright');
 const {build}=require('../native-app/node_modules/esbuild');
-const root=path.resolve('.'),origin='https://radio.example',output=path.join(root,'output/episode-order-v1.29');
+const root=path.resolve('.'),origin='https://radio.example',output=path.join(root,'output/episode-order-v1.30');
 fs.mkdirSync(output,{recursive:true});
 const sandbox={};sandbox.window=sandbox;vm.runInNewContext(fs.readFileSync('web/catalog.js','utf8'),sandbox);
 const channels=sandbox.window.BlackstoneCatalog.channels.map(c=>c.id);
@@ -55,7 +55,7 @@ try{
     async stop(){window.__mediaCalls.push(['stop']);return update({episodeId:'',position:0,loaded:false,paused:true,ended:false});},
     async seek(p){return update(p);},async setVolume(p){return update(p);},async setSleepTimer(p){return update({sleepDeadline:p.deadline});}};
    window.__bridge={Capacitor:{isNativePlatform:()=>true,getPlatform:()=>'ios'},SystemBars:{async hide(){}},
-    registerPlugin:()=>plugin,App:{addListener(){},async getInfo(){return {version:'0.1.11',build:'12'};}},
+    registerPlugin:name=>name==='BlackstoneSession'?{async read(){return {};},async save(){},async clear(){}}:plugin,App:{addListener(){},async getInfo(){return {version:'0.1.12',build:'13'};}},
     Share:{async share(){}},CapacitorHttp:{async request(request){
      const url=new URL(request.url);let data={};
      if(url.pathname==='/api/content')data=content;
@@ -140,7 +140,10 @@ try{
     await nav.locator('summary').click();
     await nav.locator('.episode-list-item').filter({hasText:'010'}).click();
     await page.waitForFunction(()=>location.hash.endsWith('episode=010'));
-    if(!native)assert.equal(await page.locator('#audio').getAttribute('src'),episodes.find(ep=>ep.channel===channels[1]&&ep.number==='010').audio,'nav selection loads chosen programme');
+    const selectedAudio=episodes.find(ep=>ep.channel===channels[1]&&ep.number==='010').audio;
+    // The URL changes before the hashchange handler swaps the audio source.
+    await page.waitForFunction(src=>document.querySelector('#audio').getAttribute('src')===src,selectedAudio,{timeout:5000});
+    assert.equal(await page.locator('#audio').getAttribute('src'),selectedAudio,'nav selection loads chosen programme');
    }
    if(!native&&width===1440){
     currentUser={...user,id:'listener-b'};

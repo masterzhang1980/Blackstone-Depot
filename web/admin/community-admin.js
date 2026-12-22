@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const boards = { blackstone: "黑石精选", jazz: "爵士", hiphop: "电子嘻哈", retro: "复古流行", instrumental: "纯音乐", collection: "唱片收藏与交流", news: "黑石新闻", originals: "原创发布", events: "演出信息" };
+  const boards = { blackstone: "黑石精选", jazz: "爵士", hiphop: "电子嘻哈", retro: "复古流行", instrumental: "纯音乐", collection: "唱片收藏分享", news: "黑石新闻", originals: "原创发布", events: "演出信息", listening: "听歌交流" };
   const channels = Object.fromEntries(Object.entries(boards).slice(0,5));
   const labels = { listeners: "会员管理", community: "文章与回复", reports: "举报处理", words: "敏感词限制", messages: "站内信", moderation: "社区操作记录" };
   const entities = { listeners: "listeners", community: "content", reports: "reports", words: "words", messages: "messages", moderation: "audit" };

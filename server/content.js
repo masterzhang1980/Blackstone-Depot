@@ -1,7 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from './vendor/jose/dist/webapi/index.js';
 
 export const CHANNELS = ['blackstone', 'jazz', 'hiphop', 'retro', 'instrumental'];
-export const BOARDS = [...CHANNELS, 'collection', 'news', 'originals', 'events'];
+export const BOARDS = [...CHANNELS, 'collection', 'news', 'originals', 'events', 'listening'];
 export const moderatorBoards = user => ['moderator', 'channel_host'].includes(user?.role) && Array.isArray(user.boards) ? [...new Set(user.boards.filter(board => BOARDS.includes(board)))] : [];
 export const hostChannels = user => user?.role === 'channel_host' && Array.isArray(user.channels) ? [...new Set(user.channels.filter(channel => CHANNELS.includes(channel)))] : [];
 const stateKey = 'cms/state.json';

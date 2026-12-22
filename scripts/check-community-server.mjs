@@ -53,6 +53,9 @@ try{
  const original=await expect(call('/api/community',{action:'post',board:'originals',title:'原创作品',text:'本人作品',original:true},writer.cookie),201);
  const untagged=await expect(call('/api/community',{action:'post',board:'originals',title:'讨论',text:'没有勾选'},writer.cookie),201);
  await expect(call('/api/community',{action:'post',board:'news',title:'新闻',text:'新闻内容'},writer.cookie),201);
+ const search=await expect(call('/api/community/search?q='+encodeURIComponent('原创作品')));
+ assert(search.posts.some(row=>row.id===original.id));assert(search.posts.every(row=>['collection','news','originals','events','listening'].includes(row.channel)));
+ await expect(call('/api/community/search?q=%20%20'),400);
  await expect(call('/api/community',{action:'post',board:'news',title:'错误标签',text:'新闻',original:true},writer.cookie),400);
  assert.deepEqual((await expect(call('/api/community/post?id='+original.id))).post.tags,['original']);
  assert.deepEqual((await expect(call('/api/community/post?id='+untagged.id))).post.tags,[]);
@@ -96,7 +99,8 @@ try{
  const carol=await register('carol@example.com');assert.equal((await expect(call('/api/inbox',undefined,carol.cookie))).messages.length,0);
  await expect(call('/api/community',{action:'post',board:'events',title:'fake',text:'fake'},alice.cookie),403);
  await expect(adminPost({entity:'content',action:'create-event',title:'演出',text:'内容',event:{when:'2026-12-12T20:00',venue:'黑石',lineup:'音乐人',ticket:'javascript:alert(1)'}},admin),400);
- await expect(adminPost({entity:'content',action:'create-event',title:'演出',text:'内容',event:{when:'2026-12-12T20:00',venue:'黑石',lineup:'音乐人',ticket:''}},admin),201);
+ const event=await expect(adminPost({entity:'content',action:'create-event',title:'演出',text:'内容',event:{when:'2026-12-12T20:00',venue:'黑石',lineup:'音乐人',ticket:''}},admin),201);
+ const eventSearch=await expect(call('/api/community/search?q='+encodeURIComponent('音乐人')));assert(eventSearch.posts.some(row=>row.id===event.id));
  await expect(call('/api/admin/community',{},admin,{Origin:'https://evil.example'}),403);
  await expect(call('/api/community',{action:'like',id:rock.id,liked:true},alice.cookie,{Origin:'https://evil.example'}),403);
  await expect(call('/api/inbox',undefined,alice.cookie,{'Sec-Fetch-Site':'cross-site'}),403);

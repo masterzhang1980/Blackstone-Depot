@@ -7,7 +7,7 @@
   roles.episode_manager='电台节目管理员';
   let session, data = {episodes:[],products:[],users:[],audit:[],revision:null}, view = 'overview', editing = null, busy = false;
   let uploads = {}, uploading = 0, search = '', communityAdmin;
-  const boards = {...names,collection:'唱片收藏与交流',news:'黑石新闻',originals:'原创发布',events:'演出信息'};
+  const boards = {...names,collection:'唱片收藏分享',news:'黑石新闻',originals:'原创发布',events:'演出信息',listening:'听歌交流'};
   const viewPermission = value => ({moderators:'users',reports:'community',moderation:'community'})[value] || value;
   const money = p => new Intl.NumberFormat('zh-CN',{style:'currency',currency:p.currency}).format(p.price/100);
   const date = v => new Date(v).toLocaleString('zh-CN',{hour12:false});

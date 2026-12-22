@@ -27,11 +27,11 @@ try{
  host=await register('host@example.invalid');
  const ordinary=await register('listener@example.invalid'),sameOwnerEmail=await register(owner);
  await check(call('/api/listener/publishing',undefined),401);
- await check(call('/api/listener/publishing',undefined,ordinary.cookie),403);
+ assert.deepEqual(await check(call('/api/listener/publishing',undefined,ordinary.cookie)),{canUpload:false,channels:[],applicationPending:false});
  await check(call('/api/admin/session',undefined,sameOwnerEmail.cookie),403);
  app.env.EPISODE_REVIEWER_LISTENER_ID=sameOwnerEmail.id;
  await grant();
- const permission=await check(call('/api/listener/publishing',undefined,host.cookie));assert.deepEqual(permission,{canUpload:true,channels:['jazz']});
+ const permission=await check(call('/api/listener/publishing',undefined,host.cookie));assert.deepEqual(permission,{canUpload:true,channels:['jazz'],applicationPending:false});
  const session=await check(call('/api/admin/session',undefined,host.cookie));assert.equal(session.memberSession,true);assert.equal(session.canPublishEpisodes,false);
  assert.deepEqual(session.channels,['jazz']);
  assert.equal((await app.handle(new Request(origin+'/admin/?new=episode&channel=jazz',{headers:{Cookie:host.cookie}}))).status,200);

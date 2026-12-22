@@ -5,7 +5,9 @@ import { normalizeAvatar } from './listener-avatar.mjs';
 import { assertAccountAllowed } from './community-schema.mjs';
 
 const scrypt = promisify(rawScrypt), digest = value => createHash('sha256').update(value).digest('hex');
-const cookieName = '__Host-blackstone-account', lifetime = 30 * 86400;
+const cookieName = '__Host-blackstone-account', lifetime = 365 * 86400;
+// Device sessions are explicitly revocable. Keep the same integer schema as web sessions.
+const deviceExpiry = 253402300799000;
 const mailCooldown = 60000, codeLifetime = 600000, maxCodeAttempts = 5;
 const fail = (code, status = 400) => { throw Object.assign(new Error(code), { status }); };
 const hash = (password, salt) => scrypt(password, salt, 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
@@ -82,7 +84,7 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
   }
   async function issue(row, native, status = 200) {
     await assertAccountAllowed(db, row.id);
-    const raw = randomBytes(32).toString('hex'), expiresAt = Date.now() + lifetime * 1000;
+    const raw = randomBytes(32).toString('hex'), expiresAt = native ? deviceExpiry : Date.now() + lifetime * 1000;
     await db.prepare('DELETE FROM listener_sessions WHERE expires<=?').run(Date.now());
     await db.prepare('DELETE FROM listener_sessions WHERE account_id=? AND token NOT IN (SELECT token FROM (SELECT token FROM listener_sessions WHERE account_id=? ORDER BY expires DESC LIMIT 9) AS retained)').run(row.id, row.id);
     await db.prepare('INSERT INTO listener_sessions VALUES (?,?,?)').run(digest(raw), row.id, expiresAt);
@@ -241,7 +243,16 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
       if (!native && (![null, 'same-origin'].includes(request.headers.get('Sec-Fetch-Site')) || request.headers.get('X-Blackstone-Listener') !== '1' || source !== origin && request.method !== 'GET')) fail('INVALID_ORIGIN', 403);
       limit(clients, ip || 'unknown', 100);
       if (route === '/api/listener/config' && request.method === 'GET') return json({ emailVerificationEnabled: false, emailPasswordResetEnabled: Boolean(listenerMailer.enabled), emailVerificationMethod: 'code', emailCodeLength: 6, emailCodeExpiresIn: 600 });
-      if (route === '/api/listener/session' && request.method === 'GET') return json({ user: publicUser(await account(request, native)) });
+      if (route === '/api/listener/session' && request.method === 'GET') {
+        const user = publicUser(await account(request, native));
+        const raw = rawToken(request, native), now = Date.now();
+        const until = native ? deviceExpiry : now + lifetime * 1000;
+        // Renew only a still-valid session. Never recreate a revoked row.
+        await db.prepare('UPDATE listener_sessions SET expires=? WHERE token=? AND expires>? AND expires<?').run(until, digest(raw), now, until);
+        const result = json({ user });
+        if (!native) result.headers.set('Set-Cookie', cookie(raw));
+        return result;
+      }
       if (request.method !== 'POST') fail('METHOD_NOT_ALLOWED', 405);
       if (route === '/api/listener/profile') await account(request, native);
       const input = await body(request, route === '/api/listener/profile' ? 1604096 : 4096);
