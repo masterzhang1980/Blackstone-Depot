@@ -952,7 +952,10 @@ button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-he
 @media(max-width:380px){.phone-preview:is([data-page=community],[data-page=store],[data-page=messages]) .community-bottom-nav{padding-left:7px;padding-right:7px}.phone-preview:is([data-page=community],[data-page=store],[data-page=messages]) .community-bottom-nav>a,.phone-preview:is([data-page=community],[data-page=store],[data-page=messages]) .community-bottom-nav>button{font-size:9px}.phone-preview .community-search-form{gap:5px}}
 
 .web-site.phone-preview:is([data-page=radio],[data-page=account]) .mini-bottom-nav{reading-flow:grid-rows}
-.web-site.phone-preview:is([data-page=radio],[data-page=account]) .mini-bottom-nav>.simple-mode-entry{order:-2}
+#blackstone-app .mini-bottom-nav>a.mobile-account-radio{display:none}
+.web-site.phone-preview[data-page=account] .mini-bottom-nav>.simple-mode-entry{display:none}
+#blackstone-app.web-site.phone-preview[data-page=account] .mini-bottom-nav>a.mobile-account-radio{display:flex;order:-2}
+.web-site.phone-preview[data-page=radio] .mini-bottom-nav>.simple-mode-entry{order:-2}
 .web-site.phone-preview:is([data-page=radio],[data-page=account]) .mini-bottom-nav>[data-bottom-page=store]{order:-1}
 
 /* Keep every phone bottom bar on the same icon-and-label rhythm. */
