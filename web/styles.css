@@ -809,6 +809,7 @@ html[lang=en] .station-key{letter-spacing:0}
 /* The footer actions stay together above the App navigation. */
 .site-footer>.footer-actions{align-items:center;flex-wrap:nowrap;gap:12px}
 .footer-support{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid #e78549;color:#ffac75;border-radius:5px;background:#ff6b1a08;font-size:13px;white-space:nowrap}
+.web-site[data-page=store] .footer-support{display:none}
 .footer-support svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
 .footer-support:hover,.footer-support:focus-visible{color:#191b1b;background:#ff833e;border-color:#ff833e}
 #support-dialog{width:min(452px,calc(100% - 28px));background:#202221;border:1px solid #454640;border-radius:18px;padding:clamp(20px,5vw,32px);overscroll-behavior:contain}
@@ -841,9 +842,9 @@ html[lang=en] .station-key{letter-spacing:0}
  .support-code{width:min(100%,52dvh,220px)}
 }
 
-#episode-note-form{display:flex;gap:12px;align-items:center;padding:18px 0}
-#episode-note-form textarea{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;background:#202322;color:var(--text);font:inherit;font-size:14px;line-height:1.65;padding:10px 14px;resize:vertical}
-#episode-note-form button,.note-login{font-size:13px;color:#ffad72;min-height:44px}
+#episode-note-form{padding:18px 0}
+#episode-note-form textarea{display:block;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:#202322;color:var(--text);font:inherit;font-size:14px;line-height:1.65;padding:10px 14px;resize:vertical}
+button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-height:44px}
 .note-login{display:inline-flex;align-items:center;margin-top:10px}
 .episode-comments article{border-bottom:1px solid var(--line);padding:16px 0}
 .episode-comments article div{display:flex;align-items:baseline;gap:16px}
@@ -884,7 +885,7 @@ html[lang=en] .station-key{letter-spacing:0}
 .phone-preview.is-simple .channel-episodes{display:none}
 @media(max-width:700px){.channel-episode-content{padding:12px 14px}.channel-episodes>summary{padding:12px 14px}.episode-list-item{grid-template-columns:auto minmax(0,1fr);gap:4px 12px}.episode-list-item em{grid-column:2}.episode-list{max-height:280px}}
 @media(prefers-reduced-motion:reduce){.episode-chevron{transition:none}}
-@media(max-width:440px){#episode-note-form{flex-direction:column;align-items:end;gap:8px}#episode-note-form textarea{width:100%;font-size:16px}}
+@media(max-width:440px){#episode-note-form textarea{font-size:16px}}
 .own-content-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .own-content-actions button{min-height:44px;min-width:52px}
 .content-edit-form{flex-basis:100%;width:100%;min-width:0;margin:12px 0}
@@ -926,9 +927,9 @@ html[lang=en] .station-key{letter-spacing:0}
  .community-heading .eyebrow{display:block;margin:4px 0 0;font-size:9px;line-height:1.4}
  .community-heading h1{font-size:21px;line-height:1.4}
  .community-layout{padding-bottom:12px}
- .community-page .board-nav{display:grid;grid-template-columns:repeat(3,max-content);gap:2px 8px;width:100%;margin:0 0 16px;padding:0;overflow:visible;scrollbar-width:none}
- .community-page .board-nav a,.community-page .board-nav a.events-board{display:flex;align-items:center;justify-content:flex-start;min-height:32px;margin:0;padding:5px 6px;border:0;border-bottom:2px solid transparent;white-space:nowrap}
- .community-page .board-nav a.selected{border:0;border-bottom:2px solid #f17b38;color:#ffad72}
+ .web-site .community-page .board-nav{display:grid;grid-template-columns:repeat(3,minmax(0,max-content));gap:2px 8px;width:100%;margin:0 0 16px;padding:0;overflow:visible;scrollbar-width:none}
+ .web-site .community-page .board-nav a,.web-site .community-page .board-nav a.events-board{display:flex;align-items:center;justify-content:flex-start;min-height:32px;margin:0;padding:5px 6px;border:0;border-bottom:2px solid transparent;white-space:normal;overflow-wrap:anywhere}
+ .web-site .community-page .board-nav a.selected{border:0;border-bottom:2px solid #f17b38;color:#ffad72}
  .community-bottom-nav{display:none}
 }
 .phone-preview:is([data-page=community],[data-page=store],[data-page=messages]) .mini-bottom-nav{display:none}

@@ -17,7 +17,7 @@
  }
  captureEmailLink();
  const catalog=window.BlackstoneCatalog;
- const episodeNotes=window.BlackstoneEpisodeNotes||{},miniPreview=new URLSearchParams(location.search).get('preview')==='mini'||!!window.BlackstoneNative||!!window.matchMedia?.('(max-width:700px), (max-width:1200px) and (pointer:coarse)').matches;
+ const episodeNotes=window.BlackstoneEpisodeNotes||{},appPreview=new URLSearchParams(location.search).get('preview')==='mini',miniPreview=appPreview||!!window.BlackstoneNative||!!window.matchMedia?.('(max-width:700px), (max-width:1200px) and (pointer:coarse)').matches;
  const availableChannels=catalog.channels;
  const stationShortName=c=>c.name.replace(/频道$/,'');
  const root=document.getElementById('blackstone-app'),main=document.getElementById('main');
@@ -720,18 +720,20 @@
  }
  function notebook(){
   const c=current(),key=noteKey(c);
-  const heading='<div class="forum-preview-heading"><h2 class="forum-signature">想说几句</h2></div>';
-  if(!canComment(c))return heading+'<p class="hint">节目发布后开放留言。</p>';
+  const open=canComment(c);
+  const submit=open&&state.user?.id?`<button type="submit" form="episode-note-form" class="line-button" ${communityWriting?'disabled':''}>发布留言</button>`:'';
+  const heading=`<div class="forum-preview-heading"><h2 class="forum-signature">想说几句</h2>${submit}</div>`;
+  if(!open)return heading+'<p class="hint">节目发布后开放留言。</p>';
   const list=posts.filter(p=>p.channel===c.id&&p.episode===c.currentEpisodeId).sort((a,b)=>b.createdAt-a.createdAt);
   const visible=state.notesExpanded?list:list.slice(0,3);
   const editor=state.user?.id?`<form id="episode-note-form" data-episode="${escape(c.currentEpisodeId)}" data-board="${escape(c.id)}">
-    <textarea name="text" aria-label="写留言" maxlength="500" required rows="2" placeholder="写下你的留言…">${escape(noteDrafts.get(key)||'')}</textarea>
-    <button type="submit" class="line-button" ${communityWriting?'disabled':''}>发布留言</button></form>`:
+    <textarea name="text" aria-label="写留言" maxlength="500" required rows="2" placeholder="写下你的留言…">${escape(noteDrafts.get(key)||'')}</textarea></form>`:
     `<a class="note-login" href="#account" data-return="radio?channel=${c.id}&episode=${c.currentEpisodeId}">注册 / 登录后留言</a>`;
-  return heading+editor+`<div class="episode-comments" id="episode-comments">${visible.map(p=>`<article data-post-id="${escape(p.id)}"><div><strong translate="no">${escape(authorName(p))}</strong><small translate="no">${escape(p.date)}</small></div><p translate="no">${escape(p.text)}</p>${ownContentActions(p)}</article>`).join('')}</div>
+  return `<div class="episode-comments" id="episode-comments">${visible.map(p=>`<article data-post-id="${escape(p.id)}"><div><strong translate="no">${escape(authorName(p))}</strong><small translate="no">${escape(p.date)}</small></div><p translate="no">${escape(p.text)}</p>${ownContentActions(p)}</article>`).join('')}</div>
    ${episodeNotesError?'<button class="quiet-button" data-action="retry-notes">留言加载失败，点击重试</button>':episodeNotesLoading?'<p class="hint" role="status">正在加载留言…</p>':!list.length?'<p class="hint">还没有留言，来写第一条吧。</p>':''}
    ${list.length>3?`<button class="quiet-button" data-action="toggle-notes" aria-controls="episode-comments" aria-expanded="${state.notesExpanded}">${state.notesExpanded?'收起留言 ↑':'展开其他留言 ↓'}</button>`:''}
-   ${state.notesExpanded&&episodeNotesMore&&!episodeNotesLoading&&!episodeNotesError?'<button class="quiet-button" data-action="more-notes">加载更多留言</button>':''}`;
+   ${state.notesExpanded&&episodeNotesMore&&!episodeNotesLoading&&!episodeNotesError?'<button class="quiet-button" data-action="more-notes">加载更多留言</button>':''}
+   ${heading}${editor}`;
  }
  function submitEpisodeNote(form){
   const c=current(),key=noteKey(c),board=c.id,episode=c.currentEpisodeId,text=form.elements.text.value.trim();
@@ -1173,6 +1175,7 @@
  }
  window.addEventListener('hashchange',route);
  window.addEventListener('pagehide',()=>{closeSeekControls();savePlayback();if(!native){playRequest++;audio.pause();}});
+ if(!native&&!appPreview)root.classList.add('web-site');
  if(miniPreview)root.classList.add('phone-preview');
  if(native)window.addEventListener('blackstone-art-ready',({detail})=>{
   const content=window.BlackstoneContent?.data;
