@@ -1,17 +1,17 @@
 {
-  "version": "v1.31",
+  "version": "v1.32",
   "announce": false,
   "publishedAt": "2026-12-22",
   "notes": {
     "zh": [
-      "社区版块排列更紧凑，个人中心底栏和播放器顺序一致。",
-      "先看听众留言，再在下方写下你的想法。",
-      "精简商店和站内信页面。"
+      "手机网页版各音乐频道和个人中心的底栏中，商店排在社区前面。",
+      "论坛五个版块在手机网页上排成一行，无需横向滑动。",
+      "手机网页版消息页移除「支持我们」按钮。"
     ],
     "en": [
-      "Compact community navigation and consistent tabs on the player and profile pages.",
-      "Read listener comments before adding your own below.",
-      "Simplified shop and inbox pages."
+      "On mobile web, Store now comes before Community on channel and profile pages.",
+      "All five forum sections fit in one row without sideways scrolling.",
+      "Removed the support button from the mobile web inbox."
     ]
   }
 }

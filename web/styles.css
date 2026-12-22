@@ -809,7 +809,8 @@ html[lang=en] .station-key{letter-spacing:0}
 /* The footer actions stay together above the App navigation. */
 .site-footer>.footer-actions{align-items:center;flex-wrap:nowrap;gap:12px}
 .footer-support{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid #e78549;color:#ffac75;border-radius:5px;background:#ff6b1a08;font-size:13px;white-space:nowrap}
-.web-site[data-page=store] .footer-support{display:none}
+.web-site[data-page=store] .footer-support,
+.web-site.phone-preview[data-page=messages] .footer-support{display:none}
 .footer-support svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
 .footer-support:hover,.footer-support:focus-visible{color:#191b1b;background:#ff833e;border-color:#ff833e}
 #support-dialog{width:min(452px,calc(100% - 28px));background:#202221;border:1px solid #454640;border-radius:18px;padding:clamp(20px,5vw,32px);overscroll-behavior:contain}
@@ -927,8 +928,8 @@ button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-he
  .community-heading .eyebrow{display:block;margin:4px 0 0;font-size:9px;line-height:1.4}
  .community-heading h1{font-size:21px;line-height:1.4}
  .community-layout{padding-bottom:12px}
- .web-site .community-page .board-nav{display:grid;grid-template-columns:repeat(3,minmax(0,max-content));gap:2px 8px;width:100%;margin:0 0 16px;padding:0;overflow:visible;scrollbar-width:none}
- .web-site .community-page .board-nav a,.web-site .community-page .board-nav a.events-board{display:flex;align-items:center;justify-content:flex-start;min-height:32px;margin:0;padding:5px 6px;border:0;border-bottom:2px solid transparent;white-space:normal;overflow-wrap:anywhere}
+ .web-site .community-page .board-nav{display:flex;flex-flow:row nowrap;gap:0;max-width:390px;margin:0 auto 10px;padding:0;overflow:visible}
+ .web-site .community-page .board-nav a,.web-site .community-page .board-nav a.events-board{flex:1 1 auto;min-width:0;justify-content:center;min-height:38px;margin:0;padding:5px 0;border:0;border-bottom:2px solid transparent;font-size:clamp(10px,3.35vw,13px);letter-spacing:0;text-align:center;white-space:normal;overflow-wrap:anywhere}
  .web-site .community-page .board-nav a.selected{border:0;border-bottom:2px solid #f17b38;color:#ffad72}
  .community-bottom-nav{display:none}
 }
@@ -949,6 +950,10 @@ button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-he
 .phone-preview:is([data-page=community],[data-page=store],[data-page=messages]) .community-bottom-nav [aria-current=page] img{filter:brightness(1.25)}
 .phone-preview:is([data-page=community],[data-page=store],[data-page=messages]) .community-bottom-nav :focus-visible{outline:2px solid #f0a16a;outline-offset:1px}
 @media(max-width:380px){.phone-preview:is([data-page=community],[data-page=store],[data-page=messages]) .community-bottom-nav{padding-left:7px;padding-right:7px}.phone-preview:is([data-page=community],[data-page=store],[data-page=messages]) .community-bottom-nav>a,.phone-preview:is([data-page=community],[data-page=store],[data-page=messages]) .community-bottom-nav>button{font-size:9px}.phone-preview .community-search-form{gap:5px}}
+
+.web-site.phone-preview:is([data-page=radio],[data-page=account]) .mini-bottom-nav{reading-flow:grid-rows}
+.web-site.phone-preview:is([data-page=radio],[data-page=account]) .mini-bottom-nav>.simple-mode-entry{order:-2}
+.web-site.phone-preview:is([data-page=radio],[data-page=account]) .mini-bottom-nav>[data-bottom-page=store]{order:-1}
 
 /* Keep every phone bottom bar on the same icon-and-label rhythm. */
 .phone-preview:not([data-page=home]) .mini-bottom-nav{align-items:end;padding:7px max(10px,var(--safe-area-inset-right,env(safe-area-inset-right,0px))) calc(7px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))) max(10px,var(--safe-area-inset-left,env(safe-area-inset-left,0px)));min-height:70px;box-sizing:border-box}
