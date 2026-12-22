@@ -64,6 +64,10 @@ for name, source in mobile_files.items():
 if mobile_dir:
     shutil.copyfile(mobile_dir / 'app-release.json', out / 'app-release.json')
 html = html.replace('<head>', '<head>\n  <meta name="blackstone-playback" content="protected">', 1)
+# A copied icon alone does not set the browser tab logo.
+icon = 'assets/blackstone-tab-v1.png'
+if not (out / icon).is_file() or not any(f'href="{icon}"' in tag for tag in re.findall(r'<link rel="icon"[^>]*>', html)):
+    raise SystemExit('Missing Blackstone tab icon or homepage icon link')
 (out / 'index.html').write_text(html)
 # An explicit 404 prevents Pages from falling back to the homepage for old audio URLs.
 (out / '404.html').write_text('''<!doctype html>
