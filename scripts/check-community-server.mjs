@@ -53,8 +53,14 @@ try{
  const original=await expect(call('/api/community',{action:'post',board:'originals',title:'原创作品',text:'本人作品',original:true},writer.cookie),201);
  const untagged=await expect(call('/api/community',{action:'post',board:'originals',title:'讨论',text:'没有勾选'},writer.cookie),201);
  await expect(call('/api/community',{action:'post',board:'news',title:'新闻',text:'新闻内容'},writer.cookie),201);
+ const aggregate=await expect(call('/api/community?board=all'));
+ assert(aggregate.posts.some(p=>p.id===original.id));
+ assert(aggregate.posts.every(p=>['collection','listening','originals','events'].includes(p.channel)&&!p.episode));
+ assert.deepEqual((await expect(call('/api/community/search?q='+encodeURIComponent('新闻内容')))).posts,[]);
+ await expect(call('/api/community?board=all&episode=001'),404);
+ await expect(call('/api/community',{action:'post',board:'all',title:'错投',text:'测试'},writer.cookie),403);
  const search=await expect(call('/api/community/search?q='+encodeURIComponent('原创作品')));
- assert(search.posts.some(row=>row.id===original.id));assert(search.posts.every(row=>['collection','news','originals','events','listening'].includes(row.channel)));
+ assert(search.posts.some(row=>row.id===original.id));assert(search.posts.every(row=>['collection','originals','events','listening'].includes(row.channel)));
  await expect(call('/api/community/search?q=%20%20'),400);
  await expect(call('/api/community',{action:'post',board:'news',title:'错误标签',text:'新闻',original:true},writer.cookie),400);
  assert.deepEqual((await expect(call('/api/community/post?id='+original.id))).post.tags,['original']);

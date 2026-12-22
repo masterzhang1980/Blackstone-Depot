@@ -20,6 +20,7 @@ const columnAuthors = {"collection":"黑胶管理员","news":"黑石快讯","ori
 const columnByline = id => typeof id === 'string' && id.startsWith('column:') && Object.hasOwn(columnAuthors,id.slice(7)) ? columnAuthors[id.slice(7)] : '';
 const maxApplicationAudio = 100 * 1024 * 1024;
 const maxApplicationBody = maxApplicationAudio + 1024 * 1024;
+const feedBoards = ['collection','listening','originals','events'];
 const maxImageBytes = 2 * 1024 * 1024;
 const maxEncodedImage = Math.ceil(maxImageBytes / 3) * 4 + 24;
 async function readBody(request) {
@@ -120,17 +121,19 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     }
     if (url.pathname === '/api/community/search') {
       const query=clean(url.searchParams.get('q')||'',100,true),page=pageOf(url);
-      const boards=BOARDS.filter(board=>!CHANNELS.includes(board));
+      const boards=feedBoards;
       const placeholders=boards.map(()=>'?').join(',');
       const rows=await db.prepare(selection+` WHERE c.kind='post' AND c.status='published' AND c.board IN (${placeholders}) AND (instr(lower(c.title),lower(?))>0 OR instr(lower(c.body),lower(?))>0 OR instr(lower(c.event_data),lower(?))>0) ORDER BY c.created_at DESC,c.id DESC LIMIT 21 OFFSET ${page*20}`).all(...boards,query,query,query);
       return json({posts:await Promise.all(rows.slice(0,20).map(row=>serializePost(row,account))),hasMore:rows.length>20,page});
     }
     const board = url.searchParams.get('board') || 'collection', mine = url.searchParams.get('mine') === '1', page = pageOf(url);
-    if (!BOARDS.includes(board)) fail('板块不存在。',404);
+    const aggregate = board === 'all' && !mine && !url.searchParams.has('episode');
+    if (!aggregate && !BOARDS.includes(board)) fail('板块不存在。',404);
     if (mine && !account) fail('请先登录。',401);
     const sort = url.searchParams.get('sort') || 'latest'; if (!['hot','featured','latest','past','upcoming'].includes(sort)) fail('排序无效。');
     let where = mine ? "c.author_id=? AND c.status<>'deleted'" : "c.kind='post' AND c.status='published' AND c.board=?";
-    const params=[mine?account.id:board];
+    const params=aggregate ? [...feedBoards] : [mine?account.id:board];
+    if (aggregate) where = "c.kind='post' AND c.status='published' AND c.board IN (" + feedBoards.map(()=>'?').join(',') + ')';
     const scoped = !mine && url.searchParams.has('episode');
     if (!mine && (scoped || CHANNELS.includes(board))) {
       where+=' AND c.parent_id=?';

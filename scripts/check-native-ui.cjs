@@ -331,6 +331,8 @@ async function session(runtime, options = {}) {
     assert.doesNotMatch(app.html(), /class="board-heading"|＋ 发帖/);
     const boardNav=app.html().match(/<nav class="board-nav"[\s\S]*?<\/nav>/)?.[0]||'';
     assert.equal((boardNav.match(/<a /g)||[]).length,5);
+    assert.match(boardNav,/channel=all" aria-current="page"><span>全部/);
+    assert.doesNotMatch(boardNav,/channel=news|黑石新闻/);
     assert.match(app.html(),/aria-label="站内搜索"/);
   });
   await check('cold startup adopts a playing older episode without native writes or browser checkpoints', async () => {

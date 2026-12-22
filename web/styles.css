@@ -906,8 +906,7 @@ button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-he
 .community-page .topic-main>small>span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .community-page .topic-main>small>span:only-child{flex-shrink:1}
 .community-page .text-only .topic-main>p{-webkit-line-clamp:3}
-.community-page .text-only .topic-main{min-height:178px;padding:14px 12px 11px;background:linear-gradient(145deg,#30332e 0%,#242622 58%,#35271f 100%)}
-.community-page .text-only .topic-main:before{content:'黑石音乐社区 · 听歌手记';display:block;margin-bottom:13px;color:#d69a70;font-size:9px;letter-spacing:1px}
+
 .community-page .text-only .topic-main h3{font-family:Georgia,'Songti SC',serif;font-size:17px;line-height:1.55;font-weight:500;text-wrap:balance}
 .community-page .topic-labels{min-height:0;flex-wrap:wrap;gap:5px}
 .community-heading{align-items:center;margin-bottom:18px}
@@ -991,12 +990,8 @@ button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-he
  .web-site .community-page .topic-main h3{font-weight:550;font-size:var(--feed-title,17px);line-height:1.48;color:#f3f0e9;margin:0}
  .web-site .community-page .topic-main>p{margin:0;-webkit-line-clamp:2;font-size:13px;color:#b7b8b2}
  .web-site .community-page .topic-main>small{flex-direction:row;gap:4px;font-size:11px;margin-top:auto;padding-top:8px;color:#989e99}
- .web-site .community-page .text-only .topic-main{padding:var(--note-padding,24px 22px 17px);gap:13px}
- .web-site .community-page .text-only .topic-main:before{letter-spacing:1.4px;font-size:11px;margin-bottom:6px}
  .web-site .community-page .text-only .topic-main h3{font-size:var(--note-title,23px);font-weight:600;line-height:1.5}
  .web-site .community-page .text-only .topic-main>p{font-size:var(--note-body,14px);line-height:1.85;-webkit-line-clamp:3;color:#c2c1b9}
- .web-site .community-page .text-only:nth-child(3n+1) .topic-main{background:linear-gradient(145deg,#383029,#282421 70%,#232623)}
- .web-site .community-page .text-only:nth-child(3n+2) .topic-main{background:linear-gradient(145deg,#2a3335,#202525 85%)}
 }
 @media (min-width:1200px){.web-site .community-page{--feed-columns:4}}
 @media (min-width:1200px), (min-width:761px) and (max-width:1050px){
@@ -1036,3 +1031,20 @@ button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-he
 .post-share-tools .quiet-button{min-height:44px;font-size:13px}
 .post-share-tools [data-post-share="system"]{color:var(--accent)}
 .post-share-tools input{width:100%;min-width:0;padding:10px;background:var(--face);color:var(--text);border:1px solid var(--line);border-radius:6px;font-size:16px}
+
+/* Text posts are typeset directly from the post, including in search results. */
+.community-page .topic-source{font-size:11px;line-height:1.55;letter-spacing:.04em;color:#e7ac7c}
+.community-page .post-destination{padding:16px 0 20px}
+.community-page .post-destination .button-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.community-page .topic-main :is(h3,p){overflow-wrap:anywhere}
+.community-page .topic-row.text-only{--ink:#f1b27f;--paper:#382923;background:var(--paper)}
+.community-page .topic-row.text-only:has(.topic-main[href*="channel=listening"]){--ink:#bbd4b8;--paper:#25332f}
+.community-page .topic-row.text-only:has(.topic-main[href*="channel=originals"]){--ink:#d7c4e9;--paper:#322b3c}
+.community-page .topic-row.text-only:has(.topic-main[href*="channel=events"]){--ink:#e8cb8f;--paper:#363022}
+.community-page .topic-row.text-only .topic-main{position:relative;display:flex;flex:1;flex-direction:column;justify-content:flex-start;gap:10px;min-height:210px;padding:16px 14px;isolation:isolate;background:linear-gradient(145deg,var(--paper),#1c1e1c);overflow:hidden}
+.community-page .topic-row.text-only .topic-main::before{content:'';position:absolute;z-index:-1;right:-46px;bottom:-57px;width:143px;height:143px;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 4px,currentColor 4px 5px);opacity:.075;pointer-events:none}
+.community-page .topic-row.text-only .topic-source{color:var(--ink)}
+.community-page .topic-row.text-only .topic-main h3{margin:0;color:#fff6e7;font-size:clamp(17px,4.6vw,23px);line-height:1.45;-webkit-line-clamp:2}
+.community-page .topic-row.text-only .topic-main>p{margin:0;color:#d4d2ca;font-size:13px;line-height:1.65;-webkit-line-clamp:3}
+.community-page .topic-row.text-only .topic-main>small{margin-top:auto;padding-top:5px;color:#bfbcb4}
+@media(min-width:760px){.web-site .community-page .topic-row.text-only .topic-main{padding:22px;min-height:248px;gap:14px}}
