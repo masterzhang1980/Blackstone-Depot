@@ -1,13 +1,13 @@
 {
-  "version": "v1.42",
+  "version": "v1.43",
   "columnPublisher": "desktop-admin-confirmed-named-byline",
   "status": "development",
   "privacyPolicyVersion": "2026-12-18",
   "listenerDeletion": "settings-and-web-password-confirmation",
-  "productionRelease": "v1.41-byline-20261224-1798120326337098176",
-  "baselineVerifiedOn": "2026-12-23",
-  "productionBaseline": "v1.41-byline-20261224-1798120326337098176",
-  "targetRelease": "v1.42-forum-film-20261224",
+  "productionRelease": "v1.42-forum-film-20261224-1798121745063274419",
+  "baselineVerifiedOn": "2026-12-24",
+  "productionBaseline": "v1.42-forum-film-20261224-1798121745063274419",
+  "targetRelease": "v1.43-forum-refresh-20261224",
   "nativeAccountNavigation": [
     "home",
     "store",

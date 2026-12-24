@@ -1063,3 +1063,7 @@ button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-he
 .film-screen svg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 6px #0006)}
 .film-screen span{position:absolute;bottom:10px;right:10px;font:500 12px/1.5 system-ui;font-variant-numeric:tabular-nums;padding:1px 6px;background:#000b;border-radius:4px}
 .forum-film figcaption a{display:flex;align-items:center;justify-content:flex-end;padding:0 13px;min-height:44px;color:#efbc92;font-size:13px;text-decoration:none}
+
+/* Limit native browser refresh suppression to the forum feed. */
+html.forum-pull-enabled,html.forum-pull-enabled body{overscroll-behavior-y:contain}
+.forum-refresh-status{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translateX(-50%);z-index:1000;pointer-events:none;white-space:nowrap;padding:9px 17px;border:1px solid #ffffff24;border-radius:22px;color:#f0dfc9;background:#262927;box-shadow:0 4px 15px #0004;font:13px/1.5 system-ui,sans-serif}
