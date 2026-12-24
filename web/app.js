@@ -133,6 +133,7 @@
  }
  let communityLoading=false,communityError='',communityPage=0,communityMore=false,communitySequence=0,communitySearchSequence=0,communityWriting=false;
  let boardModerators={},minePosts=[],mineLoading=false,mineError='',minePage=0,mineMore=false;
+ let inboxQuery=null; // null closes search; an empty string shows every loaded message.
  let inboxLoading=false,inboxError='',inboxPage=0,inboxMore=false,inboxUnread=0,inboxSequence=0,lastInboxCheck=0;
  let episodeConfirmationBusy=false;
  const socialError=error=>({LOGIN_REQUIRED:'请先登录。',ACCOUNT_BANNED:'账号已被封禁，请联系管理员。',ACCOUNT_MUTED:'账号目前被禁言，暂时不能发布或互动。'})[error.message]||error.message;
@@ -279,7 +280,7 @@
   }catch(error){if(key===inboxSequence)inboxError=socialError(error);}
   finally{inboxLoading=false;if(key===inboxSequence){if(state.page==='messages')render();else header();}}
  }
- function clearSocialAccount(){state.topicDrafts={};invalidateForum();if(serverCommunity){posts=[];communityMore=false;resetCommunitySearch();}contentEdit=null;noteDrafts.clear();inboxSequence++;notices=[];inboxUnread=0;inboxError='';minePosts=[];mineError='';minePage=0;mineMore=false;}
+ function clearSocialAccount(){inboxQuery=null;state.topicDrafts={};invalidateForum();if(serverCommunity){posts=[];communityMore=false;resetCommunitySearch();}contentEdit=null;noteDrafts.clear();inboxSequence++;notices=[];inboxUnread=0;inboxError='';minePosts=[];mineError='';minePage=0;mineMore=false;}
  async function writeCommunity(input,onSuccess){
   if(communityWriting)return;if(!state.user){authRequired(location.hash.slice(1));return;}
   communityWriting=true;render();
@@ -502,13 +503,46 @@
   const official=item.senderProfile?.id==='station:blackstone';
   return escape([official?(english()?'Blackstone Radio · Official':'黑石电台 · 官方'):'',item.date].filter(Boolean).join(' · '));
  }
+ function inboxActions(){
+  return `<div class="inbox-actions">
+   <button type="button" data-action="inbox-search" aria-label="搜索消息" aria-expanded="${inboxQuery!==null}" aria-controls="inbox-search-panel">${accountIcon('magnifying-glass')}</button>
+   <details class="inbox-add"><summary aria-label="添加消息"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg></summary><span>暂未开放</span></details>
+  </div>`;
+ }
+ function inboxSearch(){
+  return `<div id="inbox-search-panel" ${inboxQuery===null?'hidden':''}>
+   <div class="inbox-search-field"><input id="inbox-query" type="search" aria-label="搜索消息" placeholder="搜索标题或正文" value="${escape(inboxQuery??'')}" maxlength="100" autocomplete="off"><button type="button" class="quiet-button" data-action="inbox-search">取消</button></div>
+   ${inboxMore?'<p class="hint">仅搜索已加载的消息，可在下方加载更多。</p>':''}
+   <p class="hint" id="inbox-no-match" role="status" hidden>没有匹配的消息</p>
+  </div>`;
+ }
+ function filterInbox(){
+  const empty=$('#inbox-no-match');if(!empty)return;
+  const query=(inboxQuery||'').trim().toLowerCase();let matched=false;
+  main.querySelectorAll('.message-row').forEach((row,index)=>{
+   const item=notices[index];
+   row.hidden=!!query&&![item.title,item.body].some(text=>String(text??'').toLowerCase().includes(query));
+   if(!row.hidden)matched=true;
+  });
+  empty.hidden=!query||matched||inboxLoading||!!inboxError;
+  const placeholder=$('.messages-empty');if(placeholder)placeholder.hidden=!!query;
+ }
+ function toggleInboxSearch(){
+  const opening=inboxQuery===null;
+  inboxQuery=opening?'':null;
+  const toggle=$('.inbox-actions button');toggle.setAttribute('aria-expanded',String(opening));
+  $('#inbox-search-panel').hidden=!opening;
+  const field=$('#inbox-query');field.value='';filterInbox();
+  (opening?field:toggle).focus();
+ }
  function messages(){
   if(serverCommunity&&!state.user)return pageShell('BLACKSTONE / 消息',miniPreview?'消息':'站内信','', '<p class="hint">登录后查看管理员来信。</p><a class="line-button" href="#account">登录 / 注册</a>');
   const selected=notices.find(item=>item.id===state.selectedMessage);let content;
   if(selected)content=(miniPreview?'':'<button type="button" class="quiet-button" data-action="message-back">← 全部消息</button>')+'<article class="message-detail"><h2>'+escape(selected.title)+'</h2><small>'+messageMeta(selected)+'</small><p>'+escape(selected.body)+'</p>'+(selected.hostApplicationAudio?'<audio class="host-application-audio" controls preload="none" src="'+escape(selected.hostApplicationAudio)+'">此浏览器无法播放 MP3 音频。</audio>':'')+(selected.episodeReview?.status==='pending'?'<button type="button" class="primary-button" data-action="episode-confirm" data-id="'+escape(selected.id)+'" '+(episodeConfirmationBusy?'disabled':'')+'>'+(episodeConfirmationBusy?'正在确认…':'确认发布')+'</button>':selected.episodeReview?.status==='confirmed'?'<p class="notice">已确认，节目已发布。</p>':'')+'</article>';
   else if(notices.length)content='<div class="message-list">'+notices.map(item=>'<button type="button" class="message-row" data-action="message-open" data-id="'+escape(item.id)+'"><span><strong>'+escape(item.title)+'</strong><small>'+messageMeta(item)+'</small></span>'+(readMessages().includes(item.id)?'':'<i aria-label="未读"></i>')+'</button>').join('')+'</div>';
   else content='<div class="messages-empty">'+accountIcon('chat-circle-dots')+'<h2>暂时没有新消息</h2><p>节目更新、黑石的来信，会出现在这里。</p></div>';
-  return pageShell('BLACKSTONE / 消息','消息','',content+(serverCommunity?`${inboxLoading?'<p class="hint">正在读取消息…</p>':''}${inboxError?`<p class="notice">${escape(inboxError)}</p>`:''}<button type="button" class="quiet-button" data-action="inbox-refresh">刷新消息</button>${inboxMore?'<button type="button" class="line-button" data-action="inbox-more">更多消息</button>':''}`:(!messageFeed.connected?'<p class="hint message-service-note">站内消息后台待接入。</p>':'')),selected?{action:'message-back',label:'全部消息'}:undefined);
+  if(miniPreview&&!selected)content=inboxSearch()+content;
+  return pageShell('BLACKSTONE / 消息','消息','',content+(serverCommunity?`${inboxLoading?'<p class="hint">正在读取消息…</p>':''}${inboxError?`<p class="notice">${escape(inboxError)}</p>`:''}<button type="button" class="quiet-button" data-action="inbox-refresh">刷新消息</button>${inboxMore?'<button type="button" class="line-button" data-action="inbox-more">更多消息</button>':''}`:(!messageFeed.connected?'<p class="hint message-service-note">站内消息后台待接入。</p>':'')),selected?{action:'message-back',label:'全部消息'}:miniPreview?{right:inboxActions()}:undefined);
  }
  async function confirmEpisode(id){
   if(episodeConfirmationBusy||!state.user)return;
@@ -1093,6 +1127,7 @@
  function stats(){return pageShell('LOCAL SESSION / 运营体验','听见大家的选择。','以下只记录此页面本次体验的数据，不是线上用户统计，也不推算真实人数。',`<table class="stats-table"><caption>主动切换${metrics.switches}次；播放时长仅统计本机音频实际播放的时间。</caption><thead><tr><th>频道</th><th>进入次数</th><th>实际试听</th></tr></thead><tbody>${catalog.channels.map((c,i)=>`<tr><td>${escape(c.name)}</td><td>${metrics.views[i]}</td><td>${formatTime(metrics.seconds[i])}</td></tr>`).join('')}</tbody></table><p class="hint" style="margin-top:22px">正式后台待接入：默认进入与主动选台、独立听众、实际播放时长及统计周期；届时按真实事件与隐私规则统计。</p>`);}
  function about(){return pageShell('BLACKSTONE / 一个开始','至少还有音乐。','黑石不只是电台。这里，是黑石的第一间音乐空间。',`<p class="intro">全天开放，随时点播。<br>为夜里还醒着的人，精选音乐。</p><div class="legal-links"><a href="#store">黑石商店 ↗</a><a href="#legal">法律与隐私</a></div><p class="hint" style="margin-top:35px">V2.0 · 2026.11.10</p>`);}
  function render(){
+  const restoreInboxFocus=state.page==='messages'&&document.activeElement?.id==='inbox-query';
   const navOffset=$('#mobile-channel-scroll')?.scrollLeft||0;
   document.documentElement.classList.toggle('forum-pull-enabled',canPullForum());
   root.dataset.page=state.page;root.dataset.channel=state.page==='home'?'blackstone':current().id;
@@ -1102,6 +1137,7 @@
   if(state.user&&publisherAccount===state.user.id&&publisherAccess?.canUpload)main.querySelectorAll('.account-hub a[data-action="publish-entry"]').forEach(link=>{const label=link.querySelector('span');if(label)label.textContent='发布电台';else link.textContent='发布电台';});
   header();updateDock();
   syncLanguage();restoreEmailDraft();appUpdates?.render();
+  if(state.page==='messages'&&inboxQuery!==null){filterInbox();if(restoreInboxFocus)$('#inbox-query')?.focus({preventScroll:true});}
   if(native?.interfaceReady&&!interfaceConfirmed&&state.page!=='home'&&main.firstElementChild){
    interfaceConfirmed=true;
    setTimeout(()=>native.interfaceReady().catch(()=>{}),2000);
@@ -1217,7 +1253,7 @@
    if(loadedProgramKey&&!audio.paused&&!audio.ended)resumeAfterNavigation=true;
    savePlayback();playRequest++;audio.pause();
   }
-  closeSeekControls();clearTimeout(splashTimer);state.mobileArchive=null;state.accountMenu=false;if(next!=='radio'||channelLocked())state.simpleMode=false;if(next==='messages')state.selectedMessage=null;state.page=next;render();if(serverCommunity){if(next==='radio')loadEpisodeNotes();if(['community','book'].includes(next)&&!warmEntry&&!(miniPreview&&state.forumComposer))loadCommunity();if(['home','radio'].includes(next)&&nativeListenerReady&&nativeContentReady)warmForum();if(next==='messages')loadInbox();if(next==='account'&&['notes','publications'].includes(state.accountPanel))loadMine();}
+  closeSeekControls();clearTimeout(splashTimer);state.mobileArchive=null;state.accountMenu=false;if(next!=='radio'||channelLocked())state.simpleMode=false;if(next==='messages')state.selectedMessage=null;else inboxQuery=null;state.page=next;render();if(serverCommunity){if(next==='radio')loadEpisodeNotes();if(['community','book'].includes(next)&&!warmEntry&&!(miniPreview&&state.forumComposer))loadCommunity();if(['home','radio'].includes(next)&&nativeListenerReady&&nativeContentReady)warmForum();if(next==='messages')loadInbox();if(next==='account'&&['notes','publications'].includes(state.accountPanel))loadMine();}
   if(next==='radio'&&nativeContentReady){
    // A restored paid channel must not be detached while its saved listener
    // session is still being read from secure storage.
@@ -1345,6 +1381,7 @@
    case 'community-more':if(!communityLoading)loadCommunity(true);break;
    case 'community-search-more':searchCommunity(state.communitySearchTerm,true);break;
    case 'episode-confirm':confirmEpisode(target.dataset.id);break;
+   case 'inbox-search':toggleInboxSearch();break;
    case 'inbox-refresh':loadInbox();break;
    case 'inbox-more':loadInbox(true);break;
    case 'mine-more':loadMine(true);break;
@@ -1487,9 +1524,19 @@
   }
  });
  root.addEventListener('input',event=>{
+  if(event.target.id==='inbox-query'){inboxQuery=event.target.value;filterInbox();return;}
   if(event.target.form?.id==='episode-note-form')noteDrafts.set(noteKey(current()),event.target.value);
  });
  root.addEventListener('input',event=>{if(['listener-auth-form','listener-email-form','listener-code-form'].includes(event.target.form?.id)&&!state.authBusy){const field=event.target.name;if(field==='email')changeAuthEmail(event.target.value);if(event.target.form.id==='listener-code-form'&&['code','password','confirmPassword'].includes(field))emailDraft[field]=event.target.value;if(field==='displayName')state.authDisplayName=event.target.value;if(field==='consent')state.authConsent=event.target.checked;}const t=event.target;if(t.matches?.('#community-search-input'))state.communityQuery=t.value;if(t.form?.classList.contains('content-edit-form')&&contentEdit&&['title','text'].includes(t.name))contentEdit[t.name]=t.value;if(t.name==='original'&&t.closest('#topic-form'))forumDraft().original=t.checked;if(t.closest('#topic-form')&&['title','text','when','venue','lineup','ticket'].includes(t.name))forumDraft()[t.name]=t.value;const reply=t.closest('.reply-form');if(reply)state.replyDrafts[reply.dataset.post]=t.value;});
+ document.addEventListener('click',event=>{
+  const add=$('.inbox-add[open]');if(add&&!add.contains(event.target))add.open=false;
+ });
+ root.addEventListener('keydown',event=>{
+  if(state.page!=='messages'||event.key!=='Escape')return;
+  const add=$('.inbox-add[open]');
+  if(add){add.open=false;add.querySelector('summary').focus();}
+  else if(inboxQuery!==null&&$('#inbox-query')){event.preventDefault();toggleInboxSearch();}
+ });
  document.addEventListener('click',event=>{if(!event.target.closest('.episode-menu'))root.querySelectorAll('.episode-menu').forEach(d=>d.open=false);});
  root.addEventListener('keydown',event=>{if(event.target.matches?.('[data-action=publication-kind]')&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();state.publicationKind=event.key==='Home'?'text':event.key==='End'?'radio':state.publicationKind==='text'?'radio':'text';state.editingProgram=null;render();$('#publication-'+state.publicationKind)?.focus();}});
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&state.simpleMode){toggleSimpleMode();return;}if(event.key==='Escape'&&state.accountMenu){state.accountMenu=false;render();return;}if(event.key==='Escape')root.querySelectorAll('.episode-menu').forEach(d=>{if(d.open){d.open=false;d.querySelector('summary').focus();}});});
