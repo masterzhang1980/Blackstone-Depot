@@ -12,7 +12,12 @@ export const ROLE_PERMISSIONS = {
   listener: [], creator: [], moderator: ['community'],
   channel_host: ['episodes', 'community'],
 };
-export const permissionsFor = actor => (ROLE_PERMISSIONS[actor.role] || []).filter(permission => permission !== 'community' || actor.role !== 'channel_host' || moderatorBoards(actor).length);
+export function permissionsFor(actor) {
+  const permissions = (ROLE_PERMISSIONS[actor.role] || []).filter(permission => permission !== 'community' || actor.role !== 'channel_host' || moderatorBoards(actor).length);
+  // Only the member session bound to the private reviewer ID can carry this grant.
+  if (actor.role === 'episode_manager' && actor.memberSession && actor.stationBroadcaster) permissions.push('station_broadcast');
+  return permissions;
+}
 export const canDeleteEpisodes = actor => ['administrator', 'episode_manager'].includes(actor?.role);
 export async function assertLinkedListener(env, user) {
   if (!user.listenerId) return;

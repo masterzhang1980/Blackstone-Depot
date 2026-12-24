@@ -43,7 +43,7 @@ try {
  await check(call('/api/admin/content',{kind:'episodes',action:'publish',id:episode,revision:state.revision},admin),409);
  await check(call('/api/admin/content',{kind:'episodes',action:'approve',id:episode,revision:state.revision,submissionId:message},admin),403);
  const reviewerSession=await check(call('/api/admin/session',undefined,reviewer.cookie));
- assert.equal(reviewerSession.role,'episode_manager');assert.deepEqual(reviewerSession.permissions,['episodes']);
+ assert.equal(reviewerSession.role,'episode_manager');assert.deepEqual(reviewerSession.permissions,['episodes','station_broadcast']);
  // Editing invalidates the old request; its confirm button must disappear.
  await write('save',episode,host.cookie,{...draft,title:'Revised title'});
  assert(!((await inbox(reviewer)).messages.find(m=>m.id===message).episodeReview));

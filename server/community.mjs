@@ -75,6 +75,12 @@ function eventOf(value, board) {
   return { when, venue, lineup, ticket };
 }
 
+const stationSender = 'station:blackstone';
+const stationProfile = Object.freeze({id: stationSender, name: '黑石电台'});
+function stationIdentity(row) {
+  return row.sender === stationSender && row.recipient === 'all' ? {senderProfile: stationProfile} : {};
+}
+
 export function createCommunity({db, env, origin, auth, listeners}) {
   const limits = new Map();
   function rate(key) {
@@ -238,10 +244,10 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     if (request.method !== 'GET') fail('请求方法无效。',405);
     const page = pageOf(url), id = url.searchParams.get('id');
     const unread = await db.prepare('SELECT COUNT(*) AS n FROM message_receipts WHERE account_id=? AND read_at=0').get(user.id);
-    const rows = await db.prepare('SELECT m.id,m.title,m.body,m.created_at,r.read_at FROM station_messages m JOIN message_receipts r ON r.message_id=m.id WHERE r.account_id=?'+(id?' AND m.id=?':'')+` ORDER BY m.created_at DESC,m.id DESC LIMIT 31 OFFSET ${id?0:page*30}`).all(user.id,...(id?[id]:[]));
+    const rows = await db.prepare('SELECT m.id,m.sender,m.recipient,m.title,m.body,m.created_at,r.read_at FROM station_messages m JOIN message_receipts r ON r.message_id=m.id WHERE r.account_id=?'+(id?' AND m.id=?':'')+` ORDER BY m.created_at DESC,m.id DESC LIMIT 31 OFFSET ${id?0:page*30}`).all(user.id,...(id?[id]:[]));
     if (id && !rows.length) fail('消息不存在。',404);
     const reviews = await inboxReviewActions(env, user.id);
-    return json({messages:rows.slice(0,30).map(r=>({id:r.id,title:r.title,body:r.body,createdAt:Number(r.created_at),read:!!r.read_at,...(reviews.has(r.id)?{episodeReview:reviews.get(r.id)}:{}),...(user.id===env.EPISODE_REVIEWER_LISTENER_ID&&r.title.startsWith('主持人申请｜')?{hostApplicationAudio:applicationAudioUrl(r.id)}:{})})),unreadCount:Number(unread.n),hasMore:rows.length>30,page});
+    return json({messages:rows.slice(0,30).map(r=>({id:r.id,...stationIdentity(r),title:r.title,body:r.body,createdAt:Number(r.created_at),read:!!r.read_at,...(reviews.has(r.id)?{episodeReview:reviews.get(r.id)}:{}),...(user.id===env.EPISODE_REVIEWER_LISTENER_ID&&r.title.startsWith('主持人申请｜')?{hostApplicationAudio:applicationAudioUrl(r.id)}:{})})),unreadCount:Number(unread.n),hasMore:rows.length>30,page});
   }
   function applicationAudioUrl(id){
     const expires=Date.now()+15*60*1000,reviewer=env.EPISODE_REVIEWER_LISTENER_ID;
@@ -316,6 +322,17 @@ export function createCommunity({db, env, origin, auth, listeners}) {
       else sql=`SELECT * FROM moderation_audit WHERE board IN (${marks})${actor.role==='administrator'?" OR board=''":''} ORDER BY at DESC,id DESC LIMIT 31 OFFSET ${offset}`;
       const rows = await db.prepare(sql).all(...params);return json({items:rows.slice(0,30),hasMore:rows.length>30,page});
     }
+    if (entity === 'messages') {
+      const limited = actor.role !== 'administrator';
+      if (limited && !permissionsFor(actor).includes('station_broadcast')) fail('没有群发权限。',403);
+      const filter = limited ? " WHERE sender=? AND recipient='all'" : '';
+      const rows = await db.prepare('SELECT id,sender,recipient,title,body,created_at,recipient_count FROM station_messages'+filter+' ORDER BY created_at DESC,id DESC LIMIT 31 OFFSET '+offset).all(...(limited ? [stationSender] : []));
+      const items = rows.slice(0,30).map(row => {
+        const {sender, ...message} = row;
+        return {...message, ...stationIdentity(row)};
+      });
+      return json({items,hasMore:rows.length>30,page});
+    }
     adminOnly(actor);
     if (entity === 'listeners') {
       const rows = await db.prepare('SELECT a.id,a.email,a.display_name,a.bio,a.created_at,e.verified_at,r.banned_until,r.muted_until,r.reason,r.revision FROM listener_accounts a LEFT JOIN listener_email_status e ON e.account_id=a.id LEFT JOIN listener_restrictions r ON r.account_id=a.id WHERE a.email LIKE ? OR a.display_name LIKE ? ORDER BY a.created_at DESC,a.id DESC LIMIT 31 OFFSET '+offset).all('%'+query+'%','%'+query+'%');
@@ -324,7 +341,7 @@ export function createCommunity({db, env, origin, auth, listeners}) {
       return json({items:rows.slice(0,30).map(r=>{const staff=(data.users||[]).find(user=>user.email===r.email);return {...r,revision:Number(r.revision||0),accessOwner:(env.ADMIN_EMAILS||'').split(',').some(email=>email.trim().toLowerCase()===r.email),access:staff?{id:staff.id,email:staff.email,role:staff.role,status:staff.status,displayName:staff.displayName,boards:moderatorBoards(staff),channels:staff.channels||[],listenerId:staff.listenerId,notes:staff.notes}:null};}),accessRevision:etag,total:Number(total.n),hasMore:rows.length>30,page});
     }
     if (entity === 'words') return json({items:await db.prepare('SELECT * FROM community_words ORDER BY term ASC LIMIT 1000').all(),hasMore:false,page:0});
-    if (entity === 'messages') { const rows=await db.prepare('SELECT id,sender,recipient,title,body,created_at,recipient_count FROM station_messages ORDER BY created_at DESC,id DESC LIMIT 31 OFFSET '+offset).all(); return json({items:rows.slice(0,30),hasMore:rows.length>30,page}); }
+
     fail('管理项目不存在。',404);
   }
   async function adminWrite(actor,input) {
@@ -396,7 +413,9 @@ export function createCommunity({db, env, origin, auth, listeners}) {
       const row=await db.prepare('SELECT r.*,c.board FROM community_reports r JOIN community_content c ON c.id=r.content_id WHERE r.id=?').get(input.id);if(!row)fail('举报不存在。',404);inScope(actor,row.board);
       if(action!=='resolve')fail('操作无效。');await db.prepare("UPDATE community_reports SET status='resolved' WHERE id=?").run(row.id);await audit(actor,'resolve-report',row.id,row.board);return json({ok:true});
     }
-    adminOnly(actor);
+    if (entity === 'messages' && permissionsFor(actor).includes('station_broadcast')) {
+      if (input.recipient !== 'all') fail('此账号仅可向全部已注册听众发送官方站内信。',403);
+    } else adminOnly(actor);
     if (entity==='listeners') {
       const user=await db.prepare('SELECT id,email,avatar FROM listener_accounts WHERE id=?').get(input.id);if(!user)fail('用户不存在。',404);
       if (action === 'delete-account') {
@@ -441,15 +460,17 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     if(entity==='messages') {
       if(!uuid(input.id))fail('消息请求编号无效。');
       const title=clean(input.title,120,true),body=clean(input.text,5000,true),recipient=input.recipient==='all'?'all':clean(input.recipient,36,true);
+      if (input.sender !== undefined || input.senderProfile !== undefined) fail('发信身份由系统指定。');
+      const sender = recipient === 'all' ? stationSender : actor.email;
       const hash=createHash('sha256').update(JSON.stringify([actor.email,recipient,title,body])).digest('hex');
       const old=await db.prepare('SELECT * FROM station_messages WHERE id=?').get(input.id);if(old){if(old.request_hash!==hash)fail('请求编号已用于另一条消息。',409);return json({ok:true,id:old.id,recipientCount:Number(old.recipient_count),duplicate:true});}
       if(recipient!=='all'&&!await db.prepare('SELECT id FROM listener_accounts WHERE id=?').get(recipient))fail('收件人不存在。',404);
-      const n=await db.prepare('SELECT COUNT(*) AS n FROM station_messages WHERE sender=? AND created_at>?').get(actor.email,now-3600000);if(n.n>=30)fail('发送过于频繁。',429);
-      await db.prepare('INSERT INTO station_messages VALUES (?,?,?,?,?,?,?,?)').run(input.id,actor.email,recipient,title,body,now,0,hash);
+      const n=await db.prepare('SELECT COUNT(*) AS n FROM station_messages WHERE sender=? AND created_at>?').get(sender,now-3600000);if(n.n>=30)fail('发送过于频繁。',429);
+      await db.prepare('INSERT INTO station_messages VALUES (?,?,?,?,?,?,?,?)').run(input.id,sender,recipient,title,body,now,0,hash);
       if(recipient==='all')await db.prepare('INSERT INTO message_receipts(message_id,account_id,read_at) SELECT ?,id,0 FROM listener_accounts').run(input.id);
       else await db.prepare('INSERT INTO message_receipts VALUES (?,?,?)').run(input.id,recipient,0);
       const count=await db.prepare('SELECT COUNT(*) AS n FROM message_receipts WHERE message_id=?').get(input.id);
-      await db.prepare('UPDATE station_messages SET recipient_count=? WHERE id=?').run(count.n,input.id);await audit(actor,'send-message',input.id,'',JSON.stringify({recipient,count:Number(count.n),title}));return json({ok:true,id:input.id,recipientCount:Number(count.n)},201);
+      await db.prepare('UPDATE station_messages SET recipient_count=? WHERE id=?').run(count.n,input.id);await audit(actor,'send-message',input.id,'',JSON.stringify({recipient,count:Number(count.n),title,...stationIdentity({sender,recipient})}));return json({ok:true,id:input.id,recipientCount:Number(count.n)},201);
     }
     fail('操作不存在。');
   }

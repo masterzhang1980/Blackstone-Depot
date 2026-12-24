@@ -12,6 +12,7 @@
   const money = p => new Intl.NumberFormat('zh-CN',{style:'currency',currency:p.currency}).format(p.price/100);
   const date = v => new Date(v).toLocaleString('zh-CN',{hour12:false});
   const can = kind => session?.permissions.includes(kind);
+  const canOpen = view => can(viewPermission(view)) || (view === 'messages' && can('station_broadcast'));
   const notice = message => { $('#notice').textContent = message; };
   async function api(path, options={}) {
     const response = await fetch('/api/admin/'+path,{credentials:'same-origin',cache:'no-store',...options,headers:{'X-Blackstone-Admin':'1',...(options.body?{'Content-Type':'application/json'}:{}),...options.headers}});
@@ -22,7 +23,7 @@
   const heading = (label,title,button='') => `<div class="page-heading"><div><p class="side-label">${label}</p><h1>${title}</h1></div>${button}</div>`;
   const stat = (title,value,note) => `<article class="stat-card"><small>${title}</small><strong>${value}</strong><small>${note}</small></article>`;
   function render() {
-    document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);b.hidden=!['overview','security'].includes(b.dataset.view)&&!can(viewPermission(b.dataset.view));});
+    document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);b.hidden=!['overview','security'].includes(b.dataset.view)&&!canOpen(b.dataset.view);});
     if (communityAdmin?.owns(view)) { communityAdmin.render(view); return; }
     const published = data.episodes.filter(r=>r.published).length, products = data.products.filter(r=>r.published).length;
     if (view==='overview') {
@@ -160,7 +161,7 @@
         const select=$('#content-form [name=channel]');
         if([...select.options].some(option=>option.value===channel))select.value=channel;
         suggestEpisodeNumber();
-      }else {if(params.get('view')==='episodes'&&can('episodes'))view='episodes';render();}
+      }else {if(['episodes','messages'].includes(params.get('view'))&&canOpen(params.get('view')))view=params.get('view');render();}
     }
     catch(e){$('#identity').textContent='尚未登录';$('#workspace').innerHTML=heading('ACCESS / 管理入口','先验证管理员身份。')+`<div class="studio-card"><h2>后台未开放</h2><p>${esc(e.message)}</p><p>正式入口需要配置管理员邮箱和安全登录。请使用已启动的本机后台服务进行预览。</p><button class="btn" id="retry">重新连接</button></div>`;$('#retry').onclick=start;}
   }

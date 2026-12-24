@@ -1,5 +1,5 @@
 {
-  "version": "v1.43",
+  "version": "v1.44",
   "columnPublisher": "desktop-admin-confirmed-named-byline",
   "status": "development",
   "privacyPolicyVersion": "2026-12-18",
@@ -7,7 +7,8 @@
   "productionRelease": "v1.42-forum-film-20261224-1798121745063274419",
   "baselineVerifiedOn": "2026-12-24",
   "productionBaseline": "v1.42-forum-film-20261224-1798121745063274419",
-  "targetRelease": "v1.43-forum-refresh-20261224",
+  "targetRelease": "v1.44-station-broadcast-20261224",
+  "stationBroadcast": "reviewer-member-session-official-broadcast-only",
   "nativeAccountNavigation": [
     "home",
     "store",

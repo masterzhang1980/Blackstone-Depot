@@ -8,6 +8,7 @@
   window.BlackstoneAdminCommunity = { create({ api, session, workspace, notice, esc, date, onAccessSaved, onInvite }) {
     let accessRevision = null;
     let current = "", page = 0, q = "", board = "", status = "all", items = [], hasMore = false, sequence = 0, busy = false, formContext = null;
+    const broadcastOnly = session.permissions?.includes('station_broadcast') && !session.permissions.includes('messages');
     const allowed = session.role === "administrator" ? Object.keys(boards) : session.boards || [];
     const field = (label, name, value = "", extra = "") => `<label class="field">${label}<input class="form-control" name="${name}" value="${esc(value)}" ${extra}></label>`;
     const area = (label, name, value = "", max = 3e3) => `<label class="field">${label}<textarea class="form-control" name="${name}" maxlength="${max}" required>${esc(value)}</textarea></label>`;
@@ -19,7 +20,7 @@
       if (current === "community") return `<article class="content-row"><div><span class="status-pill ${item.status === "published" ? "" : "draft"}">${states[item.status]}</span><small>${esc(boards[item.channel])} · ${item.kind === "reply" ? "回复" : "主帖"} · ${esc(item.authorName)} · ${esc(date(item.createdAt))}</small><h3>${esc(item.title || "回复内容")}</h3><p class="moderation-body">${esc(item.text)}</p>${item.images?.length ? `<div class="moderation-images">${item.images.map((src) => `<img src="${esc(src)}" alt="文章配图" loading="lazy">`).join("")}</div>` : ""}${item.event ? `<p class="muted">${esc(item.event.when)} · ${esc(item.event.venue)} · ${esc(item.event.lineup)}</p>` : ""}${item.reason ? `<p class="warning">处理原因：${esc(item.reason)}</p>` : ""}</div><div class="row-actions">${item.canManage === false ? '<span class="muted">仅查看 · 未获此板块管理权限</span>' : `${action("edit", "编辑", item.id)}${item.canManage!==false&&item.status === "published" ? action("hide", "下架", item.id) : action("approve", "审核通过 / 恢复", item.id)}${item.canManage!==false&&item.kind === "post" ? action("move", "移动板块", item.id) + action("pin", item.pinnedAt ? "取消置顶" : "置顶", item.id) : ""}${item.status !== "deleted" ? action("delete", "删除", item.id) : ""}`}</div></article>`;
       if (current === "reports") return `<article class="content-row"><div><span class="status-pill">${item.status === "open" ? "待处理" : "已处理"}</span><h3>${esc(item.title || "回复举报")}</h3><small>${esc(boards[item.board])} · ${esc(date(item.created_at))}</small><p class="moderation-body">${esc(item.body)}</p><p class="warning">举报原因：${esc(item.reason)}</p></div><div class="row-actions">${action("find-content", "管理被举报内容", item.content_id)}${item.status === "open" ? action("resolve", "标记已处理", item.id) : ""}</div></article>`;
       if (current === "words") return `<article class="content-row"><div><h3>${esc(item.term)}</h3><small>${item.action === "reject" ? "阻止发布" : "转入待审核"} · ${item.enabled ? "启用" : "停用"}</small></div><div class="row-actions">${action("word", "编辑规则", item.id)}</div></article>`;
-      if (current === "messages") return `<article class="content-row"><div><h3>${esc(item.title)}</h3><small>${item.recipient === "all" ? "群发" : "个人消息"} · ${Number(item.recipient_count)} 位收件人 · ${esc(date(item.created_at))}</small><p class="moderation-body">${esc(item.body)}</p></div></article>`;
+      if (current === "messages") return `<article class="content-row"><div><h3>${esc(item.title)}</h3><small>${item.senderProfile ? esc(item.senderProfile.name) + " · " : ""}${item.recipient === "all" ? "群发" : "个人消息"} · ${Number(item.recipient_count)} 位收件人 · ${esc(date(item.created_at))}</small><p class="moderation-body">${esc(item.body)}</p></div></article>`;
       return `<article class="content-row"><div><small>${esc(date(item.at))} · ${esc(item.actor)} · ${esc(boards[item.board] || "全站管理")}</small><h3>${esc({ hide: "下架", approve: "审核通过 / 恢复", delete: "删除", edit: "编辑", pin: "置顶调整", move: "移出板块", "move-in": "移入板块", "create-column": "发布专栏", "create-event": "发布演出", "resolve-report": "处理举报", "restrict-user": "封禁 / 禁言调整", "word-rule": "限制词调整", "send-message": "发送站内信" }[item.action] || item.action)}</h3><p class="muted">${esc(item.target)} ${esc(item.detail)}</p></div></article>`;
     }
     async function render(view, reset = true) {
@@ -31,7 +32,7 @@
         status = "all";
       } else current = view;
       const mine = ++sequence;
-      workspace.innerHTML = `<div class="page-heading"><div><p class="side-label">COMMUNITY / 管理</p><h1>${labels[view]}</h1></div>${view === "words" ? action("word", "＋ 添加限制词") : view === "messages" ? action("compose", "＋ 发送站内信") : view === "community" && allowed.includes("events") ? action("event", "＋ 发布演出") : ""}</div>${view === "community" ? '<p class="muted">处理主帖和回复；下架、审核、移动和编辑均留有记录。版主可查看全部公开内容，仅能管理获分配的板块。</p>' : view === "messages" ? '<p class="muted">仅管理员可以发送群发和个人站内信。群发覆盖发送时已注册的听众。消息保存到账号，用户登录后可在站内信查看；不会发送手机系统推送。</p>' : view === "words" ? '<p class="muted">按字面匹配，忽略大小写、全半角、空白和零宽字符；可阻止发布或转入待审核。规则用于新发帖和回复。</p>' : ""}<form id="community-filter" class="community-filters">${["listeners", "community"].includes(view) ? field("搜索", "q", q, 'maxlength="100"') : ""}${["community", "reports", "moderation"].includes(view) ? select("板块", "board", { "": view === "community" ? "全部板块" : "已授权的全部板块", ...Object.fromEntries((view==="community"?Object.keys(boards):allowed).map((id) => [id, boards[id]])) }, board) : ""}${view === "community" ? select("状态", "status", { all: "全部状态", ...states }, status) : ""}<button class="btn" type="submit">查询 / 刷新</button></form><div id="community-result" aria-live="polite"><p class="empty">正在读取…</p></div>`;
+      workspace.innerHTML = `<div class="page-heading"><div><p class="side-label">COMMUNITY / 管理</p><h1>${labels[view]}</h1></div>${view === "words" ? action("word", "＋ 添加限制词") : view === "messages" ? action("compose", "＋ 发送站内信") : view === "community" && allowed.includes("events") ? action("event", "＋ 发布演出") : ""}</div>${view === "community" ? '<p class="muted">处理主帖和回复；下架、审核、移动和编辑均留有记录。版主可查看全部公开内容，仅能管理获分配的板块。</p>' : view === "messages" ? '<p class="muted">群发站内信统一署名「黑石电台」，发送时已注册的听众都能收到。不会发送手机系统推送。</p>' : view === "words" ? '<p class="muted">按字面匹配，忽略大小写、全半角、空白和零宽字符；可阻止发布或转入待审核。规则用于新发帖和回复。</p>' : ""}<form id="community-filter" class="community-filters">${["listeners", "community"].includes(view) ? field("搜索", "q", q, 'maxlength="100"') : ""}${["community", "reports", "moderation"].includes(view) ? select("板块", "board", { "": view === "community" ? "全部板块" : "已授权的全部板块", ...Object.fromEntries((view==="community"?Object.keys(boards):allowed).map((id) => [id, boards[id]])) }, board) : ""}${view === "community" ? select("状态", "status", { all: "全部状态", ...states }, status) : ""}<button class="btn" type="submit">查询 / 刷新</button></form><div id="community-result" aria-live="polite"><p class="empty">正在读取…</p></div>`;
       try {
         const result = await api("community?" + new URLSearchParams({ entity: entities[view], page, q, board, status }));
         if (mine !== sequence) return;
@@ -77,7 +78,8 @@
         fields = field("限制词", "term", item.term, 'maxlength="100" required') + select("处理方式", "mode", { reject: "阻止发布", review: "进入待审核" }, item.action || "reject") + select("状态", "enabled", { "true": "启用", "false": "停用" }, item.enabled === 0 ? "false" : "true");
       } else if (type === "compose" || type === "personal") {
         title = type === "personal" ? "发送个人站内信" : "发送站内信";
-        fields = select("收件范围", "audience", { personal: "指定听众", all: "全部已注册听众" }, type === "personal" ? "personal" : "all") + field("收件人账号 ID（个人消息必填）", "recipient", item.id || "", 'maxlength="36"') + (item.email ? `<p class="muted">${esc(item.display_name)} · ${esc(item.email)}</p>` : '<p class="muted">可从“注册听众”列表直接选择个人站内信。</p>') + field("标题", "title", "", 'maxlength="120" required') + area("正文", "text", "", 5e3);
+        fields = broadcastOnly ? `<p>发信人：黑石电台</p><p>收件人：全部已注册听众</p>` : select("收件范围", "audience", { personal: "指定听众", all: "全部已注册听众" }, type === "personal" ? "personal" : "all") + field("收件人账号 ID（个人消息必填）", "recipient", item.id || "", 'maxlength="36"') + (item.email ? `<p class="muted">${esc(item.display_name)} · ${esc(item.email)}</p>` : '<p class="muted">可从“注册听众”列表直接选择个人站内信。</p>');
+        fields += field("标题", "title", "", 'maxlength="120" required') + area("正文", "text", "", 5e3);
       } else if (type === "hide" || type === "delete") {
         title = type === "hide" ? "下架内容" : "删除内容";
         fields = `<p>${esc(item.title || "回复内容")}</p>` + area("处理原因", "reason", "", 500);
@@ -137,8 +139,12 @@
         for (const key of ["bannedUntil", "mutedUntil"]) if (input[key] > 0 && input[key] <= Date.now()) input[key] = 0;
       } else if (type === "word") input = { ...input, entity: "words", action: "save", term: values.term, mode: values.mode, enabled: values.enabled === "true" };
       else if (["compose", "personal"].includes(type)) {
-        const recipient = values.audience === "all" ? "all" : values.recipient.trim();
+        const recipient = broadcastOnly || values.audience === "all" ? "all" : values.recipient.trim();
+        if (!broadcastOnly && values.audience !== "all" && (!recipient || recipient === "all")) {
+          document.querySelector("#community-form-error").textContent = "请指定听众账号 ID。"; return;
+        }
         if (!window.confirm(`确认发送站内信？
+发信人：${recipient === "all" ? "黑石电台" : "管理员"}
 收件人：${recipient === "all" ? "全部已注册听众" : recipient}
 标题：${values.title}
 

@@ -47,7 +47,7 @@ export function createAuth(db, env, origin, { authenticateMember } = {}) {
     const member = await authenticateMember(request);
     // This is the previously verified private account ID, never a nickname/email match.
     if (env.EPISODE_REVIEWER_LISTENER_ID && member.id === env.EPISODE_REVIEWER_LISTENER_ID) {
-      return { email: member.email, role: 'episode_manager', owner: false, memberSession: true };
+      return { email: member.email, role: 'episode_manager', owner: false, memberSession: true, stationBroadcaster: true };
     }
     const { data } = await readState(env);
     // Registration does not verify email; require an explicit link to this account ID.
