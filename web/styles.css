@@ -1073,3 +1073,46 @@ html.forum-pull-enabled,html.forum-pull-enabled body{overscroll-behavior-y:conta
  html.forum-pull-enabled .forum-refresh-status.is-refreshing::before{content:'';width:12px;height:12px;border:2px solid #ffffff40;border-top-color:currentColor;border-radius:50%;animation:forum-busy .72s linear infinite}
 }
 @keyframes forum-busy{to{transform:rotate(360deg)}}
+
+/* Native full-film links use the same poster geometry as web buttons. */
+.forum-film a.film-screen{display:block;text-decoration:none;color:inherit}
+
+/* Mobile forum: one board row and one toolbar; native shell owns its safe area. */
+.phone-preview .community-page.compact-feed{padding-top:calc(4px + env(safe-area-inset-top,0px))}
+.native-app .phone-preview .community-page.compact-feed{padding-top:4px}
+.phone-preview .compact-feed .community-layout{display:block}
+.phone-preview .compact-feed .board-nav{display:flex;flex-flow:row nowrap;justify-content:space-between;align-items:center;gap:0 6px;margin:0 auto;padding:0;max-width:540px;width:100%;overflow-x:auto;scrollbar-width:none}
+.phone-preview .compact-feed .board-nav a{margin:0;padding:5px 0;flex:none;min-height:40px;white-space:nowrap;border:0;border-bottom:2px solid transparent;font-size:clamp(11px,3.35vw,14px)}
+.phone-preview .compact-feed .board-nav a.selected{border-bottom-color:#f17b38;color:#ffad72}
+.phone-preview .compact-feed :is(.forum-filters,.board-heading){display:flex;align-items:center;gap:18px;padding:4px 0 8px;margin:0}
+.phone-preview .compact-feed .community-search-toggle{margin-inline-start:auto;flex:none;border:0;border-radius:50%;background:none;justify-content:center}
+.phone-preview .compact-feed .community-search-toggle img{filter:brightness(0) invert(.86)}
+.phone-preview .compact-feed .community-search-toggle[aria-expanded=true]{background:#ffffff12}
+.phone-preview .compact-feed .forum-filters>span+.community-search-toggle{margin-inline-start:0}
+.phone-preview .compact-feed .forum-filters>button{white-space:nowrap}
+@media(max-width:360px){.phone-preview .compact-feed .forum-filters{gap:12px}}
+
+/* Keep the footer below the first viewport while the initial feed arrives. */
+.phone-preview .compact-feed .board-content{min-height:calc(100vh - 174px);min-height:calc(100dvh - 174px)}
+
+/* Mobile photo-first posting */
+html:has(#post-sheet[open]){overflow:hidden}
+#post-sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,560px);max-width:100%;max-height:95dvh;padding:0 0 var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));border:0;border-radius:16px 16px 0 0;overflow:auto;overscroll-behavior:contain;background:#292a2c;color:#f2f1ee;box-shadow:none}
+#post-sheet::backdrop{background:rgb(0 0 0 / 64%)}
+#post-sheet button{display:block;width:100%;min-height:clamp(54px,7.6dvh,68px);border:0;border-top:1px solid #ffffff0b;border-radius:0;background:none;color:inherit;font-size:17px;font-weight:400;letter-spacing:.03em;text-align:center;padding:12px}
+#post-sheet button:first-child{border:0}
+#post-sheet button[data-cancel]{border-top:6px solid #1e1f21}
+#post-sheet button:active{background:#ffffff0d}
+#post-sheet button:focus-visible{outline:2px solid #f0a16a;outline-offset:-4px}
+#post-sheet p{margin:0;padding:8px 20px 14px;color:#f2b685;text-align:center;font-size:13px}
+@media(prefers-reduced-motion:no-preference){#post-sheet[open]{animation:post-sheet-in .18s ease-out}@keyframes post-sheet-in{from{transform:translateY(100%)}}}
+.phone-preview:has(.post-editor) .community-bottom-nav{display:none!important}
+.phone-preview .post-editor #topic-form{max-width:580px;margin:0 auto;gap:18px;padding:12px 0 36px;border:0}
+.post-editor #topic-form h2,.post-editor .draft-images{margin:0}
+.post-editor .draft-images{max-width:none;gap:8px}
+.post-editor .topic-image{border-radius:8px}
+.post-editor .composer-tools{gap:8px 12px}
+.post-editor .composer-tools .hint{font-size:11px}
+.post-editor .post-board{display:flex;flex-direction:row;align-items:center;justify-content:space-between}
+.post-editor .post-board select{width:auto;max-width:68%;min-height:44px;color:var(--text)}
+.post-editor #topic-form :is(input[name=title],textarea){font-size:16px}

@@ -190,7 +190,7 @@
   }
  }
  function canPullForum(){
-  return serverCommunity&&['community','book'].includes(state.page)&&!state.topicId&&!state.forumComposer&&!state.communitySearchTerm&&!state.communitySearchOpen&&!communityWriting&&!contentEdit;
+  return serverCommunity&&!postSheet?.open&&['community','book'].includes(state.page)&&!state.topicId&&!state.forumComposer&&!state.communitySearchTerm&&!state.communitySearchOpen&&!communityWriting&&!contentEdit;
  }
  let forumDrag=null,refreshBadge=null;
  // The dock is outside the feed. Keep it still when the feed follows the finger.
@@ -279,7 +279,7 @@
   }catch(error){if(key===inboxSequence)inboxError=socialError(error);}
   finally{inboxLoading=false;if(key===inboxSequence){if(state.page==='messages')render();else header();}}
  }
- function clearSocialAccount(){invalidateForum();if(serverCommunity){posts=[];communityMore=false;resetCommunitySearch();}contentEdit=null;noteDrafts.clear();inboxSequence++;notices=[];inboxUnread=0;inboxError='';minePosts=[];mineError='';minePage=0;mineMore=false;}
+ function clearSocialAccount(){state.topicDrafts={};invalidateForum();if(serverCommunity){posts=[];communityMore=false;resetCommunitySearch();}contentEdit=null;noteDrafts.clear();inboxSequence++;notices=[];inboxUnread=0;inboxError='';minePosts=[];mineError='';minePage=0;mineMore=false;}
  async function writeCommunity(input,onSuccess){
   if(communityWriting)return;if(!state.user){authRequired(location.hash.slice(1));return;}
   communityWriting=true;render();
@@ -793,6 +793,44 @@
  }
  const postBoards=feedBoards.filter(b=>b!=='events');
  function inBoard(post,board){return board==='all'?feedBoards.includes(post.channel):post.channel===board;}
+ let postSheet=null;
+ function openPostSheet(){
+  if(state.imageBusy||communityWriting||postSheet?.open)return;
+  if(!state.user){state.returnTo=location.hash.slice(1);state.accountPanel='profile';location.hash='account';announce(english()?'Sign in to post.':'登录后就可以发帖。');return;}
+  const board=postBoards.includes(state.communityChannel)?state.communityChannel:'listening';
+  const owner=state.user.id,sheet=document.createElement('dialog');
+  postSheet=sheet;sheet.id='post-sheet';sheet.setAttribute('aria-label',english()?'New post':'发帖');
+  sheet.innerHTML=`<button type="button" data-pick="album">${english()?'Choose from album':'从相册选择'}</button>
+   <input type="file" hidden multiple accept="image/*" id="post-album">
+   <button type="button" data-pick="camera">${english()?'Camera':'相机'}</button>
+   <input type="file" hidden accept="image/*" capture="environment" id="post-camera">
+   <button type="button" data-write>${english()?'Write text':'写文字'}</button>
+   <p role="status" hidden></p><button type="button" data-cancel>${english()?'Cancel':'取消'}</button>`;
+  const status=sheet.querySelector('[role=status]');
+  const active=()=>sheet.open&&state.user?.id===owner;
+  function edit(){
+   if(!active())return;
+   sheet.close();location.hash=boardHref(board)+'&compose=1';
+  }
+  sheet.addEventListener('click',e=>{
+   const el=e.target;
+   if(el===sheet||el.hasAttribute('data-cancel')){sheet.close();return;}
+   if(!active()||state.imageBusy)return;
+   if(el.dataset.pick)sheet.querySelector('#post-'+el.dataset.pick).click();
+   if(el.hasAttribute('data-write'))edit();
+  });
+  sheet.addEventListener('change',async e=>{
+   if(!active()||!e.target.files?.length||state.imageBusy)return;
+   const files=Array.from(e.target.files);e.target.value='';
+   status.hidden=false;status.textContent=ui('图片处理中…');
+   const draft=forumDraft(board);
+   const images=await prepareTopicImages(files,draft,message=>{status.textContent=ui(message);});
+   if(!images||!active()||state.topicDrafts[board]!==draft)return;
+   draft.images.push(...images);edit();
+  });
+  sheet.addEventListener('close',()=>{sheet.remove();if(postSheet===sheet)postSheet=null;},{once:true});
+  root.appendChild(sheet);sheet.showModal();
+ }
  function choosePostBoard(){
   return `<div class="post-destination"><strong>选择发帖版块</strong><div class="button-row">${postBoards.map(b=>`<a class="line-button" href="${boardHref(b)}&compose=1">${escape(boardName(b))}</a>`).join('')}</div></div>`;
  }
@@ -811,7 +849,7 @@
  }
  function currentPost(id){return posts.find(p=>p.id===id&&p.channel===viewedBoard());}
  function retainChannelPosts(){posts=communityModel.retain(posts);}
- function forumDraft(){return state.topicDrafts[state.communityChannel]||(state.topicDrafts[state.communityChannel]={title:'',text:'',images:[],when:'',venue:'',lineup:'',ticket:''});}
+ function forumDraft(board=state.communityChannel){return state.topicDrafts[board]||(state.topicDrafts[board]={title:'',text:'',images:[],when:'',venue:'',lineup:'',ticket:''});}
  function eventDetails(post){if(post.channel!=='events')return '';const e=post.event||{};return `<dl class="event-details"><div><dt>时间</dt><dd translate="no">${escape(e.when?.replace('T',' ')||'待公布')} <small>北京时间</small></dd></div><div><dt>场地</dt><dd translate="no">${escape(e.venue)}</dd></div><div><dt>阵容</dt><dd translate="no">${escape(e.lineup)}</dd></div></dl>${communityModel.ticketURL(e.ticket)?`<a class="line-button ticket-link" href="${escape(communityModel.ticketURL(e.ticket))}" target="_blank" rel="noopener noreferrer">查看购票信息 ↗</a>`:''}`;}
  function imageGrid(images,editing=false){return images.length?`<div class="topic-images ${editing?'draft-images':''}">${images.map((src,i)=>`<div><button type="button" class="topic-image" data-image="${escape(src)}" aria-label="查看图片 ${i+1}"><img src="${escape(src)}" alt="帖子配图 ${i+1}" loading="lazy"></button>${editing?`<button type="button" class="image-remove" data-remove-image="${i}" aria-label="移除图片 ${i+1}">×</button>`:''}</div>`).join('')}</div>`:'';}
  function topicRow(post){
@@ -881,7 +919,16 @@
   if(!storage.set('posts',updated)){announce('存储空间不足，修改未保存。');return;}
   posts=updated;noteDrafts.delete(key);renderNotebook();announce('已保存在本机。');
  }
- function topicComposer(admin=false){const d=forumDraft(),isEvent=state.communityChannel==='events',isOriginal=state.communityChannel==='originals';if(isEvent&&!admin)return '';if(!state.user)return `<p class="hint"><a href="#account" data-return="${escape(location.hash.slice(1))}">登录 / 注册</a>后，可以发帖和回复。</p>`;return `<form id="topic-form" class="form-stack" data-board="${state.communityChannel}"><h2>${isEvent?'发布演出信息':'写一篇帖子'}</h2><label class="field">${isEvent?'演出名称':'标题'}<input name="title" maxlength="60" required value="${escape(d.title)}" placeholder="${isEvent?'哪一场，值得出门？':'给这段话起个名字'}"></label>${isEvent?`<div class="event-fields"><label class="field">演出时间（北京时间）<input type="datetime-local" name="when" required value="${escape(d.when)}"></label><label class="field">城市与场地<input name="venue" maxlength="120" required value="${escape(d.venue)}"></label><label class="field">演出阵容<input name="lineup" maxlength="200" required value="${escape(d.lineup)}"></label><label class="field">购票链接（选填）<input name="ticket" type="url" value="${escape(d.ticket)}" maxlength="1000" placeholder="https://"></label></div>`:''}<label class="field">${isEvent?'演出介绍':'正文'}<textarea name="text" maxlength="3000" rows="6" required placeholder="${isEvent?'写下演出介绍、入场须知或推荐理由。':'可以是听歌感受、唱片发现，或者一段现场记忆。'}">${escape(d.text)}</textarea></label>${isOriginal?`<label class="check-field"><input type="checkbox" name="original" ${d.original?'checked':''}>添加“原创”标签：我确认本文为本人原创，所用素材有权发布。</label>`:''}${imageGrid(d.images,true)}<div class="composer-tools"><label class="image-picker line-button">＋ 添加图片 <small>${d.images.length}/6</small><input id="topic-images" type="file" multiple accept="image/jpeg,image/png,image/webp" ${state.imageBusy||d.images.length>=6?'disabled':''}></label><span class="hint">JPG / PNG / WebP · 每张不超过 2MB</span></div><div class="button-row"><button class="primary-button" type="submit" ${state.imageBusy||communityWriting?'disabled':''}>${communityWriting?'提交中…':state.imageBusy?'图片处理中…':isEvent?'保存演出信息':'发布帖子'} ↗</button><button class="quiet-button" type="button" data-action="forum-compose">收起</button></div></form>`;}
+ function topicComposer(admin=false){
+  const d=forumDraft(),mobile=miniPreview&&!admin,board=d.destination||state.communityChannel;
+  const isEvent=board==='events',isOriginal=board==='originals';
+  if(isEvent&&!admin)return '';if(!state.user)return `<p class="hint"><a href="#account" data-return="${escape(location.hash.slice(1))}">登录 / 注册</a>后，可以发帖和回复。</p>`;
+  const tools=`${imageGrid(d.images,true)}<div class="composer-tools"><label class="image-picker line-button">＋ 添加图片 <small>${d.images.length}/6</small><input id="topic-images" type="file" multiple accept="image/jpeg,image/png,image/webp" ${state.imageBusy||d.images.length>=6?'disabled':''}></label><span class="hint">JPG / PNG / WebP · 每张不超过 2MB</span></div>`;
+  const destination=mobile?`<label class="field post-board">${english()?'Board':'发帖版块'}<select name="destination" ${communityWriting?'disabled':''}>${postBoards.map(b=>`<option value="${b}" ${b===board?'selected':''}>${escape(boardName(b))}</option>`).join('')}</select></label>`:'';
+  return `<form id="topic-form" class="form-stack" data-board="${board}"><h2>${isEvent?'发布演出信息':'写一篇帖子'}</h2>
+   ${mobile&&d.images.length?tools:''}<label class="field">${isEvent?'演出名称':'标题'}<input name="title" maxlength="60" required value="${escape(d.title)}" placeholder="${isEvent?'哪一场，值得出门？':'给这段话起个名字'}"></label>${isEvent?`<div class="event-fields"><label class="field">演出时间（北京时间）<input type="datetime-local" name="when" required value="${escape(d.when)}"></label><label class="field">城市与场地<input name="venue" maxlength="120" required value="${escape(d.venue)}"></label><label class="field">演出阵容<input name="lineup" maxlength="200" required value="${escape(d.lineup)}"></label><label class="field">购票链接（选填）<input name="ticket" type="url" value="${escape(d.ticket)}" maxlength="1000" placeholder="https://"></label></div>`:''}<label class="field">${isEvent?'演出介绍':'正文'}<textarea name="text" maxlength="3000" rows="6" required placeholder="${isEvent?'写下演出介绍、入场须知或推荐理由。':'可以是听歌感受、唱片发现，或者一段现场记忆。'}">${escape(d.text)}</textarea></label>
+   ${mobile&&!d.images.length?tools:''}${destination}${isOriginal?`<label class="check-field"><input type="checkbox" name="original" ${d.original?'checked':''}>添加“原创”标签：我确认本文为本人原创，所用素材有权发布。</label>`:''}${mobile?'':tools}<div class="button-row"><button class="primary-button" type="submit" ${state.imageBusy||communityWriting?'disabled':''}>${communityWriting?'提交中…':state.imageBusy?'图片处理中…':isEvent?'保存演出信息':'发布帖子'} ↗</button><button class="quiet-button" type="button" data-action="forum-compose">收起</button></div></form>`;
+ }
  function postGallery(images){
   if(!images.length)return '';
   const many=images.length>1;
@@ -959,12 +1006,15 @@
    title:'《最后一站》',duration:'48:51',body:lines.filter(line=>line.trim()!==official).join('\n').trim()};
  }
  function filmCard(film){
+  // Use a real external link in the App: the protected WebView disallows third-party frames.
+  const screen=native?'a':'button';
+  const action=native?'href="'+escape(film.official)+'" target="_blank" rel="noopener noreferrer"':'type="button" data-play-film';
   return `<figure class="forum-film">
-   <button type="button" class="film-screen" data-play-film aria-label="播放${escape(film.title)}，RaiPlay 原声版">
+   <${screen} ${action} class="film-screen" aria-label="${native?'在 RaiPlay 打开':'播放'}${escape(film.title)}，RaiPlay 原声版">
     <img src="${escape(film.poster)}" width="700" height="394" alt="${escape(film.title)}剧照">
     <svg aria-hidden="true" viewBox="0 0 56 56" width="56" height="56"><circle cx="28" cy="28" r="27" fill="#101311bb" stroke="#ffffffbd"/><path d="M23 17L40 28L23 39Z" fill="white"/></svg>
     <span>${escape(film.duration)}</span>
-   </button>
+   </${screen}>
    <figcaption><a href="${escape(film.official)}" target="_blank" rel="noopener noreferrer">在 RaiPlay 观看完整版 ↗</a></figcaption>
   </figure>`;
  }
@@ -983,17 +1033,26 @@
  function thread(post){const fromAll=new URLSearchParams(location.hash.split('?')[1]).get('from')==='all';return `<a class="quiet-button" href="${boardHref(fromAll?'all':post.channel)}">← 返回版块</a><article class="forum-thread" data-post-id="${escape(post.id)}"><div class="post-meta">${post.tags?.includes('original')?'<span class="original-label">原创</span>':''}${post.pinnedAt?'<span class="pinned-label">热帖置顶</span>':''}<span translate="no">@${escape(authorName(post))} · ${escape(post.date)}</span></div><h2 translate="no">${escape(post.title)}</h2>${eventDetails(post)}${postGallery(post.images)}${threadBody(post)}<div class="post-actions">${postShareTools(post)}${ownContentActions(post)}<button class="quiet-button" type="button" data-report="${escape(post.id)}">举报</button></div></article>${post.channel==='events'?'':`<section class="thread-replies">${post.replies.length?'<h2>回复</h2>':''}${post.replies.map(r=>`<article class="reply"><strong translate="no">@${escape(authorName(r))}</strong><p translate="no">${escape(r.text)}</p>${ownContentActions({...r,kind:"reply",channel:post.channel,parentId:post.id})}</article>`).join('')}${state.user?`<form class="reply-form" data-post="${escape(post.id)}"><label class="field">回复<textarea name="text" maxlength="300" required rows="3" placeholder="认真回应，也认真听。">${escape(state.replyDrafts[post.id]||'')}</textarea></label><div class="reply-tools"><button type="button" class="reply-emoji-toggle" aria-controls="reply-emojis" aria-expanded="false"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9.25"/><path d="M9 9h.1M15 9h.1M8.5 14a4 4 0 0 0 7 0"/></svg>表情</button><button class="line-button" type="submit" ${communityWriting?'disabled':''}>发送回复 ↗</button></div><div class="reply-emojis" id="reply-emojis" role="group" aria-label="常用表情" translate="no" hidden>${communityModel.replyEmojis.map(emoji=>`<button type="button" data-reply-emoji="${emoji}">${emoji}</button>`).join('')}</div></form>`:`<a class="line-button" href="#account" data-return="community?channel=${post.channel}&post=${encodeURIComponent(post.id)}">登录后回复 ↗</a>`}</section>`}`;}
 
  function community(){
+  if(miniPreview&&state.forumComposer)return `<section class="community-page post-editor">${topicComposer()}</section>`;
   const id=state.communityChannel,isEvent=id==='events',searching=!!state.communitySearchTerm&&!state.topicId;
   const list=searching?state.communitySearchResults:channelPosts(id,state.forumSort),post=posts.find(p=>p.id===state.topicId&&p.channel===id);
   const searchForm=`<form class="community-search-form" data-community-search-form ${state.communitySearchOpen?'':'hidden'}><label class="sr-only" for="community-search-input">站内搜索</label><input id="community-search-input" name="q" type="search" maxlength="100" autocomplete="off" placeholder="搜索帖子、演出或音乐人" value="${escape(state.communityQuery)}" required><button class="quiet-button" type="submit">搜索</button>${state.communitySearchTerm?'<button class="community-search-clear" type="button" data-action="community-search-clear" aria-label="清除搜索">×</button>':''}</form>`;
   const searchBody=searching?`${state.communitySearchError?`<p class="notice" role="alert">${escape(state.communitySearchError)}</p>`:''}${state.communitySearchLoading&&!list.length?'<p class="hint" role="status">正在搜索社区内容…</p>':list.length?`<div class="topic-feed">${list.map(topicRow).join('')}</div>`:state.communitySearchError?'':'<div class="forum-empty"><span>SEARCH</span><h3>没有找到相关帖子。</h3><p>试试唱片、歌曲、音乐人或演出场地名称。</p></div>'}${state.communitySearchMore?'<button class="line-button" type="button" data-action="community-search-more" '+(state.communitySearchLoading?'disabled':'')+'>加载更多结果</button>':''}`:'';
-  const boardBody=searching?`<div class="board-heading"><h2>搜索结果</h2></div>${searchBody}`:`${state.forumComposer?(id==='all'?choosePostBoard():topicComposer()):''}<div class="forum-filters" aria-label="帖子排序">${(isEvent?[['upcoming','即将演出'],['past','往期演出']]:[['featured','编辑推荐'],['latest','最新']]).map(([key,label])=>`<button class="quiet-button" data-forum-sort="${key}" aria-pressed="${state.forumSort===key}" type="button">${label}</button>`).join('')}${isEvent&&list.length?`<span>${list.length} 场演出</span>`:''}</div>${communityLoading&&!list.length||communityError?'':list.length?`<div class="topic-feed">${list.map(topicRow).join('')}</div>`:`<div class="forum-empty"><span>${isEvent?'LIVE':'01 / HELLO'}</span><h3>${isEvent?'下一场相遇，正在路上。':'先听一会儿，再说点什么。'}</h3><p>${isEvent?'演出信息整理好后，会出现在这里。':'分享唱片、现场和听歌的心情。'}</p></div>`}`;
-  return `<section class="community-page${state.localName?' has-listening':''}"><header class="community-heading"><div><h1>黑石音乐社区</h1></div><button class="community-search-toggle" type="button" data-action="community-search-toggle" aria-label="站内搜索" aria-expanded="${state.communitySearchOpen}"><img src="assets/icons/magnifying-glass.svg" alt=""></button></header>${searchForm}<div class="community-layout"><nav class="board-nav" aria-label="社区版块">${publicBoards.map(b=>`<a class="${id===b?'selected':''} ${b==='events'?'events-board':''}" href="${boardHref(b)}" ${id===b?'aria-current="page"':''}>${boardTabLabel(b)}</a>`).join('')}</nav><div class="board-content">${serverCommunity&&!searching?`${communityLoading&&(state.topicId||!list.length)?'<p class="hint" role="status">正在读取社区内容…</p>':''}${communityError?`<p class="notice" role="alert">${escape(communityError)}</p><button class="quiet-button" data-action="community-refresh">重试</button>`:''}`:''}${state.topicId?communityLoading?'':communityError?'':post?thread(post):`<p class="empty-state">这篇帖子已移除或不属于当前版块。</p><a href="${boardHref(id)}">返回版块 ↗</a>`:boardBody}${!searching&&serverCommunity&&!state.topicId&&communityMore?'<button class="line-button" type="button" data-action="community-more">加载更多帖子</button>':''}</div></div>${state.localName?`<div class="community-listening"><span><i aria-hidden="true">●</i> ${escape(stationShortName(current()))} · ${escape(current().episode)}</span><a href="#radio?channel=${current().id}">回到播放界面 ↗</a><button type="button" class="quiet-button" data-action="play" aria-label="播放或暂停电台">${audio.paused?'▶':'Ⅱ'}</button></div>`:''}</section>`;
+  const compactFeed=miniPreview&&!state.topicId;
+  const searchToggle=`<button class="community-search-toggle" type="button" data-action="community-search-toggle" aria-label="站内搜索" aria-expanded="${state.communitySearchOpen}"><img src="assets/icons/magnifying-glass.svg" alt=""></button>`;
+  const forumHeader=compactFeed?'':`<header class="community-heading"><div><h1>黑石音乐社区</h1></div>${searchToggle}</header>${searchForm}`;
+  const mobileSearch=compactFeed?searchToggle:'';
+  const mobileForm=compactFeed?searchForm:'';
+  const boardBody=searching?`<div class="board-heading"><h2>搜索结果</h2>${mobileSearch}</div>${mobileForm}${searchBody}`:`${state.forumComposer?(id==='all'?choosePostBoard():topicComposer()):''}<div class="forum-filters" aria-label="帖子排序">${(isEvent?[['upcoming','即将演出'],['past','往期演出']]:[['featured','编辑推荐'],['latest','最新']]).map(([key,label])=>`<button class="quiet-button" data-forum-sort="${key}" aria-pressed="${state.forumSort===key}" type="button">${label}</button>`).join('')}${isEvent&&list.length?`<span>${list.length} 场演出</span>`:''}${mobileSearch}</div>${mobileForm}${communityLoading&&!list.length||communityError?'':list.length?`<div class="topic-feed">${list.map(topicRow).join('')}</div>`:`<div class="forum-empty"><span>${isEvent?'LIVE':'01 / HELLO'}</span><h3>${isEvent?'下一场相遇，正在路上。':'先听一会儿，再说点什么。'}</h3><p>${isEvent?'演出信息整理好后，会出现在这里。':'分享唱片、现场和听歌的心情。'}</p></div>`}`;
+  return `<section class="community-page${compactFeed?' compact-feed':''}${state.localName?' has-listening':''}">${forumHeader}<div class="community-layout"><nav class="board-nav" aria-label="社区版块">${publicBoards.map(b=>`<a class="${id===b?'selected':''} ${b==='events'?'events-board':''}" href="${boardHref(b)}" ${id===b?'aria-current="page"':''}>${boardTabLabel(b)}</a>`).join('')}</nav><div class="board-content" aria-busy="${communityLoading&&!searching}">${serverCommunity&&!searching?`${communityError?`<p class="notice" role="alert">${escape(communityError)}</p><button class="quiet-button" data-action="community-refresh">重试</button>`:''}`:''}${state.topicId?communityLoading?'':communityError?'':post?thread(post):`<p class="empty-state">这篇帖子已移除或不属于当前版块。</p><a href="${boardHref(id)}">返回版块 ↗</a>`:boardBody}${!searching&&serverCommunity&&!state.topicId&&communityMore?'<button class="line-button" type="button" data-action="community-more">加载更多帖子</button>':''}</div></div>${state.localName?`<div class="community-listening"><span><i aria-hidden="true">●</i> ${escape(stationShortName(current()))} · ${escape(current().episode)}</span><a href="#radio?channel=${current().id}">回到播放界面 ↗</a><button type="button" class="quiet-button" data-action="play" aria-label="播放或暂停电台">${audio.paused?'▶':'Ⅱ'}</button></div>`:''}</section>`;
  }
  function moveForm(p){return `<form class="move-post-form" data-post="${escape(p.id)}"><label class="field">移动到版块<select name="destination" required>${communityModel.boards.filter(b=>b!==p.channel).map(b=>`<option value="${b}">${escape(boardName(b))}</option>`).join('')}</select></label><details><summary>移入演出信息时，补充演出资料</summary><div class="event-fields"><label class="field">演出时间（北京时间）<input name="when" type="datetime-local" value="${escape(p.event?.when||'')}"></label><label class="field">城市与场地<input name="venue" maxlength="120" value="${escape(p.event?.venue||'')}"></label><label class="field">演出阵容<input name="lineup" maxlength="200" value="${escape(p.event?.lineup||'')}"></label><label class="field">购票链接（选填）<input name="ticket" type="url" value="${escape(p.event?.ticket||'')}"></label></div></details><button type="submit" class="line-button">移动帖子 ↗</button></form>`;}
  function communityAdmin(){if(serverCommunity)return pageShell('COMMUNITY / 管理','社区管理','使用独立的后台账号登录，权限由服务器核验。','<a class="primary-button" href="https://blkstone.net/admin/" target="_blank" rel="noopener">进入管理后台 ↗</a>');if(!state.user)return pageShell('LOCAL / EDITOR','社区编辑预览','本机预览','<p class="hint">登录本机体验身份后可预览编辑功能。</p><a href="#account">登录 / 注册</a>');const id=state.communityChannel,list=posts.filter(p=>p.channel===id).sort((a,b)=>b.pinnedAt-a.pinnedAt||b.createdAt-a.createdAt);return pageShell('LOCAL / EDITOR','社区编辑预览','仅保存在本机，正式发布需接入编辑权限和社区服务。',`<nav class="community-tabs">${communityModel.boards.map(b=>`<button class="line-button" type="button" data-community-channel="${b}" aria-pressed="${id===b}">${escape(boardName(b))}</button>`).join('')}</nav><h2>${escape(boardName(id))}</h2>${id==='events'?`<button class="primary-button" type="button" data-action="forum-compose">＋ 发布演出信息</button>${state.forumComposer?topicComposer(true):''}`:''}<p class="hint">每个版块最多置顶三条。演出可通过下架后重新发布来更新。</p>${list.map(p=>`<article class="post"><h3 translate="no">${escape(p.title)}</h3>${p.pinnedAt?'<span class="pinned-label">热帖置顶</span>':''}<div class="button-row"><button class="quiet-button" type="button" data-pin="${escape(p.id)}">${p.pinnedAt?'取消置顶':'置顶热帖'}</button>${id==='events'?`<button class="quiet-button" type="button" data-action="event-remove" data-id="${escape(p.id)}">下架演出</button>`:''}<a href="${boardHref(id,p.id)}">查看帖子 ↗</a></div>${moveForm(p)}</article>`).join('')||'<p class="empty-state">这个版块还没有帖子。</p>'}`);}
  function book(){return community();}
- async function prepareTopicImages(files,board){if(state.imageBusy)return;const d=state.topicDrafts[board]||forumDraft(),picked=Array.from(files);if(picked.length+d.images.length>6){announce('每篇帖子最多六张图片。');return;}if(picked.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size<=0||f.size>communityModel.maxImageBytes)){announce('请选择不超过 2MB 的 JPG、PNG 或 WebP 图片。');return;}state.imageBusy=true;render();try{const images=[];for(const file of picked){const src=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('read'));reader.readAsDataURL(file);});const img=await new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(new Error('image'));image.src=src;});if(!img.naturalWidth||img.naturalWidth*img.naturalHeight>80000000)throw new Error('dimensions');let result;for(const edge of [1280,960,720]){const scale=Math.min(1,edge/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);result=canvas.toDataURL('image/jpeg',.76);if(result.length<=320000&&communityModel.imageOK(result))break;}if(!communityModel.imageOK(result))throw new Error('size');images.push(result);}d.images.push(...images);}catch(_){announce('图片处理失败，请试试其他图片。原草稿已保留。');}finally{state.imageBusy=false;if(['community','community-admin','book'].includes(state.page))render();}}
+ async function prepareTopicImages(picked,d,report){
+  if(picked.length+d.images.length>6){report('每篇帖子最多六张图片。');return;}if(picked.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size<=0||f.size>communityModel.maxImageBytes)){report('请选择不超过 2MB 的 JPG、PNG 或 WebP 图片。');return;}
+  state.imageBusy=true;try{const images=[];for(const file of picked){const src=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('read'));reader.readAsDataURL(file);});const img=await new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(new Error('image'));image.src=src;});if(!img.naturalWidth||img.naturalWidth*img.naturalHeight>80000000)throw new Error('dimensions');let result;for(const edge of [1280,960,720]){const scale=Math.min(1,edge/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);result=canvas.toDataURL('image/jpeg',.76);if(result.length<=320000&&communityModel.imageOK(result))break;}if(!communityModel.imageOK(result))throw new Error('size');images.push(result);}return images;}catch(_){report('图片处理失败，请试试其他图片。原草稿已保留。');}finally{state.imageBusy=false;}
+ }
  function cart(){return pageShell('BLACKSTONE / CART','购物车','', '<a href="#account" data-action="account-overview" class="return-link">← 返回个人中心</a><div class="cart-coming-soon"><img src="assets/icons/shopping-cart.svg" alt=""><h2>购物车正在准备中</h2><p>你可以先逛逛黑石商店，查看商品与购买方式。</p><a class="primary-button" href="#store">逛逛黑石商店 ↗</a></div>');}
  function store(){if(window.BlackstoneContent)return window.BlackstoneContent.store(english());return `<section class="inner-page store-preview"><a href="#radio" class="return-link">← 返回电台</a><div class="shop-sign">黑石商店<span>COMING SOON / 敬请期待</span></div></section>`;}
  function legal(){
@@ -1088,6 +1147,7 @@
  }
 
  function route(){
+  if(postSheet?.open)postSheet.close();
   notesRequest++;state.notesExpanded=false;episodeNotesLoading=false;episodeNotesMore=false;episodeNotesError=false;
   if(nativeStartupTarget!==location.hash)nativeStartupTarget=null;
   if(captureEmailLink()){state.authFeedback='';state.accountPanel='profile';}
@@ -1119,7 +1179,7 @@
    state.topicId=allowed.includes(requested)?post:null;
    if(serverCommunity){posts=posts.filter(p=>!inBoard(p,state.communityChannel));communityMore=false;communityPage=0;}
    state.forumComposer=next==='community'&&!post&&params.get('compose')==='1'&&postBoards.includes(state.communityChannel);if(state.forumComposer)resetCommunitySearch();if(!['community','book'].includes(previousPage)||oldBoard!==state.communityChannel){state.forumSort='latest';}}
-  if(serverCommunity&&['community','book'].includes(next)){
+  if(serverCommunity&&['community','book'].includes(next)&&!(miniPreview&&state.forumComposer)){
    warmEntry=!state.topicId&&state.communityChannel==='all'&&state.forumSort==='latest'&&frontFresh();
    if(warmEntry)applyBoard(frontPage.data,'all',0);else communityLoading=true;
   }
@@ -1129,7 +1189,7 @@
    if(loadedProgramKey&&!audio.paused&&!audio.ended)resumeAfterNavigation=true;
    savePlayback();playRequest++;audio.pause();
   }
-  closeSeekControls();clearTimeout(splashTimer);state.mobileArchive=null;state.accountMenu=false;if(next!=='radio'||channelLocked())state.simpleMode=false;if(next==='messages')state.selectedMessage=null;state.page=next;render();if(serverCommunity){if(next==='radio')loadEpisodeNotes();if(['community','book'].includes(next)&&!warmEntry)loadCommunity();if(['home','radio'].includes(next)&&nativeListenerReady&&nativeContentReady)warmForum();if(next==='messages')loadInbox();if(next==='account'&&['notes','publications'].includes(state.accountPanel))loadMine();}
+  closeSeekControls();clearTimeout(splashTimer);state.mobileArchive=null;state.accountMenu=false;if(next!=='radio'||channelLocked())state.simpleMode=false;if(next==='messages')state.selectedMessage=null;state.page=next;render();if(serverCommunity){if(next==='radio')loadEpisodeNotes();if(['community','book'].includes(next)&&!warmEntry&&!(miniPreview&&state.forumComposer))loadCommunity();if(['home','radio'].includes(next)&&nativeListenerReady&&nativeContentReady)warmForum();if(next==='messages')loadInbox();if(next==='account'&&['notes','publications'].includes(state.accountPanel))loadMine();}
   if(next==='radio'&&nativeContentReady){
    // A restored paid channel must not be detached while its saved listener
    // session is still being read from secure storage.
@@ -1262,7 +1322,9 @@
    case 'mine-more':loadMine(true);break;
    case 'mine-refresh':loadMine();break;
    case 'close-image':$('#image-dialog').close();break;
-   case 'forum-compose':if(state.communitySearchTerm)resetCommunitySearch();if(state.communityChannel==='events'){announce(ui('演出信息由编辑发布。'));break;}state.forumComposer=!state.forumComposer;state.topicId=null;render();if(state.forumComposer)$(state.communityChannel==='all'?'.post-destination a':'#topic-form input')?.focus();break;
+   case 'forum-compose':
+    if(miniPreview&&state.page==='community'){if(state.forumComposer)location.replace(boardHref(state.communityChannel));else openPostSheet();break;}
+    if(state.communitySearchTerm)resetCommunitySearch();if(state.communityChannel==='events'){announce(ui('演出信息由编辑发布。'));break;}state.forumComposer=!state.forumComposer;state.topicId=null;render();if(state.forumComposer)$(state.communityChannel==='all'?'.post-destination a':'#topic-form input')?.focus();break;
    case 'event-remove':if(state.page==='community-admin'&&state.user&&state.communityChannel==='events'){const updated=posts.filter(p=>!(p.id===target.dataset.id&&p.channel==='events'));if(storage.set('posts',updated)){posts=updated;render();}else announce('存储空间不足，未下架。');}break;
    case 'radio-language':language=language==='en'?'zh':'en';storage.set('radio-language',language);if(state.page==='legal'||state.page==='account'&&state.accountPanel==='deactivate'||current().managedContent&&state.page==='radio')render();else syncLanguage();break;
    case 'translate-draft':generateEnglish(state.result);break;
@@ -1364,8 +1426,14 @@
   }
   if(serverCommunity&&form.classList.contains('move-post-form'))return;
   if(serverCommunity&&form.id==='topic-form'){
-   if(!state.user||state.imageBusy||communityWriting||!form.reportValidity())return;const board=state.communityChannel,title=form.elements.title.value.trim(),text=form.elements.text.value.trim(),draft=forumDraft();
-   writeCommunity({action:'post',board,title,text,images:[...draft.images],original:board==='originals'&&form.elements.original.checked},async result=>{delete state.topicDrafts[board];state.forumComposer=false;if(result.status==='pending'){announce('已提交，等待管理员审核。');await loadCommunity();}else{location.hash=boardHref(board,result.id);announce('帖子已发布。');}});return;
+   if(!state.user||state.imageBusy||communityWriting||!form.reportValidity())return;
+   const key=state.communityChannel,draft=forumDraft(),board=draft.destination||key,title=form.elements.title.value.trim(),text=form.elements.text.value.trim();
+   if(!postBoards.includes(board)||board!==form.dataset.board||!title||!text)return;
+   writeCommunity({action:'post',board,title,text,images:[...draft.images],original:board==='originals'&&form.elements.original.checked},async result=>{
+    delete state.topicDrafts[key];state.forumComposer=false;
+    if(result.status==='pending'){announce('已提交，等待管理员审核。');if(miniPreview)location.replace(boardHref(board));else await loadCommunity();}
+    else{location.replace(boardHref(board,result.id));announce('帖子已发布。');}
+   });return;
   }
   if(serverCommunity&&form.classList.contains('reply-form')){
    if(!state.user||communityWriting||!form.reportValidity())return;const id=form.dataset.post,text=form.elements.text.value.trim();writeCommunity({action:'reply',parentId:id,text},async result=>{state.replyDrafts[id]='';await loadCommunity();announce(result.status==='pending'?'回复已提交，等待审核。':'回复已发布。');});return;
@@ -1375,13 +1443,13 @@
    const result=communityModel.move(posts,form.dataset.post,state.communityChannel,dest,event);if(result.error){announce(result.error);return;}if(!storage.set('posts',result.posts)){announce('存储空间不足，帖子未移动。');return;}posts=result.posts;render();announce('帖子及图片、回复已移动到'+boardName(dest)+'。');return;
   }
   if(form.id==='topic-form'){
-   const board=state.communityChannel,isEvent=board==='events';if(!state.user||state.imageBusy||!['community','community-admin','book'].includes(state.page)||isEvent&&state.page!=='community-admin'||form.dataset.board!==board)return;
+   const board=forumDraft().destination||state.communityChannel,isEvent=board==='events';if(!state.user||state.imageBusy||!['community','community-admin','book'].includes(state.page)||isEvent&&state.page!=='community-admin'||form.dataset.board!==board)return;
    const title=form.elements.title.value.trim(),text=form.elements.text.value.trim();if(!form.reportValidity()||!title||!text)return;const d=forumDraft();
    const event=isEvent?Object.fromEntries(['when','venue','lineup','ticket'].map(k=>[k,form.elements[k].value.trim()])):null;
    if(isEvent&&communityModel.validateEvent(event)){announce(communityModel.validateEvent(event));return;}
    const post={id:'topic-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),channel:board,author:state.user.name,authorName:listenerName(),title:title.slice(0,60),text:text.slice(0,3000),images:[...d.images],event,tags:board==='originals'&&form.elements.original?.checked?['original']:[],date:dateLabel(),createdAt:Date.now(),likes:0,liked:false,pinnedAt:0,replies:[]};
    const updated=[...posts.filter(p=>p.episode),...communityModel.retain([post,...posts.filter(p=>!p.episode)])];if(!storage.set('posts',updated)){announce('存储空间不足，帖子未保存。请减少图片后重试，草稿已保留。');return;}
-   posts=updated;delete state.topicDrafts[board];state.forumComposer=false;if(state.page==='community-admin')render();else location.hash=boardHref(board,post.id);announce('已保存在本机。');return;
+   posts=updated;delete state.topicDrafts[state.communityChannel];state.forumComposer=false;if(state.page==='community-admin')render();else location.hash=boardHref(board,post.id);announce('已保存在本机。');return;
   }
   if(form.classList.contains('reply-form')){
    if(!state.user)return;const text=form.elements.text.value.trim(),post=currentPost(form.dataset.post);if(!text||!post||post.channel==='events'||!form.reportValidity())return;
@@ -1398,7 +1466,15 @@
  root.addEventListener('change',event=>{
   const target=event.target;
   if(target.id==='profile-avatar-file'){prepareAvatar(target.files[0]);target.value='';return;}
-  if(target.id==='topic-images'){prepareTopicImages(target.files,state.communityChannel);target.value='';return;}
+  if(target.name==='destination'&&target.form?.id==='topic-form'&&miniPreview&&postBoards.includes(target.value)){
+   const draft=forumDraft();draft.destination=target.value;draft.original=false;render();return;
+  }
+  if(target.id==='topic-images'){
+   const files=Array.from(target.files);target.value='';
+   if(!files.length||state.imageBusy||communityWriting)return;
+   const draft=forumDraft(),pending=prepareTopicImages(files,draft,announce);render();
+   pending.then(images=>{if(images)draft.images.push(...images);if(['community','community-admin','book'].includes(state.page))render();});return;
+  }
   if(target.id==='collection-select'){state.collection=target.value;state.expanded=false;render();return;}
   if(target.id==='listen-file'){if(channelLocked()){announce('请先登录，再收听其他频道。');return;}
    const file=target.files[0];if(!file)return;

@@ -1,13 +1,17 @@
 {
-  "version": "v1.45",
+  "version": "v1.46",
   "announce": false,
   "publishedAt": "2026-12-24",
   "notes": {
     "zh": [
-      "社区下拉时列表跟随手指移动，松手后平滑回弹。刷新期间显示进度。"
+      "发帖时先从相册选图或拍照，预览后再写标题和正文，也可以直接写文字。",
+      "手机版论坛将版块置顶，搜索移到编辑推荐同一行，读取帖子时不再显示加载文字。",
+      "修复 App 内《最后一站》播放按钮被拦截的问题，点按剧照可直达 RaiPlay 原片。"
     ],
     "en": [
-      "The community feed follows your pull, shows progress while refreshing and springs back on release."
+      "Choose photos or take a picture before adding a title and text, or start a text-only post.",
+      "Mobile forums start with board tabs, keep search beside the filters and load posts without a status line.",
+      "Tap the poster for The Last Ride to open the official RaiPlay film outside the app."
     ]
   }
 }

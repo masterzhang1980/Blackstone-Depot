@@ -102,6 +102,8 @@ App.addListener('appStateChange',async({isActive})=>{if(isActive){fullscreen();w
 App.addListener('backButton',()=>{
   const open=document.querySelector('dialog[open]');
   if(open){open.close();return;}
+  const closeEditor=document.querySelector('.post-editor [data-action="forum-compose"]');
+  if(closeEditor){closeEditor.click();return;}
   if(location.hash.startsWith('#radio'))App.minimizeApp();
   else location.hash='radio';
 });

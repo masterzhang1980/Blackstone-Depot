@@ -200,6 +200,18 @@ async function session(runtime, options = {}) {
       assert.equal(app.page(), hash.slice(1).split('?')[0]); assert.doesNotMatch(app.html(), /brand-splash/);
     }
   });
+  await check('mobile composer keeps the board in the form and never posts just by opening it', async () => {
+    const hash='#community?channel=originals&compose=1';
+    const guest=await session(runtime,{hash});
+    assert.doesNotMatch(guest.html(),/id="topic-form"/);
+    const app=await session(runtime,{hash,listener:{id:'fixture',displayName:'Listener',accountType:'listener'}});
+    assert.match(app.html(),/class="community-page post-editor"/);
+    assert.match(app.html(),/name="title"[\s\S]*name="text"[\s\S]*name="destination"[\s\S]*value="originals" selected[\s\S]*name="original"/);
+    assert.doesNotMatch(app.html(),/value="events"|class="board-nav"|class="topic-feed"/);
+    assert.ok(!app.requests.some(r=>new URL(r.url).pathname==='/api/community'));
+    app.route('#community?channel=events&compose=1');await app.settle();
+    assert.doesNotMatch(app.html(),/id="topic-form"/);
+  });
   await check('fresh App startup retains the brand screen for 2000ms then opens radio', async () => {
     const app = await session(runtime, {hash: '', inspectSplash: true});
     assert.equal(app.page(), 'home'); assert.match(app.html(), /brand-splash/);
@@ -338,7 +350,9 @@ async function session(runtime, options = {}) {
     assert.equal(app.channel(), 'blackstone');
     app.route('#community?channel=jazz'); await app.settle();
     app.route('#community?channel=reading'); await app.settle();
-    assert.match(app.html(), /<h1>黑石音乐社区<\/h1>/);
+    assert.doesNotMatch(app.html(), /黑石音乐社区|正在读取社区内容|class="community-heading"/);
+    assert.match(app.html(), /class="board-nav"[\s\S]*?class="forum-filters"[^>]*>[^]*?data-forum-sort="featured"[^]*?data-action="community-search-toggle"[\s\S]*?<\/div><form class="community-search-form"/);
+    assert.equal((app.html().match(/data-action="community-search-toggle"/g)||[]).length,1);
     assert.doesNotMatch(app.html(),/BLACKSTONE MUSIC COMMUNITY/,'community no longer repeats the English subtitle below its translated heading');
     assert.doesNotMatch(app.html(), /channel=reading|读书/);
     assert.doesNotMatch(app.html(), /class="board-heading"|＋ 发帖/);
