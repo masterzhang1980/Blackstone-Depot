@@ -30,13 +30,18 @@ try{
  await expect(adminPost({entity:'words',action:'save',term:'secret',mode:'reject',enabled:true},mod),403);
  await expect(adminPost({entity:'words',action:'save',term:'secret',mode:'reject',enabled:true},admin));
  await expect(adminPost({entity:'words',action:'save',term:'审核词',mode:'review',enabled:true},admin));
- await expect(call('/api/community',{action:'post',board:'jazz',title:'bad',text:'Ｓ Ｅ\u200bＣＲＥＴ'},alice.cookie),400);
- const pending=await expect(call('/api/community',{action:'post',board:'jazz',title:'审核词',text:'待审'},alice.cookie),201);assert.equal(pending.status,'pending');
+ const images=['data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='];
+ for(const photos of [undefined,[]]){
+  const result=await expect(call('/api/community',{action:'post',board:'listening',title:'没有配图',text:'测试正文',images:photos},alice.cookie),400);
+  assert.equal(result.error,'社区帖子至少需要一张图片。');
+ }
+ await expect(call('/api/community',{action:'post',images,board:'jazz',title:'bad',text:'Ｓ Ｅ\u200bＣＲＥＴ'},alice.cookie),400);
+ const pending=await expect(call('/api/community',{action:'post',images,board:'jazz',title:'审核词',text:'待审'},alice.cookie),201);assert.equal(pending.status,'pending');
  await expect(call('/api/community/post?id='+pending.id),404);
  let rows=await expect(call('/api/admin/community?entity=content&status=pending',undefined,mod));assert.equal(rows.items.length,1);
  await expect(adminPost({entity:'content',action:'approve',id:pending.id,revision:1},mod));
- const jazz=await expect(call('/api/community',{action:'post',board:'jazz',title:'<script>safe</script>',text:'爵士帖子'},alice.cookie),201);
- const rock=await expect(call('/api/community',{action:'post',board:'blackstone',title:'精选',text:'全站'},bob.cookie),201);
+ const jazz=await expect(call('/api/community',{action:'post',images,board:'jazz',title:'<script>safe</script>',text:'爵士帖子'},alice.cookie),201);
+ const rock=await expect(call('/api/community',{action:'post',images,board:'blackstone',title:'精选',text:'全站'},bob.cookie),201);
  const writer=await register('writer@example.com');
  const state=await app.env.RADIO_AUDIO.get('cms/state.json');
  const catalog=await state.json();
@@ -50,22 +55,22 @@ try{
  await expect(call('/api/community',{action:'post',board:'jazz',episode:'003',text:'未发布'},alice.cookie),404);
  await expect(call('/api/community?board=news&episode=001'),400);
  await expect(adminPost({entity:'content',action:'move',id:note.id,revision:1,board:'news'},admin),400);
- const original=await expect(call('/api/community',{action:'post',board:'originals',title:'原创作品',text:'本人作品',original:true},writer.cookie),201);
- const untagged=await expect(call('/api/community',{action:'post',board:'originals',title:'讨论',text:'没有勾选'},writer.cookie),201);
- await expect(call('/api/community',{action:'post',board:'news',title:'新闻',text:'新闻内容'},writer.cookie),201);
+ const original=await expect(call('/api/community',{action:'post',images,board:'originals',title:'原创作品',text:'本人作品',original:true},writer.cookie),201);
+ const untagged=await expect(call('/api/community',{action:'post',images,board:'originals',title:'讨论',text:'没有勾选'},writer.cookie),201);
+ await expect(call('/api/community',{action:'post',images,board:'news',title:'新闻',text:'新闻内容'},writer.cookie),201);
  const aggregate=await expect(call('/api/community?board=all'));
  assert(aggregate.posts.some(p=>p.id===original.id));
  assert(aggregate.posts.every(p=>['collection','listening','originals','events'].includes(p.channel)&&!p.episode));
  assert.deepEqual((await expect(call('/api/community/search?q='+encodeURIComponent('新闻内容')))).posts,[]);
  await expect(call('/api/community?board=all&episode=001'),404);
- await expect(call('/api/community',{action:'post',board:'all',title:'错投',text:'测试'},writer.cookie),403);
+ await expect(call('/api/community',{action:'post',images,board:'all',title:'错投',text:'测试'},writer.cookie),403);
  const search=await expect(call('/api/community/search?q='+encodeURIComponent('原创作品')));
  assert(search.posts.some(row=>row.id===original.id));assert(search.posts.every(row=>['collection','originals','events','listening'].includes(row.channel)));
  await expect(call('/api/community/search?q=%20%20'),400);
- await expect(call('/api/community',{action:'post',board:'news',title:'错误标签',text:'新闻',original:true},writer.cookie),400);
+ await expect(call('/api/community',{action:'post',images,board:'news',title:'错误标签',text:'新闻',original:true},writer.cookie),400);
  assert.deepEqual((await expect(call('/api/community/post?id='+original.id))).post.tags,['original']);
  assert.deepEqual((await expect(call('/api/community/post?id='+untagged.id))).post.tags,[]);
- const otherPending=await expect(call('/api/community',{action:'post',board:'blackstone',title:'审核词',text:'其他板块待审'},writer.cookie),201);
+ const otherPending=await expect(call('/api/community',{action:'post',images,board:'blackstone',title:'审核词',text:'其他板块待审'},writer.cookie),201);
  const otherRows=await expect(call('/api/admin/community?entity=content&board=blackstone',undefined,mod));assert(!otherRows.items.some(row=>row.id===otherPending.id));assert(otherRows.items.some(row=>row.id===rock.id&&row.canManage===false));
  const publicJazz=await expect(call('/api/community?board=jazz',undefined,alice.cookie));assert.equal(publicJazz.posts.length,2);assert.deepEqual(publicJazz.moderators.jazz,['爵士版主']);
  await expect(adminPost({entity:'content',action:'hide',id:rock.id,revision:1,reason:'out of scope'},mod),403);
@@ -93,7 +98,7 @@ try{
  await expect(adminPost({entity:'content',action:'hide',id:reply.id,revision:2,reason:'scope'},mod),403);
  const before=await expect(call('/api/admin/community?entity=listeners',undefined,admin));assert.equal(before.total,3);assert(!JSON.stringify(before).includes('salt'));assert(!JSON.stringify(before).includes('hash'));
  await expect(adminPost({entity:'listeners',id:bob.id,revision:0,bannedUntil:0,mutedUntil:-1,reason:'禁言'},admin));
- await expect(call('/api/community',{action:'post',board:'jazz',title:'不可',text:'禁言'},bob.cookie),403);
+ await expect(call('/api/community',{action:'post',images,board:'jazz',title:'不可',text:'禁言'},bob.cookie),403);
  await expect(call('/api/listener/session',undefined,bob.cookie));
  await expect(adminPost({entity:'listeners',id:bob.id,revision:1,bannedUntil:-1,mutedUntil:0,reason:'封禁'},admin));
  await expect(call('/api/listener/session',undefined,bob.cookie),401);
@@ -111,7 +116,7 @@ try{
  await expect(call('/api/inbox',{id:message.id},alice.cookie));assert.equal((await expect(call('/api/inbox',undefined,alice.cookie))).unreadCount,0);
  const broadcast={entity:'messages',id:randomUUID(),recipient:'all',title:'广播测试',text:'仅隔离测试账号'};sent=await expect(adminPost(broadcast,admin),201);assert.equal(sent.recipientCount,3);
  const carol=await register('carol@example.com');assert.equal((await expect(call('/api/inbox',undefined,carol.cookie))).messages.length,0);
- await expect(call('/api/community',{action:'post',board:'events',title:'fake',text:'fake'},alice.cookie),403);
+ await expect(call('/api/community',{action:'post',images,board:'events',title:'fake',text:'fake'},alice.cookie),403);
  await expect(adminPost({entity:'content',action:'create-event',title:'演出',text:'内容',event:{when:'2026-12-12T20:00',venue:'黑石',lineup:'音乐人',ticket:'javascript:alert(1)'}},admin),400);
 
  // Dedicated editorial bylines: no listener account, explicit release and retry safety.

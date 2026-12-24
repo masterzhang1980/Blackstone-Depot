@@ -188,6 +188,7 @@ export function createCommunity({db, env, origin, auth, listeners}) {
       const board = parent?.board || input.board; if (!BOARDS.includes(board) || action === 'post' && board === 'events') fail('该板块由编辑发布。',403);
       const episode = action==='post' && input.episode!==undefined ? await episodeParent(board,input.episode) : '';
       const title = episode ? '第'+input.episode+'期留言' : action === 'post' ? clean(input.title,60,true) : '', body = clean(input.text,episode?500:action==='post'?3000:300,true), images = action==='post'?imagesOf(input.images):[];
+      if(action==='post'&&!episode&&board!=='events'&&!images.length)fail('社区帖子至少需要一张图片。');
       if(input.original!==undefined&&typeof input.original!=='boolean')fail('原创标签格式无效。');
       if(input.original===true&&(action!=='post'||board!=='originals'))fail('请在原创发布板块确认原创标签。');
       const status = await screening(title+'\n'+body), id = randomUUID();
