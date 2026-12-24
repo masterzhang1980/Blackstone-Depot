@@ -1,17 +1,15 @@
 {
-  "version": "v1.40",
+  "version": "v1.44",
   "announce": false,
-  "publishedAt": "2026-12-23",
+  "publishedAt": "2026-12-24",
   "notes": {
     "zh": [
-      "从个人中心、社区或商店返回电台，继续收听原来的频道和节目，手动暂停后保持暂停。",
-      "切换频道再回来，接着该频道上次听到的位置播放。",
-      "恢复官网浏览器标签页的橙底黑石图标。"
+      "在社区列表顶部下拉即可刷新。刷新失败时，原有帖子仍会保留。",
+      "新版官方群发站内信会显示「黑石电台 · 官方」署名。"
     ],
     "en": [
-      "Return from your account, community or store without restarting the episode. Manual pauses are preserved.",
-      "Switch back to a station to pick up where you left off.",
-      "Restored the Blackstone icon on browser tabs."
+      "Pull down at the top of a community feed to refresh. Posts stay visible if the refresh fails.",
+      "New station broadcasts are labeled Blackstone Radio · Official."
     ]
   }
 }
