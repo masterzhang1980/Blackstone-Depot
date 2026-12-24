@@ -1067,3 +1067,9 @@ button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-he
 /* Limit native browser refresh suppression to the forum feed. */
 html.forum-pull-enabled,html.forum-pull-enabled body{overscroll-behavior-y:contain}
 .forum-refresh-status{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translateX(-50%);z-index:1000;pointer-events:none;white-space:nowrap;padding:9px 17px;border:1px solid #ffffff24;border-radius:22px;color:#f0dfc9;background:#262927;box-shadow:0 4px 15px #0004;font:13px/1.5 system-ui,sans-serif}
+/* Mobile community pull: centre the progress indicator in the revealed space. */
+@media (prefers-reduced-motion:no-preference){
+ html.forum-pull-enabled .forum-refresh-status{top:calc(var(--safe-area-inset-top,env(safe-area-inset-top,0px)) + 6px);transform:translate(-50%,calc(var(--pull-offset,18px) - 50%));display:flex;align-items:center;gap:7px;padding:5px 12px}
+ html.forum-pull-enabled .forum-refresh-status.is-refreshing::before{content:'';width:12px;height:12px;border:2px solid #ffffff40;border-top-color:currentColor;border-radius:50%;animation:forum-busy .72s linear infinite}
+}
+@keyframes forum-busy{to{transform:rotate(360deg)}}

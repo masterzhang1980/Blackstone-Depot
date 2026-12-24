@@ -193,14 +193,39 @@
   return serverCommunity&&['community','book'].includes(state.page)&&!state.topicId&&!state.forumComposer&&!state.communitySearchTerm&&!state.communitySearchOpen&&!communityWriting&&!contentEdit;
  }
  let forumDrag=null,refreshBadge=null;
- function endForumPull(){forumDrag=null;refreshBadge?.remove();refreshBadge=null;}
+ // The dock is outside the feed. Keep it still when the feed follows the finger.
+ let forumOffset=0,forumReturn=null;
+ function moveForum(distance,holding=false){
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const feed=main.querySelector('.community-page');if(!feed)return;
+  forumReturn?.cancel();forumReturn=null;
+  forumOffset=holding?46:Math.min(distance,72)*.64+44*(1-Math.exp(-Math.max(0,distance-72)/110));
+  feed.style.transition=holding?'transform 160ms ease-out':'none';
+  feed.style.transform='translate3d(0,'+forumOffset+'px,0)';
+  refreshBadge.style.setProperty('--pull-offset',Math.round(forumOffset/2)+'px');
+  refreshBadge.classList.toggle('is-refreshing',holding);
+ }
+ function endForumPull(animate=true){
+  forumDrag=null;refreshBadge?.remove();refreshBadge=null;
+  if(!forumOffset)return;
+  // A completed request renders a fresh feed. Animate that element, not the detached one.
+  const feed=main.querySelector('.community-page'),from=forumOffset;
+  forumOffset=0;
+  if(!feed)return;
+  feed.style.removeProperty('transition');feed.style.removeProperty('transform');
+  if(animate&&feed.animate){
+   forumReturn=feed.animate([{transform:'translate3d(0,'+from+'px,0)'},{transform:'translate3d(0,0,0)'}],
+    {duration:280,easing:'cubic-bezier(.2,.85,.32,1)'});
+   forumReturn.onfinish=()=>{forumReturn=null;};
+  }
+ }
  function showForumPull(label){
   if(!refreshBadge){refreshBadge=document.createElement('div');refreshBadge.className='forum-refresh-status';refreshBadge.setAttribute('role','status');document.body.append(refreshBadge);}
   if(refreshBadge.textContent!==label)refreshBadge.textContent=label;
  }
  function atForumTop(){return window.scrollY<=0&&main.scrollTop<=0&&root.scrollTop<=0;}
  main.addEventListener('touchstart',event=>{
-  forumDrag=null;
+  if(forumDrag)endForumPull();
   if(communityLoading||!canPullForum()||!atForumTop()||event.touches.length!==1||!event.target.closest('.community-page')||event.target.closest('input,textarea,select,dialog,iframe,[contenteditable]'))return;
   const t=event.touches[0];forumDrag={x:t.clientX,y:t.clientY,ready:false,active:false};
  },{passive:true});
@@ -213,12 +238,13 @@
   if(event.cancelable)event.preventDefault();
   forumDrag.active=true;forumDrag.ready=dy>=72;
   showForumPull(forumDrag.ready?'松开更新':'下拉更新');
+  moveForum(dy);
  },{passive:false});
  main.addEventListener('touchend',async event=>{
   if(!forumDrag)return;
   const ready=forumDrag.ready&&!event.touches.length&&atForumTop()&&canPullForum()&&!communityLoading;
-  endForumPull();if(!ready)return;
-  showForumPull('正在更新…');const badge=refreshBadge;
+  if(!ready){endForumPull();return;}
+  forumDrag=null;showForumPull('正在更新…');moveForum(0,true);const badge=refreshBadge;
   try{await loadCommunity(false,true);}finally{if(badge===refreshBadge)endForumPull();}
  },{passive:true});
  main.addEventListener('touchcancel',()=>{if(forumDrag)endForumPull();},{passive:true});
@@ -1070,7 +1096,7 @@
   if(page==='delete-account'){
    next='account';emailLink=null;state.authOverride=false;state.accountPanel='deactivate';state.deletionError='';
   }
-  let warmEntry=false;endForumPull();if(serverCommunity){communitySequence++;communityLoading=false;communityError='';}
+  let warmEntry=false;endForumPull(false);if(serverCommunity){communitySequence++;communityLoading=false;communityError='';}
   if(!native&&next==='home')next='radio';
   if(next==='radio'){
    const requestedChannel=params.get('channel');

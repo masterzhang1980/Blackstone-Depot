@@ -1,15 +1,13 @@
 {
-  "version": "v1.44",
+  "version": "v1.45",
   "announce": false,
   "publishedAt": "2026-12-24",
   "notes": {
     "zh": [
-      "在社区列表顶部下拉即可刷新。刷新失败时，原有帖子仍会保留。",
-      "新版官方群发站内信会显示「黑石电台 · 官方」署名。"
+      "社区下拉时列表跟随手指移动，松手后平滑回弹。刷新期间显示进度。"
     ],
     "en": [
-      "Pull down at the top of a community feed to refresh. Posts stay visible if the refresh fails.",
-      "New station broadcasts are labeled Blackstone Radio · Official."
+      "The community feed follows your pull, shows progress while refreshing and springs back on release."
     ]
   }
 }
