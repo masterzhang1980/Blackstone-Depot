@@ -116,7 +116,49 @@ try{
 
  // Dedicated editorial bylines: no listener account, explicit release and retry safety.
  const column={entity:'content',action:'create-column',id:randomUUID(),board:'collection',byline:'collection',title:'唱片与名片',text:'听完一面。\n\n电台老友｜黑石电台原创专栏',confirmed:true};
+ for(const board of ['collection','listening']) {
+   const named={...column,id:randomUUID(),board,byline:'pen:严肃灵魂',title:'编辑署名 / '+board};
+   await expect(adminPost(named,admin),201);
+   const {post}=await expect(call('/api/community/post?id='+named.id));
+   assert.equal(post.authorName,'严肃灵魂');assert.equal(post.channel,board);
+   await expect(adminPost({...named,byline:'pen:小满'},admin),409);
+ }
+ for(const byline of ['pen:', 'pen:<图>', 'pen:两\n行']) await expect(adminPost({...column,id:randomUUID(),byline},admin),400);
+ const zhou={...column,id:randomUUID(),board:'listening',byline:'pen:老周翻面',title:'湿袜子专栏回归测试'};
+ await expect(adminPost({...zhou,confirmed:false},admin),400);
+ await expect(adminPost(zhou,mod),403);
+ await expect(adminPost({...zhou,episodeId:randomUUID()},admin),400);
+ assert.equal((await expect(adminPost(zhou,admin),201)).status,'published');
+ assert.equal((await expect(adminPost(zhou,admin))).id,zhou.id);
+ for(const route of ['/api/community?board=listening','/api/community?board=all','/api/community/search?q='+encodeURIComponent(zhou.title)]) {
+   const matches=(await expect(call(route))).posts.filter(p=>p.id===zhou.id);
+   assert.equal(matches.length,1);assert.equal(matches[0].authorName,'老周翻面');
+ }
  const boundaryPhoto=size=>{const bytes=Buffer.alloc(size);bytes.set([255,216,255]);return 'data:image/jpeg;base64,'+bytes.toString('base64')};
+ const featuredId='1d8702b1-0d13-41a2-a99a-8ed53b6230e8';
+ const hostCatalog=await (await app.env.RADIO_AUDIO.get('cms/state.json')).json();
+ const jazzOne=hostCatalog.episodes.find(e=>e.published?.channel==='jazz' && e.published.number==='001');
+ jazzOne.published.host='迷你苏打';
+ const featured={channel:'blackstone',number:'001',host:'暗地'};
+ hostCatalog.episodes.push({id:featuredId,draft:featured,published:featured});
+ await app.env.RADIO_AUDIO.put('cms/state.json',JSON.stringify(hostCatalog));
+ const legacy={...column,id:'84b9b315-d4c2-40ba-a46e-0c65bd2f0bbe',board:'listening',byline:'listening',title:'精选歌单回听'};
+ await expect(adminPost(legacy,admin),201);
+ const playlist={...legacy,id:randomUUID(),byline:'playlist',episodeId:jazzOne.id,expectedHost:'迷你苏打',title:'爵士歌单回听'};
+ await expect(adminPost(playlist,mod),403);
+ await expect(adminPost({...playlist,expectedHost:'暗地'},admin),409);
+ await expect(adminPost({...playlist,episodeId:randomUUID()},admin),409);
+ await expect(adminPost(playlist,admin),201);
+ await expect(adminPost(playlist,admin));
+ const normal={...legacy,id:randomUUID(),title:'普通歌单回听'};
+ await expect(adminPost(normal,admin),201);
+ for (const [id,host] of [[legacy.id,'暗地'],[playlist.id,'迷你苏打'],[normal.id,'夜班听众']]) {
+   const item=(await expect(call('/api/community/post?id='+id))).post;
+   assert.equal(item.authorName,host);assert(item.author.startsWith('column:') && item.author.length<=36);
+   for(const url of ['/api/community?board=listening','/api/community?board=all','/api/community/search?q='+encodeURIComponent('歌单回听')]) {
+     assert.equal((await expect(call(url))).posts.find(p=>p.id===id)?.authorName,host);
+   }
+ }
  const photoColumn={...column,id:randomUUID(),imageRights:true,title:'配图边界测试'};
  await expect(adminPost({...photoColumn,images:Array(7).fill(boundaryPhoto(32))},admin),400);
  await expect(adminPost({...photoColumn,images:[boundaryPhoto(2*1024*1024+1)]},admin),400);

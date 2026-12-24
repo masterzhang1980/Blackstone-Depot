@@ -17,7 +17,19 @@ const pageOf = url => { const value = Number(url.searchParams.get('page') || 0);
 const nativeClient = request => ['android', 'ios'].includes(request.headers.get('X-Blackstone-Client'));
 const channelNames = { blackstone:'黑石精选', jazz:'爵士', hiphop:'电子嘻哈', retro:'复古流行', instrumental:'纯音乐' };
 const columnAuthors = {"collection":"黑胶管理员","news":"黑石快讯","originals":"原创放映室","events":"现场手记","listening":"夜班听众"};
-const columnByline = id => typeof id === 'string' && id.startsWith('column:') && Object.hasOwn(columnAuthors,id.slice(7)) ? columnAuthors[id.slice(7)] : '';
+const namedColumn = key => typeof key==='string' && key.length<=20 && /^pen:[\p{L}\p{N}·]{1,16}$/u.test(key);
+const columnByline = id => typeof id==='string' && id.startsWith('column:') && namedColumn(id.slice(7)) ? id.slice(11) : legacyColumnByline(id);
+const legacyColumnByline = id => typeof id === 'string' && id.startsWith('column:') && Object.hasOwn(columnAuthors,id.slice(7)) ? columnAuthors[id.slice(7)] : '';
+// Published before the editor could attach an episode. Keep the original author ID and URL.
+const firstPlaylist = '84b9b315-d4c2-40ba-a46e-0c65bd2f0bbe';
+const firstEpisode = '1d8702b1-0d13-41a2-a99a-8ed53b6230e8';
+// A namespaced episode UUID fits the existing VARCHAR(36), separate from member accounts.
+const playlistKey = id => 'column:pl:' + Buffer.from(id.replaceAll('-', ''), 'hex').toString('base64url');
+function playlistOf(row) {
+  if (row.kind !== 'post') return '';
+  if (row.id === firstPlaylist && row.author_id === 'column:listening') return playlistKey(firstEpisode);
+  return /^column:pl:[A-Za-z0-9_-]{22}$/.test(row.author_id) ? row.author_id : '';
+}
 const maxApplicationAudio = 100 * 1024 * 1024;
 const maxApplicationBody = maxApplicationAudio + 1024 * 1024;
 const feedBoards = ['collection','listening','originals','events'];
@@ -100,8 +112,24 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     if (!legacy && !data.episodes.some(({published})=>published?.channel===board && published.number===number)) fail('节目尚未发布或已下架。',404);
     return 'episode:'+number;
   }
+  async function withPlaylistHosts(rows) {
+    if (!rows.some(playlistOf)) return rows;
+    const {data} = await readState(env);
+    const hosts = new Map();
+    for (const {id,published} of data.episodes) {
+      if (uuid(id) && CHANNELS.includes(published?.channel) && typeof published.host === 'string' && published.host.trim()) {
+        hosts.set(playlistKey(id),published.host.trim());
+      }
+    }
+    return rows.map(row => {
+      const key = playlistOf(row);
+      if (!key) return row;
+      const fallback = row.id === firstPlaylist ? '暗地' : '节目歌单';
+      return {...row,playlistHost:hosts.get(key) || fallback};
+    });
+  }
   function serialize(row, liked=false) {
-    return {id:row.id,kind:row.kind,parentId:row.parent_id,channel:row.board,episode:episodeOf(row),title:row.title,text:row.body,author:row.author_id,authorName:columnByline(row.author_id) || row.display_name || '已注销听众',date:new Date(Number(row.created_at)).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}),images:JSON.parse(row.images),event:JSON.parse(row.event_data),createdAt:Number(row.created_at),pinnedAt:Number(row.pinned_at),likes:Number(row.likes||0),liked,replyCount:Number(row.reply_count||0),replies:[],revision:Number(row.revision),status:row.status,reason:row.reason,tags:Number(row.is_original)?['original']:[]};
+    return {id:row.id,kind:row.kind,parentId:row.parent_id,channel:row.board,episode:episodeOf(row),title:row.title,text:row.body,author:row.author_id,authorName:row.playlistHost || columnByline(row.author_id) || row.display_name || '已注销听众',date:new Date(Number(row.created_at)).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'}),images:JSON.parse(row.images),event:JSON.parse(row.event_data),createdAt:Number(row.created_at),pinnedAt:Number(row.pinned_at),likes:Number(row.likes||0),liked,replyCount:Number(row.reply_count||0),replies:[],revision:Number(row.revision),status:row.status,reason:row.reason,tags:Number(row.is_original)?['original']:[]};
   }
   async function serializePost(row, account, detail=false) {
     const liked = account && await db.prepare('SELECT post_id FROM community_likes WHERE post_id=? AND account_id=?').get(row.id,account.id);
@@ -117,14 +145,14 @@ export function createCommunity({db, env, origin, auth, listeners}) {
       const row = await db.prepare(selection+" WHERE c.id=? AND c.kind='post' AND c.status='published'").get(url.searchParams.get('id') || '');
       if (!row) fail('帖子不存在或已下架。',404);
       if (episodeOf(row)) await episodeParent(row.board,episodeOf(row));
-      return json({post:await serializePost(row,account,true)});
+      return json({post:await serializePost((await withPlaylistHosts([row]))[0],account,true)});
     }
     if (url.pathname === '/api/community/search') {
       const query=clean(url.searchParams.get('q')||'',100,true),page=pageOf(url);
       const boards=feedBoards;
       const placeholders=boards.map(()=>'?').join(',');
       const rows=await db.prepare(selection+` WHERE c.kind='post' AND c.status='published' AND c.board IN (${placeholders}) AND (instr(lower(c.title),lower(?))>0 OR instr(lower(c.body),lower(?))>0 OR instr(lower(c.event_data),lower(?))>0) ORDER BY c.created_at DESC,c.id DESC LIMIT 21 OFFSET ${page*20}`).all(...boards,query,query,query);
-      return json({posts:await Promise.all(rows.slice(0,20).map(row=>serializePost(row,account))),hasMore:rows.length>20,page});
+      return json({posts:await Promise.all((await withPlaylistHosts(rows.slice(0,20))).map(row=>serializePost(row,account))),hasMore:rows.length>20,page});
     }
     const board = url.searchParams.get('board') || 'collection', mine = url.searchParams.get('mine') === '1', page = pageOf(url);
     const aggregate = board === 'all' && !mine && !url.searchParams.has('episode');
@@ -142,7 +170,7 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     if(!mine&&board==='events'){where+=' AND c.event_at'+(sort==='past'?'<':'>=')+'?';params.push(Date.now());}
     const order=!mine&&board==='events'?'c.event_at '+(sort==='past'?'DESC':'ASC')+',':!mine&&(sort==='hot'||sort==='featured')?'c.pinned_at DESC,':'';
     const rows = await db.prepare(selection+' WHERE '+where+` ORDER BY ${order}c.created_at DESC,c.id DESC LIMIT 21 OFFSET ${page*20}`).all(...params);
-    return json({posts:await Promise.all(rows.slice(0,20).map(row=>serializePost(row,account))),hasMore:rows.length>20,page,moderators:await moderators()});
+    return json({posts:await Promise.all((await withPlaylistHosts(rows.slice(0,20))).map(row=>serializePost(row,account))),hasMore:rows.length>20,page,moderators:await moderators()});
   }
   async function userWrite(request, input) {
     const user = await listeners.authenticate(request); await assertAccountAllowed(db,user.id,true);
@@ -282,7 +310,7 @@ export function createCommunity({db, env, origin, auth, listeners}) {
         if (status !== 'all') { sql+=' AND c.status=?';params.push(status); }
         if (query) { sql+=' AND (c.id=? OR c.title LIKE ? OR c.body LIKE ?)';params.push(query,'%'+query+'%','%'+query+'%'); }
         sql+=` ORDER BY c.created_at DESC,c.id DESC LIMIT 31 OFFSET ${offset}`;
-        const rows = await db.prepare(sql).all(...params); return json({items:rows.slice(0,30).map(row=>({...serialize(row),kind:row.kind,parentId:row.parent_id,canManage:boards.includes(row.board)})),hasMore:rows.length>30,page});
+        const rows = await db.prepare(sql).all(...params); return json({items:(await withPlaylistHosts(rows.slice(0,30))).map(row=>({...serialize(row),kind:row.kind,parentId:row.parent_id,canManage:boards.includes(row.board)})),hasMore:rows.length>30,page});
       }
       if (entity === 'reports') sql=`SELECT r.id,r.content_id,r.reason,r.status,r.created_at,c.board,c.title,c.body FROM community_reports r JOIN community_content c ON c.id=r.content_id WHERE c.board IN (${marks}) ORDER BY r.created_at DESC,r.id DESC LIMIT 31 OFFSET ${offset}`;
       else sql=`SELECT * FROM moderation_audit WHERE board IN (${marks})${actor.role==='administrator'?" OR board=''":''} ORDER BY at DESC,id DESC LIMIT 31 OFFSET ${offset}`;
@@ -306,8 +334,23 @@ export function createCommunity({db, env, origin, auth, listeners}) {
         adminOnly(actor);
         const {id,board,byline} = input;
         if (!uuid(id) || input.confirmed !== true) fail('请先预览并确认发布。');
-        if (typeof board !== 'string' || !Object.hasOwn(columnAuthors,board) || typeof byline !== 'string' || !Object.hasOwn(columnAuthors,byline)) fail('请选择社区板块和专栏署名。');
-        const author = 'column:'+byline, title = clean(input.title,60,true), body = clean(input.text,3000,true);
+        if (typeof board !== 'string' || !Object.hasOwn(columnAuthors,board)) fail('请选择有效的社区板块。');
+        if (typeof byline !== 'string') fail('请从署名菜单选择作者。');
+        let author, display;
+        if (byline === 'playlist') {
+          if (board !== 'listening' || !uuid(input.episodeId)) fail('请为歌单选择已发布节目。');
+          const {data}=await readState(env);
+          const episode=data.episodes.find(row=>row.id===input.episodeId)?.published;
+          if (!episode || !CHANNELS.includes(episode.channel) || typeof episode.host !== 'string' || !episode.host.trim() || episode.host.trim() !== input.expectedHost) fail('节目已下架或主持人已变更，请重新选择节目。',409);
+          display=episode.host.trim();
+          author=playlistKey(input.episodeId);
+        } else {
+          if (!Object.hasOwn(columnAuthors,byline) && !namedColumn(byline)) fail('专栏署名无效，请从署名菜单重新选择作者。');
+          if (input.episodeId != null) fail('普通专栏不能关联节目，请重新选择署名。');
+          author='column:'+byline;
+          display=columnByline(author);
+        }
+        const title = clean(input.title,60,true), body = clean(input.text,3000,true);
         if (!body.endsWith('电台老友｜黑石电台原创专栏')) fail('请保留专栏署名说明。');
         const images = imagesOf(input.images), event = eventOf(input.event,board);
         if (images.length && input.imageRights !== true) fail('请确认有权使用这些配图。');
@@ -318,9 +361,9 @@ export function createCommunity({db, env, origin, auth, listeners}) {
           if (prior.author_id !== author || prior.board !== board || prior.title !== title || prior.body !== body || prior.images !== JSON.stringify(images) || prior.event_data !== JSON.stringify(event) || Number(prior.is_original) !== original || !['published','pending'].includes(prior.status)) fail('该稿件已有发布记录，请在后台核对。',409);
           return json({ok:true,id,status:prior.status});
         }
-        const status = await screening([title,body,event?.venue,event?.lineup,event?.ticket].join('\n'));
+        const status = await screening([namedColumn(byline) ? display : '',title,body,event?.venue,event?.lineup,event?.ticket].join('\n'));
         await db.prepare('INSERT INTO community_content VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id,'post','',board,author,title,body,JSON.stringify(images),JSON.stringify(event),eventAt(event),original,status,'',0,now,now,1);
-        await audit(actor,action,id,board,columnAuthors[byline]+' / '+title);
+        await audit(actor,action,id,board,display+' / '+title);
         return json({ok:true,id,status},201);
       }
       if (action === 'create-event') {

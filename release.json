@@ -1,16 +1,34 @@
 {
-  "version": "v1.40",
-  "columnPublisher": "desktop-admin-confirmed",
+  "version": "v1.41",
+  "columnPublisher": "desktop-admin-confirmed-named-byline",
   "status": "development",
   "privacyPolicyVersion": "2026-12-18",
   "listenerDeletion": "settings-and-web-password-confirmation",
-  "productionRelease": "v1.39-community-layout-language-20261223-1797967968116200843",
+  "productionRelease": "v1.40-radio-resume-20261223-1797972006702470657",
   "baselineVerifiedOn": "2026-12-23",
-  "productionBaseline": "v1.39-community-layout-language-20261223-1797967968116200843",
-  "targetRelease": "v1.40-radio-resume-20261223",
-  "nativeAccountNavigation": ["home", "store", "community", "messages", "account"],
-  "mobileWebAccountNavigation": ["radio", "store", "community", "messages", "account"],
-  "mobileWebRadioNavigation": ["simple", "store", "community", "messages", "account"],
+  "productionBaseline": "v1.40-radio-resume-20261223-1797972006702470657",
+  "targetRelease": "v1.41-byline-20261224",
+  "nativeAccountNavigation": [
+    "home",
+    "store",
+    "community",
+    "messages",
+    "account"
+  ],
+  "mobileWebAccountNavigation": [
+    "radio",
+    "store",
+    "community",
+    "messages",
+    "account"
+  ],
+  "mobileWebRadioNavigation": [
+    "simple",
+    "store",
+    "community",
+    "messages",
+    "account"
+  ],
   "episodeBrowsing": "web-and-app-collapsible-list",
   "radioReturn": "keep-live-position-or-resume-navigation-pause-per-channel-in-session",
   "episodeOrder": "first-episode-default-ascending-only",
