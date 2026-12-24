@@ -9,6 +9,11 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    int interfaceBuild;
+    @Override protected void load() {
+        interfaceBuild = BlackstoneUpdatePlugin.selectInterface(this, bridgeBuilder);
+        super.load();
+    }
     @Override public void onCreate(Bundle savedInstanceState) {
         registerPlugin(BlackstonePlayerPlugin.class);
         registerPlugin(BlackstoneSessionPlugin.class);

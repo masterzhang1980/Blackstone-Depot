@@ -55,6 +55,10 @@ const audio=new NativeAudio({plugin,metadata:id=>{
   return ticket;
 }});
 window.BlackstoneNative={audio,platform,mountReceiver,
+  ...(updates?{
+    interfaceReady:()=>updates.ready(),
+    stageUpdate:(release,install=false)=>updates.stage({version:release.version,versionCode:release.versionCode,uiMinBuild:release.uiMinBuild,bytes:release.bytes,sha256:release.sha256,updateSignature:release.updateSignature,install}),
+  }:{}),
   getAppInfo:()=>App.getInfo(),
   fetchAppRelease:()=>request('/app-release.json'),
   openUpdateDownload:url=>updates?updates.openDownload({url}):Promise.reject(new Error('Android only')),

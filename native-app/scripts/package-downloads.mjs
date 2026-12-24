@@ -33,6 +33,10 @@ const manifest = {schemaVersion: 1, version, publishedAt: notes.publishedAt, not
     bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), buildType: 'release'},
   ios: {available: false, minimumOS: '17.0'},
 };
+const minBuild=releaseConfig.androidUiMinBuild;
+if(!Number.isSafeInteger(minBuild)||minBuild<26||minBuild>versionCode||!signature.includes('Signer #1 certificate SHA-256 digest: 55df92f639fa85b8a35bea6925cad0fed01c3513ba3cf5a9d93a486a3ec8f641'))throw new Error('Invalid update compatibility or signer');
+manifest.android.uiMinBuild=minBuild;
+manifest.android.updateSignature=execFileSync(path.join(env.JAVA_HOME,'bin/java'),[path.join(root,'scripts/SignUpdate.java'),version,String(versionCode),String(minBuild),String(bytes.length),manifest.android.sha256],{encoding:'utf8'}).trim();
 fs.writeFileSync(path.join(output, 'app-release.json'), JSON.stringify(manifest, null, 2) + '\n');
 fs.writeFileSync(path.join(output, 'android-verification.txt'), signature + '\n' + metadata);
 const commit = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: repo, encoding: 'utf8'}).trim();

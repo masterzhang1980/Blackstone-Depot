@@ -1078,6 +1078,10 @@
   if(state.user&&publisherAccount===state.user.id&&publisherAccess?.canUpload)main.querySelectorAll('.account-hub a[data-action="publish-entry"]').forEach(link=>{const label=link.querySelector('span');if(label)label.textContent='发布电台';else link.textContent='发布电台';});
   header();updateDock();
   syncLanguage();restoreEmailDraft();appUpdates?.render();
+  if(native?.interfaceReady&&!interfaceConfirmed&&state.page!=='home'&&main.firstElementChild){
+   interfaceConfirmed=true;
+   setTimeout(()=>native.interfaceReady().catch(()=>{}),2000);
+  }
   if(['publish','account'].includes(state.page)&&serverCommunity&&state.user&&publisherAccount!==state.user.id&&!publisherLoading)loadPublisher();
   const nav=$('#mobile-channel-scroll');if(nav)nav.scrollLeft=navOffset;
  }
@@ -1233,7 +1237,7 @@
   activateProgram(false);await startCurrentProgram();
  }
  if(native)window.addEventListener('blackstone-toggle-playback',()=>play());
- let stationSharing,appUpdates;
+ let stationSharing,appUpdates,interfaceConfirmed=false;
  function initAppUpdates(){
   if(!native||native.platform!=='android'||!window.BlackstoneUpdates)return;
   appUpdates ||= window.BlackstoneUpdates.create({root,native,english});

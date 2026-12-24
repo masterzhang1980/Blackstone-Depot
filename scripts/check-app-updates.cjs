@@ -41,3 +41,17 @@ test('account reminder survives snoozing the banner, switches languages and clea
  f.english();f.updates.render();assert.equal(f.badge.textContent,'Update available');
  const current=fixture({build:'5'});await current.updates.check();assert.equal(current.badge.hidden,true);
 });
+
+test('signed interface updates are staged without an install prompt or browser navigation',async()=>{
+ const f=fixture(),actions=[];
+ f.native.stageUpdate=async(row,install)=>{actions.push([row.versionCode,install]);return {status:'staged'};};
+ await f.updates.check();assert.deepEqual(actions,[[5,false]]);assert.equal(f.banner.hidden,true);assert.match(f.settings.innerHTML,/下次启动生效/);assert.equal(f.opened(),'');
+});
+test('full APK waits for explicit install; metered connections retry on foreground',async()=>{
+ const f=fixture(),actions=[];
+ f.native.stageUpdate=async(row,install)=>{actions.push(install);return {status:install?'installer':actions.length===1?'metered':'downloaded'};};
+ await f.updates.check();assert.match(f.settings.innerHTML,/非计费网络/);await f.updates.check();assert.match(f.banner.innerHTML,/确认安装/);assert.deepEqual(actions,[false,false]);f.click('download');await new Promise(setImmediate);assert.deepEqual(actions,[false,false,true]);assert.equal(f.opened(),'');
+});
+test('a rejected update never opens the browser or offers an unverified install',async()=>{
+ const f=fixture();f.native.stageUpdate=async()=>{throw Error('invalid signature')};await f.updates.check();assert.equal(f.banner.hidden,true);assert.equal(f.opened(),'');assert.match(f.settings.innerHTML,/暂时无法检查更新/);
+});

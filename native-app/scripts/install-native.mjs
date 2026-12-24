@@ -13,6 +13,9 @@ const gradle=r('android/app/build.gradle');let android=await fs.readFile(gradle,
 const include="apply from: '../../android-support/integration/blackstone-player.gradle'";
 if(!android.includes(include))android+='\n'+include+'\n';
 android=android.replace(/versionName "[^"]+"/,`versionName "${appVersion}"`);
+const release=JSON.parse(await fs.readFile(r('../release.json'),'utf8'));
+if(release.androidVersionName!==appVersion||!Number.isSafeInteger(release.androidVersionCode)||release.androidVersionCode<1)throw new Error('Invalid Android release metadata');
+android=android.replace(/versionCode \d+/,`versionCode ${release.androidVersionCode}`);
 await fs.writeFile(gradle,android);
 await fs.copyFile(r('android-support/integration/MainActivity.java.snippet'),r('android/app/src/main/java/net/blkstone/radio/MainActivity.java'));
 const appDir=r('ios/App/App'),sources=r('plugins/blackstone-player/ios/Sources/BlackstonePlayerPlugin');
