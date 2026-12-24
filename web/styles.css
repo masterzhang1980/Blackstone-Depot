@@ -460,7 +460,6 @@ dialog{color:var(--text);background:var(--bg);border:1px solid var(--line);borde
 @media(max-width:355px){.phone-preview .main-station-button strong{font-size:18px}.phone-preview .main-station-button img{width:32px;height:32px}.phone-preview .main-station-button{gap:8px}.phone-preview .radio-hours-status{font-size:10px}.phone-preview .radio-hours-status small{font-size:7px}}
 
 /* Compact mobile player: episode selection beside the title, controls above the dial. */
-.phone-preview .radio-page{padding-top:8px}
 .phone-preview .radio-page>.channel-selection{margin:0 0 6px;border:0}
 .phone-preview .radio-page>.receiver{margin-top:0;padding:14px 12px}
 .phone-preview .receiver .receiver-top{margin-bottom:12px}
@@ -665,7 +664,6 @@ html[lang=en] .station-key{letter-spacing:0}
  .community-layout{display:block}.board-nav{position:static;flex-direction:row;overflow-x:auto;gap:6px;margin:0 -20px 24px;padding:0 20px 8px;scrollbar-width:thin}.board-nav a{white-space:nowrap;flex-shrink:0;gap:8px;border:0;padding:8px 10px;border-radius:0;font-size:11px}.board-nav a small{display:none}.board-nav .events-board{margin:0;padding:8px 10px}.board-nav .selected{border:0;color:#ffad72}
  .board-heading{padding-bottom:19px}.board-heading h2{font-size:17px}.topic-row{gap:12px;padding:12px 0}.topic-main h3{font-size:15px}.topic-main>p{font-size:12px}.topic-main>small{font-size:10px;gap:6px}.topic-thumb{width:48px;height:48px}.event-fields{grid-template-columns:1fr}.forum-thread h2{font-size:23px}.thread-body{font-size:14px}.event-details{padding:12px 15px}.event-details>div{gap:10px}.forum-filters{gap:19px}.forum-filters button{font-size:11px}.community-listening{gap:8px;font-size:10px}.community-listening a{max-width:85px;line-height:1.8}.forum-empty{padding:55px 0}.forum-empty h3{font-size:17px}
 }
-.phone-preview .community-page{padding-top:calc(8px + env(safe-area-inset-top,0px))}
 .phone-preview .community-heading{display:block;position:relative}
 .phone-preview .community-heading .eyebrow{display:block;min-height:0;margin:4px 0 0;padding-right:112px;font-size:9px;line-height:1.4}
 .phone-preview .community-heading>.community-search-toggle{position:absolute;top:0;right:0}
@@ -1082,12 +1080,13 @@ html.forum-pull-enabled,html.forum-pull-enabled body{overscroll-behavior-y:conta
 .forum-film a.film-screen{display:block;text-decoration:none;color:inherit}
 
 /* Mobile forum: one board row and one toolbar; native shell owns its safe area. */
-.phone-preview .community-page.compact-feed{padding-top:calc(4px + env(safe-area-inset-top,0px))}
-.native-app .phone-preview .community-page.compact-feed{padding-top:4px}
-.phone-preview .compact-feed .community-layout{display:block}
-.phone-preview .compact-feed .board-nav{display:flex;justify-content:space-between;align-items:center;gap:0 clamp(3px,1vw,6px);margin:0 auto;padding:0;max-width:540px;width:100%;flex-wrap:wrap}
-.phone-preview .compact-feed .board-nav a{margin:0;padding:5px 0;flex:none;min-height:40px;white-space:nowrap;border:0;border-bottom:2px solid transparent;font-size:var(--section-nav-size)}
-.phone-preview .compact-feed .board-nav a.selected{border-bottom-color:#f17b38;color:#ffad72}
+.phone-preview .community-layout{display:block}
+.phone-preview .community-page .board-nav{position:static;display:flex;flex-flow:row wrap;justify-content:space-between;align-items:center;gap:0 clamp(3px,1vw,6px);margin:0 auto 12px;padding:0;width:100%;max-width:var(--bar-width)}
+.phone-preview .compact-feed .board-nav{margin-bottom:0}
+.phone-preview .board-nav:lang(en) a:has(.board-short) .board-full{display:none}
+.phone-preview .board-nav:lang(en) a .board-short{display:inline}
+.phone-preview .community-page .board-nav a{margin:0;padding:5px 0;flex:none;min-height:var(--bar-height);white-space:nowrap;border:0;border-bottom:2px solid transparent;font-size:var(--section-nav-size)}
+.phone-preview .community-page .board-nav a.selected{border-bottom-color:#f17b38;color:#ffad72}
 .phone-preview .compact-feed :is(.forum-filters,.board-heading){display:flex;align-items:center;gap:18px;padding:4px 0 8px;margin:0}
 .phone-preview .compact-feed .community-search-toggle{margin-inline-start:auto;flex:none;border:0;border-radius:50%;background:none;justify-content:center}
 .phone-preview .compact-feed .community-search-toggle img{filter:brightness(0) invert(.86)}
@@ -1111,7 +1110,7 @@ html:has(#post-sheet[open]){overflow:hidden}
 #post-sheet p{margin:0;padding:8px 20px 14px;color:#f2b685;text-align:center;font-size:13px}
 @media(prefers-reduced-motion:no-preference){#post-sheet[open]{animation:post-sheet-in .18s ease-out}@keyframes post-sheet-in{from{transform:translateY(100%)}}}
 .phone-preview:has(.post-editor) .community-bottom-nav{display:none!important}
-.phone-preview .post-editor #topic-form{max-width:580px;margin:0 auto;gap:18px;padding:12px 0 36px;border:0}
+.phone-preview .post-editor #topic-form{max-width:580px;margin:0 auto;gap:18px;padding:0 0 36px;border:0}
 .post-editor #topic-form h2,.post-editor .draft-images{margin:0}
 .post-editor .draft-images{max-width:none;gap:8px}
 .post-editor .topic-image{border-radius:8px}
@@ -1120,3 +1119,58 @@ html:has(#post-sheet[open]){overflow:hidden}
 .post-editor .post-board{display:flex;flex-direction:row;align-items:center;justify-content:space-between}
 .post-editor .post-board select{width:auto;max-width:68%;min-height:44px;color:var(--text)}
 .post-editor #topic-form :is(input[name=title],textarea){font-size:16px}
+
+/* The mobile Community row sets the shared header geometry. The native root
+   already applies the device insets; immersive playback and splash own theirs. */
+.phone-preview:not(.is-simple):not([data-page=home]) #main{
+ --bar-offset:4px;
+ --bar-height:40px;
+ --bar-gutter:20px;
+ --bar-width:540px;
+ --bar-action:44px;
+ padding-top:var(--bar-offset);
+}
+html:not(.native-app) .phone-preview:not(.is-simple):not([data-page=home]) #main{
+ padding-top:calc(var(--bar-offset) + var(--safe-area-inset-top,env(safe-area-inset-top,0px)));
+ padding-left:var(--safe-area-inset-left,env(safe-area-inset-left,0px));
+ padding-right:var(--safe-area-inset-right,env(safe-area-inset-right,0px));
+}
+.phone-preview:not(.is-simple) #main>:is(.radio-page,.community-page,.account-hub,.inner-page){
+ padding-inline:var(--bar-gutter);
+ padding-top:0;
+}
+.phone-preview #main :is(.channel-selection,.compact-feed .board-nav,.mobile-bar,.account-topbar){
+ max-width:var(--bar-width);
+ margin-inline:auto;
+ min-height:var(--bar-height);
+}
+.phone-preview:not(.is-simple) .channel-selection .channel-key-group .station-key{min-height:var(--bar-height)}
+.phone-preview #main :is(.mobile-bar,.account-topbar){
+ display:grid;
+ grid-template-columns:var(--bar-action) minmax(0,1fr) var(--bar-action);
+ align-items:center;
+ gap:0;
+ margin-bottom:16px;
+}
+.phone-preview #main>.mobile-bar{width:calc(100% - 2 * var(--bar-gutter))}
+.phone-preview #main :is(.mobile-bar,.account-topbar)>:is(h1,h2){
+ font-size:clamp(16px,4.5vw,17px);
+ font-weight:550;
+ letter-spacing:.02em;
+ line-height:1.35;
+ text-align:center;
+ margin:0;
+ overflow-wrap:anywhere;
+}
+.phone-preview #main :is(.mobile-bar,.account-topbar)>:is(a,button){
+ display:flex;align-items:center;justify-content:center;
+ width:var(--bar-action);height:var(--bar-height);min-height:var(--bar-height);
+ margin:0;padding:0;border:0;background:transparent;color:inherit;
+}
+.phone-preview #main :is(.mobile-bar,.account-topbar)>:first-child{justify-content:flex-start}
+.phone-preview #main :is(.mobile-bar,.account-topbar)>:is(a,button):last-child{justify-content:flex-end}
+.phone-preview .mobile-bar .community-search-toggle img{filter:brightness(0) invert(.86)}
+.phone-preview #main .account-dropdown{top:calc(var(--bar-height) + 8px);inset-inline:var(--bar-gutter)}
+.phone-preview .mobile-bar+.inner-page>.return-link:first-child,
+.phone-preview .mobile-bar+.blackstone-store>.eyebrow{display:none}
+.phone-preview .mobile-bar+.inner-page>h1{margin-top:0}

@@ -200,12 +200,27 @@ async function session(runtime, options = {}) {
       assert.equal(app.page(), hash.slice(1).split('?')[0]); assert.doesNotMatch(app.html(), /brand-splash/);
     }
   });
+  await check('phone pages share one heading with contextual back links; desktop keeps its own header', async () => {
+    for (const options of [{}, {web: true, mobile: true}, {web: true}]) {
+      const app = await session(runtime, {...options, hash: '#store'});
+      for (const page of ['store', 'messages', 'cart', 'about', 'legal', 'publish', 'community?channel=listening&post=one&from=all']) {
+        app.route('#'+page); await app.settle();
+        const bars = app.html().match(/<header class="mobile-bar">.*?<\/header>/g) || [];
+        if (options.web && !options.mobile) {assert.equal(bars.length, 0, page); continue;}
+        assert.equal(bars.length, 1, page);
+        const target = page==='cart' ? '#account' : page.startsWith('community') ? '#community?channel=all' : '#radio';
+        assert.ok(bars[0].includes(`href="${target}"`), page);
+        assert.match(bars[0], /aria-label="[^"]+"/);
+      }
+    }
+  });
   await check('mobile composer keeps the board in the form and never posts just by opening it', async () => {
     const hash='#community?channel=originals&compose=1';
     const guest=await session(runtime,{hash});
     assert.doesNotMatch(guest.html(),/id="topic-form"/);
     const app=await session(runtime,{hash,listener:{id:'fixture',displayName:'Listener',accountType:'listener'}});
     assert.match(app.html(),/class="community-page post-editor"/);
+    assert.match(app.html(), /<header class="mobile-bar">.*data-action="forum-compose".*<h1>发布图片帖子<\/h1>/);
     assert.match(app.html(),/name="title"[\s\S]*name="text"[\s\S]*name="destination"[\s\S]*value="originals" selected[\s\S]*name="original"/);
     assert.doesNotMatch(app.html(),/value="events"|class="board-nav"|class="topic-feed"/);
     assert.ok(!app.requests.some(r=>new URL(r.url).pathname==='/api/community'));
