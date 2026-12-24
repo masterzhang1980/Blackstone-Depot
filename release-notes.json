@@ -4,10 +4,12 @@
   "publishedAt": "2026-12-25",
   "notes": {
     "zh": [
-      "以社区导航为基准统一手机网页与 App 的顶部高度、边距和安全区。"
+      "以社区导航为基准统一手机网页与 App 的顶部高度、边距和安全区。",
+      "手机消息列表取消分隔线和大标题，未读消息用小红点标记。"
     ],
     "en": [
-      "Align mobile page headers, spacing and safe areas with Community."
+      "Align mobile page headers, spacing and safe areas with Community.",
+      "Simplify the mobile inbox with a compact header, no row dividers and red dots for unread messages."
     ]
   }
 }

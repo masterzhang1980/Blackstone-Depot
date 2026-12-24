@@ -505,7 +505,8 @@ dialog{color:var(--text);background:var(--bg);border:1px solid var(--line);borde
 .phone-preview .mini-bottom-nav>a[aria-current=page]{opacity:1;background:#ffffff06}
 .phone-preview .mini-bottom-nav .mini-radio-button{opacity:1}
 .phone-preview .mini-bottom-nav>button:focus-visible{outline:2px solid #ff6b1a;outline-offset:-2px}
-.phone-preview .message-dot{position:absolute;right:calc(50% - 19px);top:10px;width:6px;height:6px;border-radius:50%;background:#ff823d}
+.phone-preview{--unread-dot:#ff4545}
+.phone-preview .message-dot{position:absolute;right:calc(50% - 19px);top:10px;width:6px;height:6px;border-radius:50%;background:var(--unread-dot)}
 .simple-exit{display:none}
 #blackstone-app.phone-preview.is-simple{min-height:100svh;min-height:100dvh;padding:0!important;background:#191b1b}
 #blackstone-app.phone-preview.is-simple .site-header,#blackstone-app.phone-preview.is-simple .site-footer,#blackstone-app.phone-preview.is-simple .mini-bottom-nav,#blackstone-app.phone-preview.is-simple .radio-page>:not(.receiver):not(.simple-exit){display:none}
@@ -563,6 +564,9 @@ dialog{color:var(--text);background:var(--bg);border:1px solid var(--line);borde
 .message-row{display:flex;align-items:center;justify-content:space-between;gap:20px;background:transparent;color:var(--text);border-bottom:1px solid var(--line);padding:20px 0;min-height:70px;text-align:left}
 .message-row strong{display:block;font-size:14px;line-height:1.8;font-weight:500}.message-row small,.message-detail small{display:block;font-size:11px;color:var(--muted);line-height:1.8}
 .message-row i{width:6px;height:6px;border-radius:50%;background:#ff823d;flex-shrink:0}
+.phone-preview .message-list{margin-top:0;grid-template-columns:minmax(0,1fr)}
+.phone-preview .message-row{border-bottom:0;padding:14px 0;gap:12px;overflow-wrap:anywhere}
+.phone-preview .message-row i{background:var(--unread-dot)}
 .message-detail h2{font-size:20px;line-height:1.6;overflow-wrap:anywhere}.message-detail p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.9}.host-application-audio{display:block;width:100%;max-width:620px;margin:20px 0}
 .message-service-note{margin-top:25px;font-size:11px;line-height:1.8;text-align:center;color:var(--muted)}
 
@@ -952,7 +956,7 @@ button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-he
 .phone-preview[data-page=community] .community-bottom-nav .community-entry-button{display:none}
 .phone-preview:is([data-page=store],[data-page=messages]) .community-bottom-nav .community-compose-button{display:none}
 .phone-preview:is([data-page=store],[data-page=messages]) .community-bottom-nav .community-entry-button{display:flex}
-.phone-preview:is([data-page=community],[data-page=store],[data-page=messages]) .community-bottom-nav .message-dot{position:absolute;top:4px;right:calc(50% - 17px);width:6px;height:6px;border-radius:50%;background:#ff823d}
+.phone-preview:is([data-page=community],[data-page=store],[data-page=messages]) .community-bottom-nav .message-dot{top:4px;right:calc(50% - 17px)}
 .phone-preview:is([data-page=community],[data-page=store],[data-page=messages]) .community-bottom-nav [aria-current=page]{color:#f0a16a;opacity:1}
 .phone-preview:is([data-page=community],[data-page=store],[data-page=messages]) .community-bottom-nav [aria-current=page] img{filter:brightness(1.25)}
 .phone-preview:is([data-page=community],[data-page=store],[data-page=messages]) .community-bottom-nav :focus-visible{outline:2px solid #f0a16a;outline-offset:1px}
@@ -971,7 +975,7 @@ button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-he
 .phone-preview .mini-bottom-nav img{display:block;width:21px;height:21px;object-fit:contain}
 .phone-preview .mini-bottom-nav>a[aria-current=page]{color:#f0a16a;opacity:1}
 .phone-preview .mini-bottom-nav>a[aria-current=page] img{filter:brightness(1.25)}
-.phone-preview .mini-bottom-nav .message-dot{position:absolute;top:4px;right:calc(50% - 17px);width:6px;height:6px;border-radius:50%;background:#ff823d}
+.phone-preview .mini-bottom-nav .message-dot{top:4px;right:calc(50% - 17px)}
 .phone-preview .mini-bottom-nav :focus-visible{outline:2px solid #f0a16a;outline-offset:1px}
 
 /* Keep the desktop sidebar and feed aligned. Phone browsers and App previews stay two-up. */
