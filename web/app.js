@@ -712,11 +712,11 @@
  function eventDetails(post){if(post.channel!=='events')return '';const e=post.event||{};return `<dl class="event-details"><div><dt>时间</dt><dd translate="no">${escape(e.when?.replace('T',' ')||'待公布')} <small>北京时间</small></dd></div><div><dt>场地</dt><dd translate="no">${escape(e.venue)}</dd></div><div><dt>阵容</dt><dd translate="no">${escape(e.lineup)}</dd></div></dl>${communityModel.ticketURL(e.ticket)?`<a class="line-button ticket-link" href="${escape(communityModel.ticketURL(e.ticket))}" target="_blank" rel="noopener noreferrer">查看购票信息 ↗</a>`:''}`;}
  function imageGrid(images,editing=false){return images.length?`<div class="topic-images ${editing?'draft-images':''}">${images.map((src,i)=>`<div><button type="button" class="topic-image" data-image="${escape(src)}" aria-label="查看图片 ${i+1}"><img src="${escape(src)}" alt="帖子配图 ${i+1}" loading="lazy"></button>${editing?`<button type="button" class="image-remove" data-remove-image="${i}" aria-label="移除图片 ${i+1}">×</button>`:''}</div>`).join('')}</div>`:'';}
  function topicRow(post){
-  const media=post.images[0];
+  const film=forumFilm(post),media=post.images[0];
   const fromAll=state.communityChannel==='all'&&!state.communitySearchTerm;
   const href=boardHref(post.channel,post.id)+(fromAll?'&from=all':'');
   const source=(!media||fromAll||state.communitySearchTerm)&&feedBoards.includes(post.channel)?boardName(post.channel):'';
-  return `<article class="topic-row ${media?'has-media':'text-only'}" data-post-id="${escape(post.id)}">${media?`<a class="topic-thumb" href="${href}" aria-label="${escape(post.title)}"><img src="${escape(media)}" alt="帖子封面" loading="lazy"></a>`:''}<a class="topic-main" href="${href}"><div class="topic-labels">${source?`<span class="topic-source">${escape(source)}</span>`:''}${post.tags?.includes('original')?'<span class="original-label">原创</span>':''}${post.pinnedAt?'<span class="pinned-label">置顶</span>':''}${post.channel==='events'?`<span class="event-date" translate="no">${escape(post.event?.when?.slice(5,10).replace('-',' / '))}</span>`:''}</div><h3 translate="no">${escape(post.title)}</h3><p translate="no">${escape(post.channel==='events'?post.event?.venue+' · '+post.event?.lineup:Array.from(post.text.trim()).slice(0,115).join(''))}</p><small><span translate="no">@${escape(authorName(post))} · ${escape(post.date)}</span>${post.channel==='events'?'<span>编辑发布</span>':''}</small></a></article>`;}
+  return `<article class="topic-row ${film?'has-media has-film':media?'has-media':'text-only'}" data-post-id="${escape(post.id)}">${film?filmCard(film):media?`<a class="topic-thumb" href="${href}" aria-label="${escape(post.title)}"><img src="${escape(media)}" alt="帖子封面" loading="lazy"></a>`:''}<a class="topic-main" href="${href}"><div class="topic-labels">${source?`<span class="topic-source">${escape(source)}</span>`:''}${post.tags?.includes('original')?'<span class="original-label">原创</span>':''}${post.pinnedAt?'<span class="pinned-label">置顶</span>':''}${post.channel==='events'?`<span class="event-date" translate="no">${escape(post.event?.when?.slice(5,10).replace('-',' / '))}</span>`:''}</div><h3 translate="no">${escape(post.title)}</h3><p translate="no">${escape(post.channel==='events'?post.event?.venue+' · '+post.event?.lineup:Array.from((film?.body??post.text).trim()).slice(0,115).join(''))}</p><small><span translate="no">@${escape(authorName(post))} · ${escape(post.date)}</span>${post.channel==='events'?'<span>编辑发布</span>':''}</small></a></article>`;}
  const noteDrafts=new Map();
  let episodeNotesPage=0,episodeNotesMore=false,episodeNotesLoading=false,episodeNotesError=false,notesRequest=0;
  function noteKey(c){return JSON.stringify([state.user?.id||state.user?.name,c.id,c.currentEpisodeId]);}
@@ -847,27 +847,37 @@
    field.value=url;field.focus();field.select();announce('请手动复制帖子链接。');
   }
  }
- function threadBody(post){
-  const text=String(post.text??'');
+ // Only editorially verified sources can supply a frame. Post text is never used as HTML or a frame URL.
+ function forumFilm(post){
   const official='https://www.raiplay.it/video/2025/02/The-Last-Ride---Original-language---Il-Fattore-Umano---Puntata-del-24022025-38b51381-1883-4f67-8904-e637de519f40.html';
-  const player='https://www.raiplay.it/iframe/video/2025/02/The-Last-Ride---Original-language---Il-Fattore-Umano---Puntata-del-24022025-38b51381-1883-4f67-8904-e637de519f40.html';
-  const paragraph=value=>'<p class="thread-body" translate="no">'+escape(value)+'</p>';
-  // Only the verified standalone source line is replaced. Never load a frame supplied by a post.
-  if(post.id!=='05698e8a-9506-47fb-bf27-89cb13783167')return paragraph(text);
-  const lines=text.split(/\r?\n/), index=lines.findIndex(line=>line.trim()===official);
-  if(index<0)return paragraph(text);
-  const before=lines.slice(0,index).join('\n').trimEnd(), after=lines.slice(index+1).join('\n').trimStart();
-  const film=`<figure class="thread-film" style="margin:18px 0 22px;max-width:100%;background:#22221f;color:#f5ede0;border:1px solid #514b40;border-radius:10px;overflow:hidden" aria-label="纪录片《最后一站》原声完整版">
-    <figcaption style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;padding:14px 16px">
-      <span translate="no" style="font-size:15px">The Last Ride · 48:51</span>
-      <a href="${escape(official)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:22px;background:#f4d29f;color:#241c12;font-size:14px;text-decoration:none">▶ 在 RaiPlay 观看完整版 ↗</a>
-    </figcaption>
-    <details style="border-top:1px solid #514b40" class="film-inline"><summary style="cursor:pointer;padding:14px 16px;font-size:14px">在帖子内播放</summary>
-    <p style="margin:0 16px 12px;font-size:13px;line-height:1.6;color:#d1cabe">若播放器提示访问受限，请用上方按钮打开 RaiPlay。</p>
-    <iframe loading="lazy" title="《最后一站》原声完整版 · RaiPlay · 48 分 51 秒" src="${escape(player)}" style="display:block;width:100%;aspect-ratio:16/9;height:auto;border:0;background:#111" allow="fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></details>
-  </figure>`;  return (before?paragraph(before):'')+film+(after?paragraph(after):'');
-}
-function thread(post){const fromAll=new URLSearchParams(location.hash.split('?')[1]).get('from')==='all';return `<a class="quiet-button" href="${boardHref(fromAll?'all':post.channel)}">← 返回版块</a><article class="forum-thread" data-post-id="${escape(post.id)}"><div class="post-meta">${post.tags?.includes('original')?'<span class="original-label">原创</span>':''}${post.pinnedAt?'<span class="pinned-label">热帖置顶</span>':''}<span translate="no">@${escape(authorName(post))} · ${escape(post.date)}</span></div><h2 translate="no">${escape(post.title)}</h2>${eventDetails(post)}${postGallery(post.images)}${threadBody(post)}<div class="post-actions">${postShareTools(post)}${ownContentActions(post)}<button class="quiet-button" type="button" data-report="${escape(post.id)}">举报</button></div></article>${post.channel==='events'?'':`<section class="thread-replies">${post.replies.length?'<h2>回复</h2>':''}${post.replies.map(r=>`<article class="reply"><strong translate="no">@${escape(authorName(r))}</strong><p translate="no">${escape(r.text)}</p>${ownContentActions({...r,kind:"reply",channel:post.channel,parentId:post.id})}</article>`).join('')}${state.user?`<form class="reply-form" data-post="${escape(post.id)}"><label class="field">回复<textarea name="text" maxlength="300" required rows="3" placeholder="认真回应，也认真听。">${escape(state.replyDrafts[post.id]||'')}</textarea></label><div class="reply-tools"><button type="button" class="reply-emoji-toggle" aria-controls="reply-emojis" aria-expanded="false"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9.25"/><path d="M9 9h.1M15 9h.1M8.5 14a4 4 0 0 0 7 0"/></svg>表情</button><button class="line-button" type="submit" ${communityWriting?'disabled':''}>发送回复 ↗</button></div><div class="reply-emojis" id="reply-emojis" role="group" aria-label="常用表情" translate="no" hidden>${communityModel.replyEmojis.map(emoji=>`<button type="button" data-reply-emoji="${emoji}">${emoji}</button>`).join('')}</div></form>`:`<a class="line-button" href="#account" data-return="community?channel=${post.channel}&post=${encodeURIComponent(post.id)}">登录后回复 ↗</a>`}</section>`}`;}
+  const lines=String(post.text??'').split(/\r?\n/);
+  if(!lines.some(line=>line.trim()===official))return null;
+  return {official,player:official.replace('/video/','/iframe/video/'),poster:'assets/last-ride-1740409524779.jpg',
+   title:'《最后一站》',duration:'48:51',body:lines.filter(line=>line.trim()!==official).join('\n').trim()};
+ }
+ function filmCard(film){
+  return `<figure class="forum-film">
+   <button type="button" class="film-screen" data-play-film aria-label="播放${escape(film.title)}，RaiPlay 原声版">
+    <img src="${escape(film.poster)}" width="700" height="394" alt="${escape(film.title)}剧照">
+    <svg aria-hidden="true" viewBox="0 0 56 56" width="56" height="56"><circle cx="28" cy="28" r="27" fill="#101311bb" stroke="#ffffffbd"/><path d="M23 17L40 28L23 39Z" fill="white"/></svg>
+    <span>${escape(film.duration)}</span>
+   </button>
+   <figcaption><a href="${escape(film.official)}" target="_blank" rel="noopener noreferrer">在 RaiPlay 观看完整版 ↗</a></figcaption>
+  </figure>`;
+ }
+ function playForumFilm(button){
+  const post=posts.concat(state.communitySearchResults||[]).find(p=>p.id===button.closest('[data-post-id]')?.dataset.postId);
+  const film=post&&forumFilm(post);if(!film)return;
+  const frame=document.createElement('iframe');
+  frame.className='film-screen';frame.title=film.title+' · RaiPlay';frame.src=film.player;
+  frame.allow='autoplay; fullscreen; picture-in-picture; encrypted-media';frame.allowFullscreen=true;
+  frame.referrerPolicy='strict-origin-when-cross-origin';button.replaceWith(frame);frame.focus({preventScroll:true});
+ }
+ function threadBody(post){
+  const film=forumFilm(post);
+  return (film?filmCard(film):'')+`<p class="thread-body" translate="no">${escape(film?film.body:post.text)}</p>`;
+ }
+ function thread(post){const fromAll=new URLSearchParams(location.hash.split('?')[1]).get('from')==='all';return `<a class="quiet-button" href="${boardHref(fromAll?'all':post.channel)}">← 返回版块</a><article class="forum-thread" data-post-id="${escape(post.id)}"><div class="post-meta">${post.tags?.includes('original')?'<span class="original-label">原创</span>':''}${post.pinnedAt?'<span class="pinned-label">热帖置顶</span>':''}<span translate="no">@${escape(authorName(post))} · ${escape(post.date)}</span></div><h2 translate="no">${escape(post.title)}</h2>${eventDetails(post)}${postGallery(post.images)}${threadBody(post)}<div class="post-actions">${postShareTools(post)}${ownContentActions(post)}<button class="quiet-button" type="button" data-report="${escape(post.id)}">举报</button></div></article>${post.channel==='events'?'':`<section class="thread-replies">${post.replies.length?'<h2>回复</h2>':''}${post.replies.map(r=>`<article class="reply"><strong translate="no">@${escape(authorName(r))}</strong><p translate="no">${escape(r.text)}</p>${ownContentActions({...r,kind:"reply",channel:post.channel,parentId:post.id})}</article>`).join('')}${state.user?`<form class="reply-form" data-post="${escape(post.id)}"><label class="field">回复<textarea name="text" maxlength="300" required rows="3" placeholder="认真回应，也认真听。">${escape(state.replyDrafts[post.id]||'')}</textarea></label><div class="reply-tools"><button type="button" class="reply-emoji-toggle" aria-controls="reply-emojis" aria-expanded="false"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9.25"/><path d="M9 9h.1M15 9h.1M8.5 14a4 4 0 0 0 7 0"/></svg>表情</button><button class="line-button" type="submit" ${communityWriting?'disabled':''}>发送回复 ↗</button></div><div class="reply-emojis" id="reply-emojis" role="group" aria-label="常用表情" translate="no" hidden>${communityModel.replyEmojis.map(emoji=>`<button type="button" data-reply-emoji="${emoji}">${emoji}</button>`).join('')}</div></form>`:`<a class="line-button" href="#account" data-return="community?channel=${post.channel}&post=${encodeURIComponent(post.id)}">登录后回复 ↗</a>`}</section>`}`;}
 
  function community(){
   const id=state.communityChannel,isEvent=id==='events',searching=!!state.communitySearchTerm&&!state.topicId;
@@ -1082,6 +1092,7 @@ function thread(post){const fromAll=new URLSearchParams(location.hash.split('?')
  root.addEventListener('click',event=>{
   const episodeSummary=event.target.closest('.episode-menu summary');if(episodeSummary)root.querySelectorAll('.episode-menu').forEach(d=>{if(d!==episodeSummary.parentElement)d.open=false;});
   const target=event.target.closest('button,a');if(!target||target.disabled)return;
+  if(target.hasAttribute('data-play-film')){playForumFilm(target);return;}
   if(target.dataset.return){state.returnTo=target.dataset.return;state.accountPanel='profile';}
   if(miniPreview&&target.classList?.contains('account-link'))state.accountPanel='profile';
   if(target.matches?.('.personal-center,.account-home-link')){state.authOverride=false;emailLink=null;state.accountPanel='overview';if(state.page==='account')render();}
