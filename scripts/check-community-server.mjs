@@ -18,6 +18,24 @@ const adminPost=(body,cookie)=>call('/api/admin/community',body,cookie);
 try{
  const admin=await credential(owner,new URL(await app.auth.issueInvite(owner)).hash.slice(7));
  const alice=await register('alice@example.com'),bob=await register('bob@example.com');
+ const inboxOf=user=>expect(call('/api/inbox',undefined,user.cookie));
+ const initial=await inboxOf(alice);
+ assert.equal(initial.unreadCount,5);assert.equal(initial.messages.length,5);
+ assert.match(initial.messages[0].title,/新人报到/);assert.match(initial.messages[1].title,/近期更新/);
+ assert(initial.messages.every(m=>!m.read && m.senderProfile?.id==='station:blackstone'));
+ const greeting=initial.messages[0].id;
+ await expect(call('/api/inbox?id='+greeting,undefined,bob.cookie),404);
+ await expect(call('/api/inbox',{id:greeting},bob.cookie),404);
+ await expect(call('/api/inbox',{id:greeting},alice.cookie));
+ assert.equal((await inboxOf(alice)).unreadCount,4);assert.equal((await inboxOf(bob)).unreadCount,5);
+ await expect(call('/api/listener/register',{email:'alice@example.com',password,consent:true}),409);
+ const again=await call('/api/listener/login',{email:'alice@example.com',password});
+ assert.equal(again.status,200);
+ const afterLogin=await inboxOf({cookie:again.headers.get('Set-Cookie').split(';')[0]});
+ assert.deepEqual(afterLogin.messages.map(m=>m.id),initial.messages.map(m=>m.id));assert.equal(afterLogin.unreadCount,4);
+ for(const m of initial.messages.slice(1))await expect(call('/api/inbox',{id:m.id},alice.cookie));
+ const bobLetters=(await inboxOf(bob)).messages;
+ assert.deepEqual(bobLetters.map(m=>m.title),initial.messages.map(m=>m.title));
  let cms=await expect(call('/api/admin/content',undefined,admin));
  await expect(call('/api/admin/content',{kind:'users',action:'save',revision:cms.revision,data:{email:'mod@example.com',role:'moderator',status:'active',boards:[]}},admin),400);
  cms=await expect(call('/api/admin/content',{kind:'users',action:'save',revision:cms.revision,data:{email:'mod@example.com',role:'moderator',status:'active',displayName:'爵士版主',boards:['jazz']}},admin));const modId=cms.savedId;
@@ -111,11 +129,11 @@ try{
  assert.equal((await expect(adminPost(message,admin))).duplicate,true);
  await expect(adminPost({...message,text:'different'},admin),409);
  assert.equal((await expect(call('/api/inbox',undefined,alice.cookie))).unreadCount,1);
- assert.equal((await expect(call('/api/inbox',undefined,bob.cookie))).messages.length,0);
+ assert.deepEqual((await inboxOf(bob)).messages,bobLetters);
  await expect(call('/api/inbox?id='+message.id,undefined,bob.cookie),404);await expect(call('/api/inbox',{id:message.id},bob.cookie),404);
  await expect(call('/api/inbox',{id:message.id},alice.cookie));assert.equal((await expect(call('/api/inbox',undefined,alice.cookie))).unreadCount,0);
  const broadcast={entity:'messages',id:randomUUID(),recipient:'all',title:'广播测试',text:'仅隔离测试账号'};sent=await expect(adminPost(broadcast,admin),201);assert.equal(sent.recipientCount,3);
- const carol=await register('carol@example.com');assert.equal((await expect(call('/api/inbox',undefined,carol.cookie))).messages.length,0);
+ const carol=await register('carol@example.com');assert.deepEqual((await inboxOf(carol)).messages.map(m=>m.title),initial.messages.map(m=>m.title));
  await expect(call('/api/community',{action:'post',images,board:'events',title:'fake',text:'fake'},alice.cookie),403);
  await expect(adminPost({entity:'content',action:'create-event',title:'演出',text:'内容',event:{when:'2026-12-12T20:00',venue:'黑石',lineup:'音乐人',ticket:'javascript:alert(1)'}},admin),400);
 

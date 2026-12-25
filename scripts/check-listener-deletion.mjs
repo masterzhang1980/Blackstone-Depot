@@ -26,8 +26,9 @@ try {
  const headers={'X-Blackstone-Client':'android'};
  const login=await request('listener/login',{email:a.email,password},headers);
  headers.Authorization='Bearer '+(await login.json()).token;
- const first=await post(a,{action:'post',board:'collection',title:'A',text:'删除我的帖子'});
- const second=await post(b,{action:'post',board:'collection',title:'B',text:'保留我的帖子'});
+ const images=['data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='];
+ const first=await post(a,{action:'post',images,board:'collection',title:'A',text:'删除我的帖子'});
+ const second=await post(b,{action:'post',images,board:'collection',title:'B',text:'保留我的帖子'});
  await post(a,{action:'reply',parentId:second,text:'删除我的回复'});
  await post(b,{action:'reply',parentId:first,text:'另一位听众的回复'});
  await post(a,{action:'like',id:second,liked:true});

@@ -2,6 +2,7 @@ import { randomUUID, createHash, createHmac, timingSafeEqual } from 'node:crypto
 import { CHANNELS, BOARDS, moderatorBoards, owners, publicAssignments, json, readState, permissionsFor } from './content.js';
 import { eraseCommunityData } from './listener-auth.mjs';
 import { assertAccountAllowed } from './community-schema.mjs';
+import { welcomeSender } from './welcome-letters.mjs';
 import { inboxReviewActions } from './episode-reviews.mjs';
 import { mp3DurationSeconds } from './mp3-duration.mjs';
 
@@ -78,7 +79,8 @@ function eventOf(value, board) {
 const stationSender = 'station:blackstone';
 const stationProfile = Object.freeze({id: stationSender, name: '黑石电台'});
 function stationIdentity(row) {
-  return row.sender === stationSender && row.recipient === 'all' ? {senderProfile: stationProfile} : {};
+  const official = (row.sender === stationSender && row.recipient === 'all') || row.sender === welcomeSender;
+  return official ? {senderProfile: stationProfile} : {};
 }
 
 export function createCommunity({db, env, origin, auth, listeners}) {
@@ -326,8 +328,9 @@ export function createCommunity({db, env, origin, auth, listeners}) {
     if (entity === 'messages') {
       const limited = actor.role !== 'administrator';
       if (limited && !permissionsFor(actor).includes('station_broadcast')) fail('没有群发权限。',403);
-      const filter = limited ? " WHERE sender=? AND recipient='all'" : '';
-      const rows = await db.prepare('SELECT id,sender,recipient,title,body,created_at,recipient_count FROM station_messages'+filter+' ORDER BY created_at DESC,id DESC LIMIT 31 OFFSET '+offset).all(...(limited ? [stationSender] : []));
+      // Automated private letters should not crowd the sent-message history.
+      const filter = limited ? " WHERE sender=? AND recipient='all'" : ' WHERE sender<>?';
+      const rows = await db.prepare('SELECT id,sender,recipient,title,body,created_at,recipient_count FROM station_messages'+filter+' ORDER BY created_at DESC,id DESC LIMIT 31 OFFSET '+offset).all(limited ? stationSender : welcomeSender);
       const items = rows.slice(0,30).map(row => {
         const {sender, ...message} = row;
         return {...message, ...stationIdentity(row)};

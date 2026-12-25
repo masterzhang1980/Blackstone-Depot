@@ -22,6 +22,7 @@ try {
  const invite=new URL(await app.auth.issueInvite(owner)).hash.slice(7);await check(call('/api/auth/activate',{token:invite,password}));
  const login=await call('/api/auth/login',{email:owner,password});assert.equal(login.status,200);admin=cookieOf(login);
  const reviewer=await register(owner),host=await register('host@example.invalid'),other=await register('other@example.invalid');
+ const initialOther=(await inbox(other)).messages;
  await app.db.prepare('UPDATE listener_accounts SET display_name=? WHERE id=?').run('暗地',reviewer.id);
  await app.db.prepare('UPDATE listener_accounts SET display_name=? WHERE id=?').run('暗地',other.id);
  app.env.EPISODE_REVIEWER_LISTENER_ID=reviewer.id;
@@ -33,7 +34,7 @@ try {
  state=await write('save',undefined,host.cookie,draft);const episode=state.savedId;
  state=await write('submit',episode,host.cookie);let message=state.episodes[0].submission.id;
  assert.equal((await inbox(reviewer)).messages.find(m=>m.id===message).episodeReview.status,'pending');
- assert.equal((await inbox(other)).messages.length,0);assert.equal((await inbox(host)).messages[0].title,'节目已送审');
+ assert.deepEqual((await inbox(other)).messages,initialOther);assert.equal((await inbox(host)).messages[0].title,'节目已送审');
  assert.equal((await check(call('/api/content'))).episodes.length,0);
  await check(call('/api/inbox/confirm-episode',{id:message}),401);
  await check(call('/api/inbox/confirm-episode',{id:message},other.cookie),403);
@@ -60,7 +61,7 @@ try {
  assert.equal((await check(call('/api/content'))).episodes[0].title,'Revised title');
  assert.equal((await inbox(reviewer)).messages.find(m=>m.id===message).episodeReview.status,'confirmed');
  assert.equal((await inbox(host)).messages.filter(m=>m.title==='节目审核通过，已发布').length,1);
- assert.equal((await inbox(other)).messages.length,0);
+ assert.deepEqual((await inbox(other)).messages,initialOther);
  console.log('PASS: named reviewer ID, episode-only management, private delivery, one confirmation publishes, impersonation/CSRF/stale/replay denial, concurrent approval and atomic notification rollback');
  // An old v1.26 submission is routed exactly once, without publishing it.
  state=await write('save',undefined,host.cookie,{...draft,number:'002',title:'Legacy pending'});const legacy=state.savedId;

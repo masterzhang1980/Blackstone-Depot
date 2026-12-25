@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { json } from './content.js';
 import { normalizeAvatar } from './listener-avatar.mjs';
 import { assertAccountAllowed } from './community-schema.mjs';
+import { deliverWelcome, welcomeLetters } from './welcome-letters.mjs';
 
 const scrypt = promisify(rawScrypt), digest = value => createHash('sha256').update(value).digest('hex');
 const cookieName = '__Host-blackstone-account', lifetime = 365 * 86400;
@@ -33,7 +34,8 @@ export async function eraseCommunityData(db, id) {
 }
 
 // Listener credentials/sessions cannot authorize any administrator API.
-export function createListenerAuth(db, origin, listenerMailer = { enabled: false }, { codeSecret, avatarBucket, onAccountDeleted } = {}) {
+export function createListenerAuth(db, origin, listenerMailer = { enabled: false }, { codeSecret, avatarBucket, onAccountDeleted, publicRoot } = {}) {
+  const letters = welcomeLetters(publicRoot);
   if (new URL(origin).origin !== origin || !origin.startsWith('https://')) throw new Error('Invalid listener origin');
   const hasCodeSecret = typeof codeSecret === 'string' && codeSecret.trim().length >= 32;
   if (listenerMailer.enabled && !hasCodeSecret) throw new Error('Listener email codes require codeSecret of at least 32 characters');
@@ -342,6 +344,7 @@ export function createListenerAuth(db, origin, listenerMailer = { enabled: false
             catch (error) { if (await db.prepare('SELECT id FROM listener_accounts WHERE email=?').get(email)) fail('ACCOUNT_EXISTS', 409); throw error; }
             // Do not contact the mail provider or claim ownership at registration.
             await db.prepare('INSERT INTO listener_email_status VALUES (?,?,?)').run(created.id, null, 0);
+            await deliverWelcome(db, created, letters);
             return issue(created, native, 201);
           });
           releaseSlot();

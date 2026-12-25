@@ -27,7 +27,7 @@ export function createApplication({ publicRoot, storageRoot, origin, ownerEmails
     return account;
   };
   const auth = createAuth(db, env, origin, { authenticateMember: request => listeners.authenticate(request) });
-  const listeners = createListenerAuth(db, origin, listenerMailer, { codeSecret: sessionSecret, avatarBucket: bucket,
+  const listeners = createListenerAuth(db, origin, listenerMailer, { publicRoot: base, codeSecret: sessionSecret, avatarBucket: bucket,
     onAccountDeleted: async account => {
       const {data,etag}=await readState(env);
       const linked=(data.users||[]).filter(user=>user.listenerId===account.id);
