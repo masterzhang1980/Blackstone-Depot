@@ -203,14 +203,35 @@ async function session(runtime, options = {}) {
   await check('phone pages share one heading with contextual back links; desktop keeps its own header', async () => {
     for (const options of [{}, {web: true, mobile: true}, {web: true}]) {
       const app = await session(runtime, {...options, hash: '#store'});
-      for (const page of ['store', 'messages', 'cart', 'about', 'legal', 'publish', 'community?channel=listening&post=one&from=all']) {
+      for (const page of ['store', 'messages', 'cart', 'about', 'legal', 'publish']) {
         app.route('#'+page); await app.settle();
         const bars = app.html().match(/<header class="mobile-bar">.*?<\/header>/g) || [];
         if (options.web && !options.mobile) {assert.equal(bars.length, 0, page); continue;}
         assert.equal(bars.length, 1, page);
-        const target = page==='cart' ? '#account' : page.startsWith('community') ? '#community?channel=all' : '#radio';
+        const target = page==='cart' ? '#account' : '#radio';
         assert.ok(bars[0].includes(`href="${target}"`), page);
         assert.match(bars[0], /aria-label="[^"]+"/);
+      }
+    }
+  });
+  await check('phone articles start with the feed tabs and keep back and search together below', async () => {
+    for (const options of [{}, {web: true, mobile: true}, {web: true}]) {
+      const app = await session(runtime, {...options, hash: '#community?channel=listening'});
+      const tabs = app.html().match(/<nav class="board-nav".*?<\/nav>/)?.[0];
+      assert.ok(tabs);
+      for (const fromAll of [true, false]) {
+        app.route('#community?channel=listening&post=one'+(fromAll?'&from=all':'')); await app.settle();
+        const html = app.html();
+        assert.ok(html.includes(tabs));
+        assert.equal((html.match(/data-action="community-search-toggle"/g)||[]).length,1);
+        if (options.web && !options.mobile) {
+          assert.match(html, /class="community-heading"/);
+          assert.doesNotMatch(html, /thread-toolbar/);
+          continue;
+        }
+        assert.doesNotMatch(html, /class="mobile-bar"|class="community-heading"/);
+        assert.match(html, /class="board-nav".*class="thread-toolbar".*class="mobile-back".*class="community-search-toggle"/);
+        assert.ok(html.includes(`class="mobile-back" href="#community?channel=${fromAll?'all':'listening'}"`));
       }
     }
   });

@@ -1074,8 +1074,8 @@ button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-he
 .forum-film{margin:0;min-width:0;width:100%;background:#141715;overflow:hidden}
 .forum-thread .forum-film{max-width:840px;margin:0 auto 20px;border-radius:11px}
 .forum-film .film-screen{position:relative;display:block;width:100%;height:auto;aspect-ratio:16/9;overflow:hidden;background:#121412;border:0;padding:0;margin:0;border-radius:0}
-.forum-film button.film-screen{cursor:pointer;color:white}
-.forum-film button:focus-visible{outline:3px solid #ffa568;outline-offset:-4px}
+.forum-film a.film-screen{color:white;text-decoration:none}
+.forum-film a.film-screen:focus-visible{outline:3px solid #ffa568;outline-offset:-4px}
 .film-screen img{display:block;width:100%;height:100%;object-fit:cover}
 .film-screen svg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 6px #0006)}
 .film-screen span{position:absolute;bottom:10px;right:10px;font:500 12px/1.5 system-ui;font-variant-numeric:tabular-nums;padding:1px 6px;background:#000b;border-radius:4px}
@@ -1100,7 +1100,13 @@ html.forum-pull-enabled,html.forum-pull-enabled body{overscroll-behavior-y:conta
 .phone-preview .board-nav:lang(en) a .board-short{display:inline}
 .phone-preview .community-page .board-nav a{margin:0;padding:5px 0;flex:none;min-height:var(--bar-height);white-space:nowrap;border:0;border-bottom:2px solid transparent;font-size:var(--section-nav-size)}
 .phone-preview .community-page .board-nav a.selected{border-bottom-color:#f17b38;color:#ffad72}
-.phone-preview .compact-feed :is(.forum-filters,.board-heading){display:flex;align-items:center;gap:18px;padding:4px 0 8px;margin:0}
+.phone-preview .compact-feed :is(.forum-filters,.board-heading,.thread-toolbar){display:flex;align-items:center;gap:18px;padding:4px 0 8px;margin:0}
+.phone-preview .compact-feed .forum-thread{padding-top:0}
+.phone-preview .compact-feed .forum-thread>h2{margin-top:4px}
+.phone-preview .compact-feed .thread-toolbar{gap:4px}
+.phone-preview .thread-toolbar .mobile-back{display:flex;align-items:center;flex:0 0 40px;height:44px}
+.phone-preview .thread-toolbar .post-meta{min-width:0;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:4px 8px;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.phone-preview .thread-toolbar .original-label{margin-right:0}
 .phone-preview .compact-feed .community-search-toggle{margin-inline-start:auto;flex:none;border:0;border-radius:50%;background:none;justify-content:center}
 .phone-preview .compact-feed .community-search-toggle img{filter:brightness(0) invert(.86)}
 .phone-preview .compact-feed .community-search-toggle[aria-expanded=true]{background:#ffffff12}
@@ -1182,7 +1188,6 @@ html:not(.native-app) .phone-preview:not(.is-simple):not([data-page=home]) #main
 }
 .phone-preview #main :is(.mobile-bar,.account-topbar)>:first-child{justify-content:flex-start}
 .phone-preview #main :is(.mobile-bar,.account-topbar)>:is(a,button):last-child{justify-content:flex-end}
-.phone-preview .mobile-bar .community-search-toggle img{filter:brightness(0) invert(.86)}
 .phone-preview #main .account-dropdown{top:calc(var(--bar-height) + 8px);inset-inline:var(--bar-gutter)}
 .phone-preview .mobile-bar+.inner-page>.return-link:first-child,
 .phone-preview .mobile-bar+.blackstone-store>.eyebrow{display:none}

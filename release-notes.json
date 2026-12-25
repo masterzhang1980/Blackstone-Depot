@@ -1,13 +1,15 @@
 {
-  "version": "v1.50",
+  "version": "v1.51",
   "announce": false,
   "publishedAt": "2026-12-25",
   "notes": {
     "zh": [
-      "《最后一站》打开帖子即可原位观看，取消剧照跳转和播放器下方的外链。"
+      "《最后一站》点封面、播放图标或标题统一进入文章，在正文中观看。",
+      "手机网页与 App 文章页沿用社区首页顶部版块导航，返回、作者信息和搜索排在下一行。"
     ],
     "en": [
-      "Watch The Last Ride directly in the post without leaving the radio app."
+      "Open The Last Ride in its article from the poster, play icon or title.",
+      "Align article tabs with the mobile Community feed, with back, author details and search below."
     ]
   }
 }
