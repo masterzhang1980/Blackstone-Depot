@@ -1,15 +1,13 @@
 {
-  "version": "v1.49",
+  "version": "v1.50",
   "announce": false,
   "publishedAt": "2026-12-25",
   "notes": {
     "zh": [
-      "以社区导航为基准统一手机网页与 App 的顶部高度、边距和安全区。",
-      "手机消息列表取消分隔线和大标题，未读消息用小红点标记，支持搜索已加载的消息标题和正文。"
+      "《最后一站》打开帖子即可原位观看，取消剧照跳转和播放器下方的外链。"
     ],
     "en": [
-      "Align mobile page headers, spacing and safe areas with Community.",
-      "Search loaded messages by title or body. The mobile inbox now uses a compact header and red unread dots without row dividers."
+      "Watch The Last Ride directly in the post without leaving the radio app."
     ]
   }
 }

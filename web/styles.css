@@ -1079,7 +1079,6 @@ button[form="episode-note-form"],.note-login{font-size:13px;color:#ffad72;min-he
 .film-screen img{display:block;width:100%;height:100%;object-fit:cover}
 .film-screen svg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 6px #0006)}
 .film-screen span{position:absolute;bottom:10px;right:10px;font:500 12px/1.5 system-ui;font-variant-numeric:tabular-nums;padding:1px 6px;background:#000b;border-radius:4px}
-.forum-film figcaption a{display:flex;align-items:center;justify-content:flex-end;padding:0 13px;min-height:44px;color:#efbc92;font-size:13px;text-decoration:none}
 
 /* Limit native browser refresh suppression to the forum feed. */
 html.forum-pull-enabled,html.forum-pull-enabled body{overscroll-behavior-y:contain}
@@ -1092,7 +1091,6 @@ html.forum-pull-enabled,html.forum-pull-enabled body{overscroll-behavior-y:conta
 @keyframes forum-busy{to{transform:rotate(360deg)}}
 
 /* Native full-film links use the same poster geometry as web buttons. */
-.forum-film a.film-screen{display:block;text-decoration:none;color:inherit}
 
 /* Mobile forum: one board row and one toolbar; native shell owns its safe area. */
 .phone-preview .community-layout{display:block}

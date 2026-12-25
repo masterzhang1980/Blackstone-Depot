@@ -31,7 +31,7 @@ import base64
 import re
 STATIC=['.pages-dist/'+filename for filename in ['index.html','app.js','styles.css','ui-en.js','app-updates.js','app-release.json']]
 FIXED=STATIC+['VERSION','release.json','release-notes.json','server/community.mjs']
-COMMUNITY='48a0cbfdc599afa1f600cb685e13039e7761ead9460e323f3827839285222352'
+COMMUNITY='1d4250e9e46151b6fda2f5600e1e5aafc46bacb7ebbbfe6dc20da1877a40437e'
 
 def unpack(data):
  global new,apk,version,build,commit,prior

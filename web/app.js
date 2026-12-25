@@ -1054,33 +1054,34 @@
   const official='https://www.raiplay.it/video/2025/02/The-Last-Ride---Original-language---Il-Fattore-Umano---Puntata-del-24022025-38b51381-1883-4f67-8904-e637de519f40.html';
   const lines=String(post.text??'').split(/\r?\n/);
   if(!lines.some(line=>line.trim()===official))return null;
-  return {official,player:official.replace('/video/','/iframe/video/'),poster:'assets/last-ride-1740409524779.jpg',
+  return {player:official.replace('/video/','/iframe/video/'),poster:'assets/last-ride-1740409524779.jpg',
    title:'《最后一站》',duration:'48:51',body:lines.filter(line=>line.trim()!==official).join('\n').trim()};
  }
- function filmCard(film){
-  // Use a real external link in the App: the protected WebView disallows third-party frames.
-  const screen=native?'a':'button';
-  const action=native?'href="'+escape(film.official)+'" target="_blank" rel="noopener noreferrer"':'type="button" data-play-film';
+ function filmPlayer(film){
+  return `<iframe class="film-screen" title="${escape(film.title)} · RaiPlay 原声版" src="${escape(film.player)}"
+   sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+   allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+ }
+ function filmCard(film,detail=false){
+  if(detail)return `<figure class="forum-film">${filmPlayer(film)}</figure>`;
   return `<figure class="forum-film">
-   <${screen} ${action} class="film-screen" aria-label="${native?'在 RaiPlay 打开':'播放'}${escape(film.title)}，RaiPlay 原声版">
+   <button type="button" data-play-film class="film-screen" aria-label="原位播放${escape(film.title)}，RaiPlay 原声版">
     <img src="${escape(film.poster)}" width="700" height="394" alt="${escape(film.title)}剧照">
     <svg aria-hidden="true" viewBox="0 0 56 56" width="56" height="56"><circle cx="28" cy="28" r="27" fill="#101311bb" stroke="#ffffffbd"/><path d="M23 17L40 28L23 39Z" fill="white"/></svg>
     <span>${escape(film.duration)}</span>
-   </${screen}>
-   <figcaption><a href="${escape(film.official)}" target="_blank" rel="noopener noreferrer">在 RaiPlay 观看完整版 ↗</a></figcaption>
+   </button>
   </figure>`;
  }
  function playForumFilm(button){
   const post=posts.concat(state.communitySearchResults||[]).find(p=>p.id===button.closest('[data-post-id]')?.dataset.postId);
   const film=post&&forumFilm(post);if(!film)return;
-  const frame=document.createElement('iframe');
-  frame.className='film-screen';frame.title=film.title+' · RaiPlay';frame.src=film.player;
-  frame.allow='autoplay; fullscreen; picture-in-picture; encrypted-media';frame.allowFullscreen=true;
-  frame.referrerPolicy='strict-origin-when-cross-origin';button.replaceWith(frame);frame.focus({preventScroll:true});
+  const card=button.closest('.forum-film');
+  card.innerHTML=filmPlayer(film);
+  card.querySelector('iframe').focus({preventScroll:true});
  }
  function threadBody(post){
   const film=forumFilm(post);
-  return (film?filmCard(film):'')+`<p class="thread-body" translate="no">${escape(film?film.body:post.text)}</p>`;
+  return (film?filmCard(film,true):'')+`<p class="thread-body" translate="no">${escape(film?film.body:post.text)}</p>`;
  }
  function threadBack(board){return boardHref(new URLSearchParams(location.hash.split('?')[1]).get('from')==='all'?'all':board);}
  function thread(post){return `${miniPreview?'':`<a class="quiet-button" href="${threadBack(post.channel)}">← 返回版块</a>`}<article class="forum-thread" data-post-id="${escape(post.id)}"><div class="post-meta">${post.tags?.includes('original')?'<span class="original-label">原创</span>':''}${post.pinnedAt?'<span class="pinned-label">热帖置顶</span>':''}<span translate="no">@${escape(authorName(post))} · ${escape(post.date)}</span></div><h2 translate="no">${escape(post.title)}</h2>${eventDetails(post)}${postGallery(post.images)}${threadBody(post)}<div class="post-actions">${postShareTools(post)}${ownContentActions(post)}<button class="quiet-button" type="button" data-report="${escape(post.id)}">举报</button></div></article>${post.channel==='events'?'':`<section class="thread-replies">${post.replies.length?'<h2>回复</h2>':''}${post.replies.map(r=>`<article class="reply"><strong translate="no">@${escape(authorName(r))}</strong><p translate="no">${escape(r.text)}</p>${ownContentActions({...r,kind:"reply",channel:post.channel,parentId:post.id})}</article>`).join('')}${state.user?`<form class="reply-form" data-post="${escape(post.id)}"><label class="field">回复<textarea name="text" maxlength="300" required rows="3" placeholder="认真回应，也认真听。">${escape(state.replyDrafts[post.id]||'')}</textarea></label><div class="reply-tools"><button type="button" class="reply-emoji-toggle" aria-controls="reply-emojis" aria-expanded="false"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9.25"/><path d="M9 9h.1M15 9h.1M8.5 14a4 4 0 0 0 7 0"/></svg>表情</button><button class="line-button" type="submit" ${communityWriting?'disabled':''}>发送回复 ↗</button></div><div class="reply-emojis" id="reply-emojis" role="group" aria-label="常用表情" translate="no" hidden>${communityModel.replyEmojis.map(emoji=>`<button type="button" data-reply-emoji="${emoji}">${emoji}</button>`).join('')}</div></form>`:`<a class="line-button" href="#account" data-return="community?channel=${post.channel}&post=${encodeURIComponent(post.id)}">登录后回复 ↗</a>`}</section>`}`;}
